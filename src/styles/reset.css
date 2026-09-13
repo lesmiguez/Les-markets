@@ -1,5 +1,5 @@
 /* =============================================================================
-   Reset — minimal, opinionated, terminal-appropriate
+   Reset — minimal, tuned for a light native interface
    ========================================================================== */
 
 *,
@@ -24,12 +24,13 @@ html {
 }
 
 body {
-  background: var(--surface-base);
+  background: var(--canvas);
   color: var(--text-primary);
   font-family: var(--font-ui);
   font-size: var(--fs-base);
   line-height: var(--lh-normal);
   font-weight: var(--fw-regular);
+  letter-spacing: var(--track-normal);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -91,10 +92,10 @@ th {
 
 hr {
   border: none;
-  border-top: 1px solid var(--line-subtle);
+  border-top: var(--hairline) solid var(--separator);
 }
 
-/* Focus — invisible for pointer users, unmistakable for keyboard users. */
+/* Focus — invisible to a pointer, unmistakable to a keyboard. */
 :focus {
   outline: none;
 }
@@ -107,21 +108,33 @@ hr {
   z-index: 1;
 }
 
-/* Selection */
 ::selection {
-  background: rgb(77 139 245 / 0.32);
-  color: #fff;
+  background: rgb(11 107 214 / 0.18);
 }
 
-/* Scrollbars — present but quiet. They should not read as chrome. */
+:root[data-theme='dark'] ::selection {
+  background: rgb(64 140 245 / 0.3);
+}
+
+/* -----------------------------------------------------------------------------
+   Scrollbars
+
+   macOS overlay scrollbars appear on scroll and fade away. This approximates
+   that: a thin translucent thumb with no track, so a scrollable region does
+   not announce itself with a permanent grey gutter.
+   -------------------------------------------------------------------------- */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.12) transparent;
+  scrollbar-color: rgb(16 24 40 / 0.2) transparent;
+}
+
+:root[data-theme='dark'] * {
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
 
 ::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -129,14 +142,25 @@ hr {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgb(255 255 255 / 0.1);
+  background: rgb(16 24 40 / 0.16);
   border-radius: var(--r-pill);
-  border: 2px solid transparent;
+  border: 3px solid transparent;
   background-clip: content-box;
+  transition: background var(--t-fast) var(--ease-out);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgb(255 255 255 / 0.2);
+  background: rgb(16 24 40 / 0.3);
+  background-clip: content-box;
+}
+
+:root[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.16);
+  background-clip: content-box;
+}
+
+:root[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.28);
   background-clip: content-box;
 }
 
@@ -144,7 +168,7 @@ hr {
   background: transparent;
 }
 
-/* Screen-reader-only content, used for accessible chart descriptions */
+/* Screen-reader-only content, used for accessible chart descriptions. */
 .sr-only {
   position: absolute;
   width: 1px;

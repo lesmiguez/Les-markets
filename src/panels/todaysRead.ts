@@ -33,7 +33,7 @@ export function todaysReadPanel(): HTMLElement {
     h(
       'li',
       { class: `theme is-${item.direction}` },
-      h('span', { class: 'theme-rank num', text: String(item.rank).padStart(2, '0') }),
+      h('span', { class: 'theme-rank num', text: String(item.rank) }),
       h(
         'div',
         { class: 'theme-body' },

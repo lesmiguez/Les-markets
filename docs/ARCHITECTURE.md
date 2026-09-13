@@ -303,36 +303,76 @@ the span, not from a fixed count.
 
 ## 10. The design system
 
+The canonical direction is **Apple software × institutional finance**: the
+restraint, materials and typography of first-party macOS software, carrying the
+density and precision a capital-markets tool needs. The default appearance is
+**light**. Dark is a fully supported alternative, not the house style.
+
+> This supersedes the dark-terminal direction of V1. The earlier language was
+> competent but generic — it looked like a trading terminal because trading
+> terminals look like that, which is not a reason.
+
 `src/styles/tokens.css` is the single source of truth. Components reference
 tokens; they never hard-code a colour, radius or duration.
 
-- **Surfaces** are a five-step tonal ladder on a deep charcoal-navy ground —
-  never pure black, which crushes the layering and makes white text vibrate.
-  Separation comes from tone, not from boxes.
-- **Lines** are hairlines that *divide*. If a border reads as a box, it is
-  wrong.
-- **Colour is information.** Blue means actionable. Green and red mean
-  direction of money. Amber means attention. Nothing else is coloured.
+- **The canvas is not white.** `#f4f7fb` — a soft blue-grey ground that white
+  surfaces can sit on and read as surfaces. Pure white panels on a pure white
+  page have nothing to lift away from.
+- **Layering is material, not chrome.** Panels are white surfaces with a
+  two-part shadow (a tight contact shadow plus a wide ambient one, both tinted
+  with the text hue) and **no border**. The sidebar and top bar are translucent
+  materials with a backdrop blur, with opaque fallbacks under `@supports`.
+- **Lines are hairlines that divide.** 0.5px separators between rows and
+  sections. If a border reads as a box, it is wrong.
+- **Colour is information.** A restrained system blue means actionable. Green
+  and red mean direction of money and are deliberately quiet — they should
+  communicate movement, not dominate the page. Amber means attention. Nothing
+  else is coloured.
 - **Numbers are first-class.** Tabular figures everywhere, so digits align into
   columns and prices do not shimmer when they tick. A true minus sign, not a
-  hyphen.
-- **Radii are small** (2–8px); large radii read as consumer software.
+  hyphen. An absolute change carries the precision of the level it moved.
+- **Typography is hierarchy, not decoration.** SF where it is available, with a
+  real fallback stack. Weight and size carry emphasis. Labels are sentence
+  case; the uppercase small-caps treatment (`.eyebrow`) is reserved for the
+  handful of places that genuinely need to read as a different kind of text.
+- **Radii are generous but not soft** — 14–18px on containers, 8–12px on
+  controls, 7–9px on small controls.
 - **Motion is fast and purposeful** — 70–260ms, and honours
   `prefers-reduced-motion`.
 
-Density is a user setting (compact / default / comfortable) that adjusts row
-height, panel padding and type size through token overrides.
+Appearance (light / dark / system) and density (compact / default /
+comfortable) are user settings applied as `data-theme` and `data-density` on
+the document element and resolved entirely through token overrides. An inline
+script in `index.html` applies the stored appearance before first paint so the
+window never flashes the wrong theme; the server allow-lists that one script by
+SHA-256 hash rather than relaxing the CSP to `'unsafe-inline'`.
 
 ### Responsive
 
-Desktop is the product. Below the tablet breakpoint the composition is rebuilt
-rather than squeezed: the sidebar becomes a bottom bar, the home grid becomes
-a single column in priority order (read → chart → indices → macro → heat map →
-movers → news → portfolio → company), and dense tables scroll horizontally
-inside their own container rather than wrapping into fragments.
+Desktop is the product, and the breakpoints are named after the machines the
+design is validated on rather than round numbers. The rule at every size is to
+reduce the *number* of things competing for attention before reducing the size
+of any one of them.
 
-`npm run qa:screens` captures every screen at 1920×1080, 1440×900, iPad
-landscape and phone, and fails loudly on console errors or horizontal overflow.
+| Width | What changes |
+| --- | --- |
+| ≥1680 | Wider gutters, larger briefing headline, 20-column home grid |
+| ≤1600 | Strip drops the absolute change; home grid falls to 12 columns |
+| ≤1440 | Tighter gutters and tile padding |
+| ≤1366 | Heat map moves below the briefing; briefing takes the full width |
+| ≤1180 | Market strip wraps to five across; briefing and themes stack |
+| ≤1024 | Sidebar collapses to icons; controls grow to touch size |
+| ≤720 | Sidebar becomes a bottom tab bar; single-column composition |
+
+At phone widths the composition is rebuilt rather than squeezed, in priority
+order: read → chart → indices → portfolio → company → heat map → movers →
+macro → news. Dense tables scroll horizontally inside their own container
+rather than wrapping into fragments.
+
+`npm run qa:screens` captures every screen at 1920×1080, 1600×1000, 1440×900,
+1366×768, iPad Pro landscape, iPad portrait and iPhone portrait, and fails
+loudly on console errors, page errors or horizontal overflow. `--theme dark`
+runs the same sweep against the dark appearance.
 
 ---
 

@@ -21,6 +21,7 @@ import {
   fmtPct,
   fmtPrice,
   fmtVolume,
+  priceDecimals,
   EMPTY,
 } from '../core/format.ts'
 import type { CompanyFundamentals, Filing, FinancialPeriod, Quote } from '../domain/types.ts'
@@ -63,6 +64,16 @@ const TABS: Array<{ id: Tab; label: string; phase?: number }> = [
   { id: 'filings', label: 'Filings' },
   { id: 'news', label: 'News' },
 ]
+
+/** Joins the defined parts of a classification with interpunct separators. */
+function classification(parts: Array<string | undefined>): Child[] {
+  const present = parts.filter((part): part is string => Boolean(part))
+  return present.flatMap((part, index) =>
+    index === 0
+      ? [h('span', { text: part })]
+      : [h('span', { class: 'sep', text: '·' }), h('span', { text: part })],
+  )
+}
 
 export function companyView(symbol: string): HTMLElement {
   const upper = symbol.toUpperCase()
@@ -146,16 +157,12 @@ export function companyView(symbol: string): HTMLElement {
           h('h1', { class: 'company-ticker', text: upper }),
           h('span', { class: 'company-name truncate', text: instrument.name }),
         ),
+        // Exchange · Sector · Industry as one quiet line. Three chips here read
+        // as three controls; this reads as what it is — a caption.
         h(
           'div',
           { class: 'company-classification' },
-          instrument.sector
-            ? h('span', { class: 'chip is-static', text: instrument.sector })
-            : null,
-          instrument.industry
-            ? h('span', { class: 'chip is-static', text: instrument.industry })
-            : null,
-          instrument.exchange ? h('span', { class: 'meta', text: instrument.exchange }) : null,
+          ...classification([instrument.exchange, instrument.sector, instrument.industry]),
         ),
       ),
 
@@ -167,10 +174,19 @@ export function companyView(symbol: string): HTMLElement {
             h(
               'span',
               { class: `company-change num ${direction(quote.changePct)}` },
-              h('span', { text: fmtPrice(quote.change, { signed: true }) }),
+              h('span', {
+                text: fmtPrice(quote.change, {
+                  signed: true,
+                  decimals: priceDecimals(quote.last),
+                }),
+              }),
               h('span', { class: 'company-change-pct', text: fmtPct(quote.changePct) }),
             ),
-            provenanceChip(quote.provenance, { compact: true }),
+            h(
+              'div',
+              { class: 'company-quote-foot' },
+              provenanceChip(quote.provenance, { compact: true }),
+            ),
           )
         : null,
 

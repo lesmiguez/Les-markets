@@ -14,7 +14,7 @@ dist/
 node_modules/
 
 # QA artifacts
-qa/screens/
+qa/
 
 # OS / editor
 .DS_Store

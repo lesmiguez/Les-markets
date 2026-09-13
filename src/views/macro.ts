@@ -171,7 +171,7 @@ export function macroView(router: Router<unknown>): HTMLElement {
       ),
       h(
         'div',
-        { class: 'tabs', role: 'tablist', aria: { label: 'Macro categories' } },
+        { class: 'tabs is-track', role: 'tablist', aria: { label: 'Macro categories' } },
         ...CATEGORIES.map((item) =>
           h('button', {
             class: () => `tab${category() === item.id ? ' is-selected' : ''}`,

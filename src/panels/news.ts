@@ -45,15 +45,13 @@ export function newsPanel(
         ? h(
             'div',
             { class: 'news-symbols' },
-            ...story.symbols
-              .slice(0, 4)
-              .map((symbol) =>
-                h('a', {
-                  class: 'news-symbol',
-                  attr: { href: `/company/${symbol}` },
-                  text: symbol,
-                }),
-              ),
+            ...story.symbols.slice(0, 4).map((symbol) =>
+              h('a', {
+                class: 'news-symbol',
+                attr: { href: `/company/${symbol}` },
+                text: symbol,
+              }),
+            ),
           )
         : null,
     ]

@@ -91,14 +91,13 @@ describe('envelopes', () => {
   })
 
   test('system status enumerates every provider slot', async () => {
-    const { body } =
-      await get<
-        Envelope<{
-          slots: Array<{ slot: string; mode: string }>
-          anyDemo: boolean
-          secrets: Record<string, boolean>
-        }>
-      >('/api/system/status')
+    const { body } = await get<
+      Envelope<{
+        slots: Array<{ slot: string; mode: string }>
+        anyDemo: boolean
+        secrets: Record<string, boolean>
+      }>
+    >('/api/system/status')
     const slots = body.data.slots.map((s) => s.slot)
     for (const expected of ['market', 'fundamentals', 'macro', 'news', 'filings', 'ai']) {
       assert.ok(slots.includes(expected), `${expected} missing from status`)

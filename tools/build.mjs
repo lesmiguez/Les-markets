@@ -56,17 +56,81 @@ function run(cmd, args, opts = {}) {
 const hash8 = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 8)
 
 /**
- * Minimal, safe CSS minifier: strips comments and collapses whitespace.
- * We avoid clever transforms — the stylesheet is hand-authored and the
- * gzip win from aggressive minification is marginal.
+ * Minimal CSS minifier: strips comments and collapses whitespace.
+ *
+ * Deliberately a scanner rather than a chain of regexes. The regex version of
+ * this function shipped a real bug: stripping whitespace around `+` turned
+ * `calc(100% + 8px)` into `calc(100%+8px)`, which is invalid — `calc` requires
+ * whitespace around `+` and `-` — so the declaration was dropped silently at
+ * parse time. The same applies to `;` and `:` inside a quoted string.
+ *
+ * The rule that makes this safe: whitespace is only removed next to a
+ * structural character when we are at paren depth zero and outside a string.
+ * Everything inside `calc(...)`, `url(...)`, a media query or a quoted value is
+ * left alone apart from collapsing runs of whitespace to one space.
+ *
+ * We avoid clever transforms beyond that — the stylesheet is hand-authored and
+ * the gzip win from aggressive minification is marginal.
  */
-function minifyCss(css) {
-  return css
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s*([{}:;,>~+])\s*/g, '$1')
-    .replace(/;}/g, '}')
-    .replace(/\s+/g, ' ')
-    .trim()
+export function minifyCss(css) {
+  const STRUCTURAL = '{}:;,>~+'
+  let out = ''
+  let depth = 0
+  let quote = null
+
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i]
+
+    if (quote) {
+      out += ch
+      if (ch === '\\') {
+        out += css[++i] ?? ''
+      } else if (ch === quote) {
+        quote = null
+      }
+      continue
+    }
+
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      out += ch
+      continue
+    }
+
+    // Comments. `/*` inside a string was handled above.
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2)
+      i = end === -1 ? css.length : end + 1
+      continue
+    }
+
+    if (ch === '(') depth++
+    else if (ch === ')') depth = Math.max(0, depth - 1)
+
+    if (/\s/.test(ch)) {
+      // Collapse the run, then decide whether it can be dropped entirely.
+      while (i + 1 < css.length && /\s/.test(css[i + 1])) i++
+      const next = css[i + 1]
+      if (next === undefined) break
+      const previous = out[out.length - 1]
+      const droppable =
+        depth === 0 &&
+        ((previous !== undefined && STRUCTURAL.includes(previous)) || STRUCTURAL.includes(next))
+      if (!droppable && previous !== undefined) out += ' '
+      continue
+    }
+
+    // A semicolon immediately before the closing brace is redundant.
+    if (ch === ';' && depth === 0) {
+      let j = i + 1
+      while (j < css.length && /\s/.test(css[j])) j++
+      if (css[j] === '}') continue
+    }
+
+    out += ch
+  }
+
+  return out.trim()
 }
 
 export async function build({ minify = true, sourcemap = false, quiet = false } = {}) {

@@ -100,10 +100,12 @@ export function portfolioView(): HTMLElement {
 
   const summaryStrip = (positions: Position[]): HTMLElement => {
     const summary = summarise(positions)
-    const cell = (label: string, value: string, cls = ''): HTMLElement =>
+    // Total value is the figure someone opens this page to see. Everything else
+    // is context for it, and is sized accordingly.
+    const cell = (label: string, value: string, cls = '', hero = false): HTMLElement =>
       h(
         'div',
-        { class: 'pf-summary-cell' },
+        { class: `pf-summary-cell${hero ? ' is-hero' : ''}` },
         h('span', { class: 'label', text: label }),
         h('span', { class: `pf-summary-value num ${cls}`, text: value }),
       )
@@ -111,7 +113,7 @@ export function portfolioView(): HTMLElement {
     return h(
       'div',
       { class: 'pf-summary-strip' },
-      cell('Total value', fmtMoney(summary.totalValue, { decimals: 0 })),
+      cell('Total value', fmtMoney(summary.totalValue, { decimals: 0 }), '', true),
       cell(
         'Day P&L',
         `${fmtMoney(summary.dayPnl, { signed: true, decimals: 0 })}  ${fmtPct(summary.dayPnlPct)}`,

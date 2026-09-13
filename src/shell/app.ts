@@ -79,7 +79,18 @@ export function mountApp(host: HTMLElement): void {
     label: 'Market status',
   })
 
-  // --- Density and sidebar state reflected onto the document ------------------
+  // --- Appearance, density and sidebar state reflected onto the document ------
+  effect(() => {
+    const theme = store.snapshot().settings.theme
+    document.documentElement.dataset['theme'] = theme
+    // Tells the browser which scrollbars, form controls and default canvas to
+    // draw before any of our CSS applies.
+    document.documentElement.style.colorScheme =
+      theme === 'system' ? 'light dark' : theme === 'dark' ? 'dark' : 'light'
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#10141b' : '#f4f7fb')
+  })
+
   effect(() => {
     const density = store.snapshot().settings.density
     document.documentElement.dataset['density'] = density

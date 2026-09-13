@@ -2,11 +2,12 @@
  * Visual QA capture.
  *
  * Drives the running application with the pre-installed Chromium and captures
- * every screen at four viewports. Used for the design-refinement pass: the
- * point is to look at the product at the sizes it will actually be used, not
- * to assert pixels.
+ * every screen at the seven viewports the design is validated against. Used for
+ * the design-refinement pass: the point is to look at the product at the sizes
+ * it will actually be used, not to assert pixels.
  *
  *   node tools/qa-screens.mjs [--base http://127.0.0.1:4317] [--out qa/screens]
+ *                             [--only <viewport substring>] [--theme dark]
  */
 
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -25,17 +26,26 @@ function arg(name, fallback) {
 const BASE = arg('base', 'http://127.0.0.1:4317')
 const OUT = path.resolve(ROOT, arg('out', 'qa/screens'))
 const ONLY = arg('only', null)
+const THEME = arg('theme', 'light')
 
+/**
+ * The machines the design is signed off on. Real device sizes rather than
+ * breakpoint values, because a layout that is only checked at its breakpoints
+ * is only checked where it was designed to change.
+ */
 const VIEWPORTS = [
   { name: 'desktop-1920', width: 1920, height: 1080 },
+  { name: 'desktop-1600', width: 1600, height: 1000 },
   { name: 'laptop-1440', width: 1440, height: 900 },
-  { name: 'ipad-landscape', width: 1180, height: 820 },
-  { name: 'phone', width: 390, height: 844 },
+  { name: 'laptop-1366', width: 1366, height: 768 },
+  { name: 'ipad-landscape', width: 1366, height: 1024, touch: true },
+  { name: 'ipad-portrait', width: 1024, height: 1366, touch: true },
+  { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
 const ROUTES = [
-  { name: 'home', path: '/' },
-  { name: 'pulse', path: '/pulse' },
+  { name: 'home', path: '/', full: true },
+  { name: 'pulse', path: '/pulse', full: true },
   { name: 'macro-rates', path: '/macro/rates' },
   { name: 'macro-inflation', path: '/macro/inflation' },
   { name: 'company-cat', path: '/company/CAT' },
@@ -59,8 +69,25 @@ async function main() {
     const context = await browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
       deviceScaleFactor: 1,
-      colorScheme: 'dark',
+      colorScheme: THEME === 'dark' ? 'dark' : 'light',
+      hasTouch: Boolean(viewport.touch),
+      isMobile: viewport.name === 'phone',
     })
+
+    // The appearance setting is persisted, so a dark run has to set it the way
+    // the user would rather than relying on the OS preference alone.
+    if (THEME === 'dark') {
+      await context.addInitScript(() => {
+        try {
+          const raw = localStorage.getItem('les.markets.state')
+          const state = raw ? JSON.parse(raw) : { settings: {} }
+          state.settings = { ...state.settings, theme: 'dark' }
+          localStorage.setItem('les.markets.state', JSON.stringify(state))
+        } catch {
+          /* Storage unavailable; the run falls back to the light default. */
+        }
+      })
+    }
     const page = await context.newPage()
 
     page.on('console', (msg) => {
@@ -93,6 +120,16 @@ async function main() {
         path: path.join(OUT, `${viewport.name}--${route.name}.png`),
         fullPage: false,
       })
+
+      // Long screens also get a whole-page capture: most of the composition on
+      // Home and Market Pulse lives below the fold, and a design pass that only
+      // ever looks at the first screenful will not find what is wrong there.
+      if (route.full) {
+        await page.screenshot({
+          path: path.join(OUT, `${viewport.name}--${route.name}--full.png`),
+          fullPage: true,
+        })
+      }
     }
 
     await context.close()

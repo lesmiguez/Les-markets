@@ -1,140 +1,171 @@
 /* =============================================================================
    LES | Markets — design tokens
    -----------------------------------------------------------------------------
-   One source of truth for the visual system. Components never hard-code a
-   colour, a radius or a duration; they reference a token. That is what keeps
-   the terminal coherent across forty-odd surfaces.
+   Canonical direction: Apple software × institutional finance.
 
-   Palette philosophy
-   ------------------
-   The ground is a deep charcoal-navy, never pure black — black crushes the
-   tonal layering that separates shell from panel from elevated surface, and
-   it makes white text vibrate. Every surface step is a small, deliberate
-   lift in luminance rather than a border. Borders are hairlines used to
-   *divide*, not to *box*.
+   The question this system answers is not "how do we make a terminal?" but
+   "if Apple built a serious capital-markets application for a finance
+   executive, what would it be made of?" The answers that follow from that:
 
-   Colour is information, not decoration. Blue means "you can act on this".
-   Green and red mean direction of money. Amber means attention. Nothing
-   else is coloured.
+   LIGHT IS THE NATIVE THEME. Not an inversion of a dark design — the palette,
+   the shadows and the type were chosen for a light ground first. Dark mode is
+   a considered translation of it, further down this file.
+
+   MATERIAL, NOT BOXES. Surfaces are separated by elevation, tone and space.
+   A hairline is a last resort, not the default way to group things.
+
+   COLOUR IS RARE. Blue means "you can act on this". Green and red mean
+   direction of money, and they are desaturated enough to sit in a table for
+   an hour without shouting. Nothing else is coloured.
+
+   NUMBERS ARE THE SUBJECT. Everything else — labels, chrome, separators —
+   recedes so that figures carry the page.
    ========================================================================== */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
   /* ---------------------------------------------------------------------------
-     Surfaces — a five-step tonal ladder
-     ------------------------------------------------------------------------ */
-  --surface-void: #070a0f; /* behind everything; chart gutters */
-  --surface-base: #0a0e15; /* application ground */
-  --surface-shell: #0c1119; /* sidebar, top bar, status bar */
-  --surface-panel: #0e131c; /* content panels */
-  --surface-raised: #131924; /* popovers, menus, tooltips, inputs */
-  --surface-inset: #080b11; /* wells, code, chart plot areas */
+     Canvas and surfaces
 
-  /* Interaction surfaces (layered over whatever is beneath) */
-  --surface-hover: rgb(255 255 255 / 0.03);
-  --surface-active: rgb(255 255 255 / 0.05);
-  --surface-selected: rgb(77 139 245 / 0.1);
-  --surface-selected-strong: rgb(77 139 245 / 0.16);
-
-  /* ---------------------------------------------------------------------------
-     Lines — hairlines only. If a border is visible as a "box", it is wrong.
+     The application ground is a cool blue-grey, never pure white: white panels
+     need something to sit *on*, and a white-on-white interface has no depth to
+     work with. Panels are white and lift off that ground by a shadow so soft
+     it reads as material rather than as an effect.
      ------------------------------------------------------------------------ */
-  --line-faint: rgb(255 255 255 / 0.04);
-  --line-subtle: rgb(255 255 255 / 0.065);
-  --line-default: rgb(255 255 255 / 0.09);
-  --line-strong: rgb(255 255 255 / 0.14);
-  --line-accent: rgb(77 139 245 / 0.45);
+  --canvas: #f4f7fb;
+  --canvas-deep: #eef2f8; /* behind grouped content, chart gutters */
 
-  /* ---------------------------------------------------------------------------
-     Text — four tiers of emphasis, deliberately far apart
-     ------------------------------------------------------------------------ */
-  --text-primary: #e2e7f0; /* headline numbers, names */
-  --text-secondary: #9aa4b6; /* labels, supporting copy */
-  --text-tertiary: #616b7d; /* metadata, axis labels */
-  --text-quaternary: #414a59; /* disabled, watermarks */
-  --text-inverse: #0a0e15;
+  --surface: #ffffff; /* panels, the primary reading surface */
+  --surface-raised: #ffffff; /* popovers, menus, tooltips */
+  --surface-secondary: #fafbfd; /* nested surfaces, table headers */
+  --surface-well: #eef1f7; /* inputs, segmented tracks, wells */
+  --surface-sunken: #e9edf4; /* chart plot grounds, progress tracks */
+
+  /* Translucent materials. `backdrop-filter` is progressive enhancement —
+     each falls back to an opaque colour below. */
+  --material-sidebar: rgb(247 249 253 / 0.78);
+  --material-sidebar-opaque: #f7f9fd;
+  --material-bar: rgb(255 255 255 / 0.72);
+  --material-bar-opaque: #fdfdfe;
+  --material-blur: saturate(180%) blur(20px);
+
+  /* Interaction fills, layered over whatever is beneath */
+  --fill-hover: rgb(16 24 40 / 0.035);
+  --fill-active: rgb(16 24 40 / 0.06);
+  --fill-selected: rgb(11 107 214 / 0.09);
+  --fill-selected-strong: rgb(11 107 214 / 0.14);
 
   /* ---------------------------------------------------------------------------
-     Accent — restrained blue. One hue, four weights.
+     Separators — hairlines, used to divide, never to box
      ------------------------------------------------------------------------ */
-  --accent: #4d8bf5;
-  --accent-bright: #6ba0ff;
-  --accent-dim: #3a6dc4;
-  --accent-deep: #1e3a6b;
-  --accent-wash: rgb(77 139 245 / 0.08);
+  --separator-faint: rgb(16 24 40 / 0.045);
+  --separator: rgb(16 24 40 / 0.075);
+  --separator-strong: rgb(16 24 40 / 0.12);
+  --separator-accent: rgb(11 107 214 / 0.32);
+
+  /* A hairline that survives a device pixel ratio of 2 without doubling. */
+  --hairline: 0.5px;
+
+  /* ---------------------------------------------------------------------------
+     Text — four tiers, deliberately far apart
+     ------------------------------------------------------------------------ */
+  --text-primary: #16191f;
+  --text-secondary: #565e6d;
+  --text-tertiary: #838b99;
+  --text-quaternary: #a9b0bc;
+  --text-on-accent: #ffffff;
+
+  /* ---------------------------------------------------------------------------
+     Accent — one restrained blue, four weights
+     ------------------------------------------------------------------------ */
+  --accent: #0b6bd6;
+  --accent-strong: #0957b3;
+  --accent-bright: #2a84ec;
+  --accent-soft: rgb(11 107 214 / 0.1);
+  --accent-wash: rgb(11 107 214 / 0.055);
 
   /* ---------------------------------------------------------------------------
      Direction of money
+
+     Chosen to be legible as *text on white* — the bright system green and red
+     are fine on a dark ground and unreadable as small figures on a light one.
      ------------------------------------------------------------------------ */
-  --pos: #2fb57c;
-  --pos-bright: #45cf95;
-  --pos-dim: #1f7a54;
-  --pos-wash: rgb(47 181 124 / 0.1);
+  --pos: #0b8a50;
+  --pos-strong: #08703f;
+  --pos-soft: rgb(11 138 80 / 0.1);
+  --pos-tint: rgb(11 138 80 / 0.055);
 
-  --neg: #e2544c;
-  --neg-bright: #f26e66;
-  --neg-dim: #9c3b36;
-  --neg-wash: rgb(226 84 76 / 0.1);
+  --neg: #c93a31;
+  --neg-strong: #a92c25;
+  --neg-soft: rgb(201 58 49 / 0.1);
+  --neg-tint: rgb(201 58 49 / 0.055);
 
-  --flat: #6d7686;
+  --flat: #8a919f;
 
-  /* Attention — used sparingly and never as a theme colour */
-  --warn: #c99a3e;
-  --warn-bright: #e0b054;
-  --warn-wash: rgb(201 154 62 / 0.1);
+  --warn: #b8791f;
+  --warn-soft: rgb(184 121 31 / 0.12);
 
   /* ---------------------------------------------------------------------------
-     Data provenance — a muted, non-competing signal language
+     Data provenance — a muted signal language that does not compete
      ------------------------------------------------------------------------ */
-  --prov-live: #2fb57c;
-  --prov-delayed: #c99a3e;
-  --prov-eod: #5f9ad6;
-  --prov-demo: #8a6bd1;
-  --prov-calc: #6d7686;
-  --prov-stale: #e2544c;
+  --prov-live: #0b8a50;
+  --prov-delayed: #b8791f;
+  --prov-eod: #3d7cc0;
+  --prov-demo: #7159b8;
+  --prov-calc: #6e7686;
+  --prov-stale: #c93a31;
 
   /* ---------------------------------------------------------------------------
      Typography
+
+     `-apple-system` first so a Mac renders in SF, which is what this system is
+     tuned for. Liberation Sans sits ahead of Arial so Linux lands on Arial
+     metrics rather than the much wider DejaVu.
      ------------------------------------------------------------------------ */
   --font-ui:
-    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Roboto, Arial,
-    sans-serif;
-  --font-num:
-    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Roboto, Arial,
-    sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', Inter,
+    Roboto, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI',
+    Inter, Roboto, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif;
+  --font-num: var(--font-ui);
   --font-mono:
     ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono',
     monospace;
 
-  /* Type scale — tight, terminal-appropriate. No oversized SaaS headings. */
-  --fs-micro: 9.5px; /* provenance chips, superscripts */
-  --fs-label: 10.5px; /* uppercase section labels */
-  --fs-meta: 11px; /* timestamps, sources */
-  --fs-sm: 11.5px; /* dense table cells */
-  --fs-base: 12.5px; /* body, most tables */
-  --fs-md: 13.5px; /* panel titles, emphasis */
-  --fs-lg: 15px; /* sub-headlines */
-  --fs-xl: 18px; /* key figures */
-  --fs-2xl: 22px; /* hero figures */
-  --fs-3xl: 28px; /* page hero (rare) */
+  /* Scale. Larger and more generous than a terminal, but still dense enough
+     that a table of forty rows is useful. */
+  --fs-2xs: 10.5px; /* provenance chips, superscripts */
+  --fs-xs: 11.5px; /* captions, timestamps, axis labels */
+  --fs-sm: 12.5px; /* dense table cells, secondary copy */
+  --fs-base: 13.5px; /* body, most of the interface */
+  --fs-md: 15px; /* panel titles, emphasised values */
+  --fs-lg: 17px; /* sub-headlines, key figures */
+  --fs-xl: 20px; /* section heroes */
+  --fs-2xl: 26px; /* page titles, large figures */
+  --fs-3xl: 32px; /* hero figures */
+  --fs-4xl: 40px; /* editorial headline */
 
-  --lh-tight: 1.15;
-  --lh-snug: 1.35;
-  --lh-normal: 1.5;
-  --lh-relaxed: 1.62;
+  --lh-tight: 1.12;
+  --lh-snug: 1.3;
+  --lh-normal: 1.45;
+  --lh-relaxed: 1.62; /* prose */
 
-  --ls-label: 0.085em; /* uppercase labels */
-  --ls-tight: -0.011em; /* large numbers */
-  --ls-ticker: 0.02em;
+  /* Optical tracking. SF tightens as it grows; these mirror that. */
+  --track-tight: -0.022em; /* 26px and above */
+  --track-snug: -0.014em; /* 17–23px */
+  --track-normal: -0.006em; /* body */
+  --track-wide: 0.02em; /* tickers */
+  --track-label: 0.055em; /* the few genuine small-caps labels */
 
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
-  --fw-bold: 680;
+  --fw-bold: 700;
 
   /* ---------------------------------------------------------------------------
-     Space — 4px grid
+     Space — 4px grid, used generously
      ------------------------------------------------------------------------ */
   --s-1: 2px;
   --s-2: 4px;
@@ -150,55 +181,73 @@
   --s-12: 32px;
   --s-14: 40px;
   --s-16: 48px;
+  --s-18: 56px;
   --s-20: 64px;
 
   /* ---------------------------------------------------------------------------
-     Radii — small. Large radii read as consumer software.
+     Corner radii — a coherent three-tier system
+       containers 14–18 · controls 8–12 · small controls 7–9
      ------------------------------------------------------------------------ */
-  --r-xs: 2px;
-  --r-sm: 3px;
-  --r-md: 4px;
-  --r-lg: 6px;
-  --r-xl: 8px;
+  --r-xs: 4px;
+  --r-sm: 7px; /* small controls: chips, segmented items */
+  --r-md: 9px; /* controls: buttons, inputs */
+  --r-lg: 12px; /* larger controls: command field, tiles */
+  --r-xl: 14px; /* panels */
+  --r-2xl: 18px; /* hero surfaces */
   --r-pill: 999px;
 
   /* ---------------------------------------------------------------------------
-     Elevation — shadow does the lifting; glow is never decorative
-     ------------------------------------------------------------------------ */
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 4px 14px -4px rgb(0 0 0 / 0.55);
-  --shadow-lg: 0 18px 48px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.06);
-  --shadow-popover: 0 12px 40px -8px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.07);
+     Elevation
 
-  --focus-ring: 0 0 0 1px var(--surface-base), 0 0 0 3px rgb(77 139 245 / 0.55);
+     Two-part shadows: a tight contact shadow for the edge and a wide ambient
+     one for the lift. Tinted with the text hue rather than pure black, which
+     is what stops a light interface looking grey and dirty.
+     ------------------------------------------------------------------------ */
+  --shadow-0: 0 0 0 var(--hairline) rgb(16 24 40 / 0.05);
+  --shadow-1:
+    0 1px 1px rgb(16 24 40 / 0.035), 0 1px 3px rgb(16 24 40 / 0.045),
+    0 0 0 var(--hairline) rgb(16 24 40 / 0.035);
+  --shadow-2:
+    0 1px 2px rgb(16 24 40 / 0.04), 0 4px 12px -2px rgb(16 24 40 / 0.07),
+    0 0 0 var(--hairline) rgb(16 24 40 / 0.04);
+  --shadow-3:
+    0 2px 4px rgb(16 24 40 / 0.04), 0 12px 28px -6px rgb(16 24 40 / 0.1),
+    0 0 0 var(--hairline) rgb(16 24 40 / 0.05);
+  --shadow-popover:
+    0 8px 32px -4px rgb(16 24 40 / 0.16), 0 2px 8px rgb(16 24 40 / 0.06),
+    0 0 0 var(--hairline) rgb(16 24 40 / 0.08);
+  --shadow-control: 0 1px 2px rgb(16 24 40 / 0.07), 0 0 0 var(--hairline) rgb(16 24 40 / 0.06);
+
+  --focus-ring: 0 0 0 3px rgb(11 107 214 / 0.3);
+  --focus-ring-inset: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(11 107 214 / 0.22);
 
   /* ---------------------------------------------------------------------------
-     Motion — fast and purposeful. Nothing decorative.
+     Motion — quick, eased out, never decorative
      ------------------------------------------------------------------------ */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --t-instant: 70ms;
-  --t-fast: 120ms;
-  --t-base: 180ms;
-  --t-slow: 260ms;
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  --t-instant: 80ms;
+  --t-fast: 140ms;
+  --t-base: 220ms;
+  --t-slow: 320ms;
 
   /* ---------------------------------------------------------------------------
      Layout metrics
      ------------------------------------------------------------------------ */
-  --sidebar-w: 228px;
-  --sidebar-w-collapsed: 56px;
-  --topbar-h: 52px;
-  --statusbar-h: 26px;
-  --strip-h: 62px;
+  --sidebar-w: 244px;
+  --sidebar-w-collapsed: 64px;
+  --topbar-h: 56px;
+  --statusbar-h: 30px;
 
-  /* Density — overridden by [data-density] below and surfaced in Settings */
-  --row-h: 26px;
-  --row-h-lg: 32px;
-  --panel-pad-x: var(--s-8);
-  --panel-pad-y: var(--s-7);
-  --panel-head-h: 38px;
-  --grid-gap: 1px; /* panels are divided by hairlines, not gutters */
-  --page-pad: var(--s-8);
+  /* Density — surfaced in Settings, overridden below */
+  --row-h: 34px;
+  --row-h-sm: 30px;
+  --panel-pad-x: var(--s-9);
+  --panel-pad-y: var(--s-8);
+  --panel-head-h: 48px;
+  --page-pad: var(--s-10);
+  --grid-gap: var(--s-7);
 
   --z-base: 0;
   --z-sticky: 10;
@@ -209,26 +258,202 @@
   --z-toast: 120;
 }
 
-/* Density modes -------------------------------------------------------------- */
+/* -----------------------------------------------------------------------------
+   Density
+   -------------------------------------------------------------------------- */
+
 :root[data-density='compact'] {
-  --row-h: 23px;
-  --row-h-lg: 28px;
-  --panel-pad-x: var(--s-6);
-  --panel-pad-y: var(--s-5);
-  --panel-head-h: 34px;
-  --fs-base: 12px;
-  --fs-sm: 11px;
+  --row-h: 29px;
+  --row-h-sm: 26px;
+  --panel-pad-x: var(--s-7);
+  --panel-pad-y: var(--s-6);
+  --panel-head-h: 42px;
+  --page-pad: var(--s-8);
+  --grid-gap: var(--s-5);
+  --fs-base: 13px;
+  --fs-sm: 12px;
 }
 
 :root[data-density='comfortable'] {
-  --row-h: 30px;
-  --row-h-lg: 36px;
-  --panel-pad-x: var(--s-9);
-  --panel-pad-y: var(--s-8);
-  --panel-head-h: 42px;
+  --row-h: 40px;
+  --row-h-sm: 35px;
+  --panel-pad-x: var(--s-11);
+  --panel-pad-y: var(--s-10);
+  --panel-head-h: 54px;
+  --page-pad: var(--s-12);
+  --grid-gap: var(--s-9);
 }
 
-/* Reduced motion — honour the OS. Motion here is never load-bearing. */
+/* =============================================================================
+   Dark mode
+
+   A translation of the light system, not an inversion of it. The ground is a
+   deep charcoal-navy rather than black; surfaces lift with luminance instead
+   of shadow, because shadow does not read on a dark ground; and the money
+   colours brighten, because the values that are legible on white are muddy on
+   charcoal.
+
+   Applied when the user selects Dark, or when they select System and the OS
+   asks for dark.
+   ========================================================================== */
+
+:root[data-theme='dark'],
+:root[data-theme='system'] {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* The palette itself is defined once and applied by both selectors below. */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --canvas: #0d1017;
+    --canvas-deep: #090b11;
+
+    --surface: #161a23;
+    --surface-raised: #1c212c;
+    --surface-secondary: #131721;
+    --surface-well: #0f131b;
+    --surface-sunken: #0b0e14;
+
+    --material-sidebar: rgb(19 23 31 / 0.8);
+    --material-sidebar-opaque: #131721;
+    --material-bar: rgb(19 23 31 / 0.76);
+    --material-bar-opaque: #131721;
+
+    --fill-hover: rgb(255 255 255 / 0.045);
+    --fill-active: rgb(255 255 255 / 0.075);
+    --fill-selected: rgb(64 140 245 / 0.16);
+    --fill-selected-strong: rgb(64 140 245 / 0.24);
+
+    --separator-faint: rgb(255 255 255 / 0.05);
+    --separator: rgb(255 255 255 / 0.08);
+    --separator-strong: rgb(255 255 255 / 0.14);
+    --separator-accent: rgb(64 140 245 / 0.45);
+
+    --text-primary: #e7ebf2;
+    --text-secondary: #a0a8b6;
+    --text-tertiary: #737c8b;
+    --text-quaternary: #545c6a;
+
+    --accent: #408cf5;
+    --accent-strong: #6aa6f8;
+    --accent-bright: #7db3fa;
+    --accent-soft: rgb(64 140 245 / 0.16);
+    --accent-wash: rgb(64 140 245 / 0.09);
+
+    --pos: #35c07d;
+    --pos-strong: #4fd394;
+    --pos-soft: rgb(53 192 125 / 0.15);
+    --pos-tint: rgb(53 192 125 / 0.08);
+
+    --neg: #f0655c;
+    --neg-strong: #f6837b;
+    --neg-soft: rgb(240 101 92 / 0.15);
+    --neg-tint: rgb(240 101 92 / 0.08);
+
+    --flat: #737c8b;
+    --warn: #d9a13f;
+    --warn-soft: rgb(217 161 63 / 0.16);
+
+    --prov-live: #35c07d;
+    --prov-delayed: #d9a13f;
+    --prov-eod: #64a8e8;
+    --prov-demo: #9b82e0;
+    --prov-calc: #8a93a3;
+    --prov-stale: #f0655c;
+
+    --shadow-0: 0 0 0 var(--hairline) rgb(255 255 255 / 0.06);
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 var(--hairline) rgb(255 255 255 / 0.055);
+    --shadow-2: 0 2px 8px -2px rgb(0 0 0 / 0.4), 0 0 0 var(--hairline) rgb(255 255 255 / 0.06);
+    --shadow-3: 0 8px 24px -6px rgb(0 0 0 / 0.5), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07);
+    --shadow-popover:
+      0 12px 36px -6px rgb(0 0 0 / 0.6), 0 0 0 var(--hairline) rgb(255 255 255 / 0.09);
+    --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07);
+
+    --focus-ring: 0 0 0 3px rgb(64 140 245 / 0.4);
+    --focus-ring-inset: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(64 140 245 / 0.3);
+  }
+}
+
+:root[data-theme='dark'] {
+  --canvas: #0d1017;
+  --canvas-deep: #090b11;
+
+  --surface: #161a23;
+  --surface-raised: #1c212c;
+  --surface-secondary: #131721;
+  --surface-well: #0f131b;
+  --surface-sunken: #0b0e14;
+
+  --material-sidebar: rgb(19 23 31 / 0.8);
+  --material-sidebar-opaque: #131721;
+  --material-bar: rgb(19 23 31 / 0.76);
+  --material-bar-opaque: #131721;
+
+  --fill-hover: rgb(255 255 255 / 0.045);
+  --fill-active: rgb(255 255 255 / 0.075);
+  --fill-selected: rgb(64 140 245 / 0.16);
+  --fill-selected-strong: rgb(64 140 245 / 0.24);
+
+  --separator-faint: rgb(255 255 255 / 0.05);
+  --separator: rgb(255 255 255 / 0.08);
+  --separator-strong: rgb(255 255 255 / 0.14);
+  --separator-accent: rgb(64 140 245 / 0.45);
+
+  --text-primary: #e7ebf2;
+  --text-secondary: #a0a8b6;
+  --text-tertiary: #737c8b;
+  --text-quaternary: #545c6a;
+
+  --accent: #408cf5;
+  --accent-strong: #6aa6f8;
+  --accent-bright: #7db3fa;
+  --accent-soft: rgb(64 140 245 / 0.16);
+  --accent-wash: rgb(64 140 245 / 0.09);
+
+  --pos: #35c07d;
+  --pos-strong: #4fd394;
+  --pos-soft: rgb(53 192 125 / 0.15);
+  --pos-tint: rgb(53 192 125 / 0.08);
+
+  --neg: #f0655c;
+  --neg-strong: #f6837b;
+  --neg-soft: rgb(240 101 92 / 0.15);
+  --neg-tint: rgb(240 101 92 / 0.08);
+
+  --flat: #737c8b;
+  --warn: #d9a13f;
+  --warn-soft: rgb(217 161 63 / 0.16);
+
+  --prov-live: #35c07d;
+  --prov-delayed: #d9a13f;
+  --prov-eod: #64a8e8;
+  --prov-demo: #9b82e0;
+  --prov-calc: #8a93a3;
+  --prov-stale: #f0655c;
+
+  --shadow-0: 0 0 0 var(--hairline) rgb(255 255 255 / 0.06);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 var(--hairline) rgb(255 255 255 / 0.055);
+  --shadow-2: 0 2px 8px -2px rgb(0 0 0 / 0.4), 0 0 0 var(--hairline) rgb(255 255 255 / 0.06);
+  --shadow-3: 0 8px 24px -6px rgb(0 0 0 / 0.5), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07);
+  --shadow-popover:
+    0 12px 36px -6px rgb(0 0 0 / 0.6), 0 0 0 var(--hairline) rgb(255 255 255 / 0.09);
+  --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07);
+
+  --focus-ring: 0 0 0 3px rgb(64 140 245 / 0.4);
+  --focus-ring-inset: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(64 140 245 / 0.3);
+}
+
+/* Motion is never load-bearing here, so removing it costs nothing. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --t-instant: 0ms;

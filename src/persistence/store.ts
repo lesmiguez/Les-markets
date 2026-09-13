@@ -14,6 +14,7 @@ import {
   emptyThesis,
   migrate,
   type Density,
+  type Theme,
   type PersistedState,
   type Settings,
   type ThesisNote,
@@ -99,6 +100,10 @@ export class AppStore {
 
   setDensity(density: Density): void {
     this.updateSettings({ density })
+  }
+
+  setTheme(theme: Theme): void {
+    this.updateSettings({ theme })
   }
 
   toggleSidebar(): void {

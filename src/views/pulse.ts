@@ -56,7 +56,7 @@ export function pulseView(router: Router<unknown>): HTMLElement {
       ),
       h(
         'td',
-        { class: 'cell-constituents' },
+        { class: 'cell-constituents col-laggards' },
         ...(sector.laggards ?? []).map((laggard) =>
           h(
             'a',
@@ -132,23 +132,30 @@ export function pulseView(router: Router<unknown>): HTMLElement {
               onRetry: () => void sectors.refresh(),
             })
           }
+          // Nowrap cells give this table a min-content width wider than the
+          // panel on a tablet. It scrolls rather than silently clipping the
+          // right-hand columns.
           return h(
-            'table',
-            { class: 'data-table' },
+            'div',
+            { class: 'table-scroll' },
             h(
-              'thead',
-              {},
+              'table',
+              { class: 'data-table' },
               h(
-                'tr',
+                'thead',
                 {},
-                h('th', { class: 'label', text: 'Sector' }),
-                h('th', { class: 'label is-num', text: 'Weight' }),
-                h('th', { class: 'label is-num', text: 'Change' }),
-                h('th', { class: 'label', text: 'Leaders' }),
-                h('th', { class: 'label', text: 'Laggards' }),
+                h(
+                  'tr',
+                  {},
+                  h('th', { class: 'label', text: 'Sector' }),
+                  h('th', { class: 'label is-num', text: 'Weight' }),
+                  h('th', { class: 'label is-num', text: 'Change' }),
+                  h('th', { class: 'label', text: 'Leaders' }),
+                  h('th', { class: 'label col-laggards', text: 'Laggards' }),
+                ),
               ),
+              h('tbody', {}, ...state.data.map(sectorRow)),
             ),
-            h('tbody', {}, ...state.data.map(sectorRow)),
           )
         },
       ),

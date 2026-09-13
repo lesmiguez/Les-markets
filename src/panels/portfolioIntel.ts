@@ -147,20 +147,18 @@ export function portfolioIntelPanel(options: { area?: string } = {}): HTMLElemen
           h(
             'ul',
             { class: 'alloc-legend' },
-            ...bySector
-              .slice(0, 4)
-              .map((slice) =>
-                h(
-                  'li',
-                  { class: 'alloc-legend-item' },
-                  h('span', { class: 'alloc-swatch', data: { sector: slice.key } }),
-                  h('span', { class: 'alloc-legend-label truncate', text: slice.label }),
-                  h('span', {
-                    class: 'alloc-legend-value num',
-                    text: `${slice.weight.toFixed(1)}%`,
-                  }),
-                ),
+            ...bySector.slice(0, 4).map((slice) =>
+              h(
+                'li',
+                { class: 'alloc-legend-item' },
+                h('span', { class: 'alloc-swatch', data: { sector: slice.key } }),
+                h('span', { class: 'alloc-legend-label truncate', text: slice.label }),
+                h('span', {
+                  class: 'alloc-legend-value num',
+                  text: `${slice.weight.toFixed(1)}%`,
+                }),
               ),
+            ),
           ),
         ),
 

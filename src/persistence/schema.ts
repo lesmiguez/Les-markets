@@ -13,7 +13,12 @@ export const SCHEMA_VERSION = 1
 
 export type Density = 'compact' | 'default' | 'comfortable'
 
+/** Light is the canonical appearance; dark is a supported alternative. */
+export type Theme = 'light' | 'dark' | 'system'
+
 export interface Settings {
+  /** Appearance. 'system' follows the OS setting. */
+  theme: Theme
   density: Density
   /** Show the provenance chip next to every figure, not just on hover. */
   alwaysShowProvenance: boolean
@@ -66,6 +71,7 @@ export interface PersistedState {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  theme: 'light',
   density: 'default',
   alwaysShowProvenance: false,
   sidebarCollapsed: false,

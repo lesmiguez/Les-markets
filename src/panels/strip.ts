@@ -1,10 +1,10 @@
 /**
  * The market strip.
  *
- * Nine cross-asset readings in a single band across the top of the terminal.
- * Compact on purpose: this is peripheral vision, not a place to study. Each
- * cell is a level, a move, and a thirty-session sparkline — enough to notice
- * that something has changed, which is the only job it has.
+ * Nine cross-asset readings as a row of compact tiles across the top of the
+ * workspace. Peripheral vision, not a place to study: each tile is a level, a
+ * move, and a thirty-session sparkline — enough to notice that something has
+ * changed, which is the only job it has.
  */
 
 import { h } from '../core/dom.ts'
@@ -78,12 +78,12 @@ export function marketStrip(): HTMLElement {
           h('span', { class: 'strip-change-pct', text: fmtPct(quote.changePct) }),
         ),
       ),
-      h('div', { class: 'strip-spark' }, sparkline(quote.spark, { width: 78, height: 22 })),
+      h('div', { class: 'strip-spark' }, sparkline(quote.spark, { width: 120, height: 24 })),
     ]
 
     return display.href
-      ? h('a', { class: `strip-cell is-${dir} is-link`, attr: { href: display.href } }, ...body)
-      : h('div', { class: `strip-cell is-${dir}` }, ...body)
+      ? h('a', { class: `strip-tile is-${dir} is-link`, attr: { href: display.href } }, ...body)
+      : h('div', { class: `strip-tile is-${dir}` }, ...body)
   }
 
   return h(
@@ -95,7 +95,7 @@ export function marketStrip(): HTMLElement {
         return h(
           'div',
           { class: 'strip-skeleton' },
-          ...ORDER.map(() => h('div', { class: 'strip-cell is-skeleton' }, skeletonBlock(38))),
+          ...ORDER.map(() => h('div', { class: 'strip-tile is-skeleton' }, skeletonBlock(38))),
         )
       }
 

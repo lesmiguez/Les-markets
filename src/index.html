@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-density="default">
+<html lang="en" data-theme="light" data-density="default">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0a0e15" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f7fb" />
     <meta
       name="description"
       content="LES | Markets — a personal capital-markets intelligence terminal. Clarity. Context. Capital."
@@ -12,17 +12,41 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>LES | Markets</title>
 
+    <!--
+      Applies the stored appearance before the first paint. Without this the
+      window flashes light while the bundle parses, which is exactly the kind of
+      detail the rest of this application is trying not to get wrong. Reads the
+      same storage key as the persistence layer; if anything about that read
+      fails, the document keeps the light default already on <html>.
+    -->
+    <script>
+      ;(function () {
+        try {
+          // Keep in step with PREFIX in persistence/adapter.ts and
+          // DOCUMENT_KEY in persistence/store.ts. A drift here is harmless —
+          // the read fails and the light default stands.
+          var raw = localStorage.getItem('les.markets.state')
+          var theme = raw ? JSON.parse(raw).settings.theme : 'light'
+          if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
+          document.documentElement.dataset.theme = theme
+          document.documentElement.style.colorScheme = theme === 'system' ? 'light dark' : theme
+        } catch (_) {
+          /* Defaults on the element already cover this. */
+        }
+      })()
+    </script>
+
     <link rel="stylesheet" href="/{{CSS}}" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0e15'/%3E%3Cpath d='M7 22V10M7 22h7' stroke='%23e2e7f0' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M19 10h6M19 16h5M19 22h6' stroke='%234d8bf5' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffffff'/%3E%3Crect x='0.5' y='0.5' width='31' height='31' rx='6.5' fill='none' stroke='%23dbe1ea'/%3E%3Cpath d='M8 22V10M8 22h6.5' stroke='%2316191f' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M19 10h6M19 16h5M19 22h6' stroke='%230b6bd6' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"
     />
   </head>
   <body>
     <div id="app">
       <!--
         First-paint shell. Replaced by the application on boot; present so the
-        window is never an empty white rectangle while the bundle parses.
+        window is never an empty rectangle while the bundle parses.
       -->
       <div class="boot">
         <div class="boot-brand">

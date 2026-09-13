@@ -16,7 +16,7 @@ import { createResource } from '../core/async.ts'
 import { fmtAgo } from '../core/format.ts'
 import { api, type SlotStatusView } from '../providers/client.ts'
 import { store } from '../persistence/store.ts'
-import type { Density } from '../persistence/schema.ts'
+import type { Density, Theme } from '../persistence/schema.ts'
 import { panel, segmented } from '../components/panel.ts'
 import { errorState, skeletonRows } from '../components/states.ts'
 
@@ -27,6 +27,16 @@ const SLOT_DESCRIPTION: Record<string, string> = {
   news: 'Headlines and their related securities.',
   filings: 'SEC filings — 10-K, 10-Q, 8-K, proxies and Form 4.',
   ai: 'The market briefing and the command bar.',
+}
+
+/** Slot keys are lower-case identifiers; these are how they are written. */
+const SLOT_NAME: Record<string, string> = {
+  market: 'Market',
+  fundamentals: 'Fundamentals',
+  macro: 'Macro',
+  news: 'News',
+  filings: 'Filings',
+  ai: 'AI',
 }
 
 const SLOT_REMEDY: Record<string, string> = {
@@ -60,7 +70,7 @@ export function settingsView(): HTMLElement {
         h(
           'div',
           { class: 'provider-names' },
-          h('span', { class: 'provider-slot', text: slot.slot }),
+          h('span', { class: 'provider-slot', text: SLOT_NAME[slot.slot] ?? slot.slot }),
           h('span', { class: 'provider-name truncate', text: slot.providerName }),
         ),
       ),
@@ -135,6 +145,28 @@ export function settingsView(): HTMLElement {
 
       panel(
         { title: 'Interface', className: 'panel-interface' },
+        h(
+          'div',
+          { class: 'setting-row' },
+          h(
+            'div',
+            { class: 'setting-label' },
+            h('span', { class: 'setting-name', text: 'Appearance' }),
+            h('span', {
+              class: 'setting-hint',
+              text: 'Light is the designed appearance. Dark is fully supported; System follows this device.',
+            }),
+          ),
+          segmented<Theme>(
+            ['light', 'dark', 'system'],
+            () => store.snapshot().settings.theme,
+            (value) => store.setTheme(value),
+            {
+              labels: { light: 'Light', dark: 'Dark', system: 'System' },
+              ariaLabel: 'Appearance',
+            },
+          ),
+        ),
         h(
           'div',
           { class: 'setting-row' },

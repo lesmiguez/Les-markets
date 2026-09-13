@@ -113,20 +113,18 @@ export function openProvenancePopover(anchor: HTMLElement, provenance: Provenanc
           h(
             'ul',
             { class: 'prov-input-list' },
-            ...inputs
-              .slice(0, 6)
-              .map((input) =>
-                h(
-                  'li',
-                  { class: 'prov-input' },
-                  h('span', { class: `prov-dot prov-${input.quality}` }),
-                  h('span', {
-                    class: 'prov-input-name truncate',
-                    text: `${input.provider} · ${input.source}`,
-                  }),
-                  h('span', { class: 'prov-input-date meta', text: fmtDate(input.asOf) }),
-                ),
+            ...inputs.slice(0, 6).map((input) =>
+              h(
+                'li',
+                { class: 'prov-input' },
+                h('span', { class: `prov-dot prov-${input.quality}` }),
+                h('span', {
+                  class: 'prov-input-name truncate',
+                  text: `${input.provider} · ${input.source}`,
+                }),
+                h('span', { class: 'prov-input-date meta', text: fmtDate(input.asOf) }),
               ),
+            ),
             inputs.length > 6
               ? h('li', { class: 'prov-input meta', text: `and ${inputs.length - 6} more` })
               : null,

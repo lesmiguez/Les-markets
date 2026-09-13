@@ -3,9 +3,11 @@
    -----------------------------------------------------------------------------
    Financial tables live or die on column alignment and row rhythm. Rules:
      - Numeric columns are right-aligned with tabular figures, always.
-     - Header labels are quiet; the data carries the weight.
-     - Row separators are hairlines, and only between rows — never a grid.
-     - Hover is a tonal shift, not a border or a transform.
+     - Header labels are sentence case and quiet; the data carries the weight.
+     - Separators are hairlines between rows only — never a grid, never an
+       outline. A table is not a boxed module.
+     - Hover is a tonal wash, not a border or a transform.
+     - Colour appears only on values whose direction matters.
    ========================================================================== */
 
 .data-table {
@@ -17,15 +19,14 @@
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  height: 26px;
+  height: 32px;
   padding: 0 var(--s-6);
-  background: var(--surface-panel);
-  border-bottom: 1px solid var(--line-subtle);
-  color: var(--text-quaternary);
-  font-size: var(--fs-label);
-  font-weight: var(--fw-semibold);
-  letter-spacing: var(--ls-label);
-  text-transform: uppercase;
+  background: var(--surface);
+  border-bottom: var(--hairline) solid var(--separator);
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
@@ -35,6 +36,7 @@
 
 .data-table thead th.is-ttm {
   color: var(--accent);
+  font-weight: var(--fw-semibold);
 }
 
 .data-table tbody tr {
@@ -43,12 +45,12 @@
 }
 
 .data-table tbody tr:hover {
-  background: var(--surface-hover);
+  background: var(--fill-hover);
 }
 
 .data-table td {
   padding: 0 var(--s-6);
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: var(--hairline) solid var(--separator-faint);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -60,7 +62,7 @@
 .cell-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
-  letter-spacing: var(--ls-tight);
+  letter-spacing: var(--track-normal);
   color: var(--text-primary);
 }
 
@@ -77,17 +79,21 @@
   flex-direction: column;
   justify-content: center;
   gap: 0;
-  line-height: 1.28;
-  padding-top: 3px;
-  padding-bottom: 3px;
+  line-height: 1.3;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
 .cell-symbol .ticker {
   font-size: var(--fs-base);
 }
 
+.cell-symbol a.ticker {
+  transition: color var(--t-fast) var(--ease-out);
+}
+
 .cell-symbol a.ticker:hover {
-  color: var(--accent-bright);
+  color: var(--accent);
 }
 
 .data-table.is-dense {
@@ -95,7 +101,7 @@
 }
 
 .data-table.is-dense tbody tr {
-  height: 28px;
+  height: var(--row-h-sm);
 }
 
 .data-table.is-dense th,
@@ -120,7 +126,7 @@
 }
 
 .data-table.is-financial .col-line {
-  min-width: 210px;
+  min-width: 230px;
   text-align: left;
 }
 
@@ -128,11 +134,15 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  background: var(--surface-panel);
+  background: var(--surface);
 }
 
 .data-table.is-financial tbody tr:hover td:first-child {
-  background: #131820;
+  background: #f8f9fc;
+}
+
+:root[data-theme='dark'] .data-table.is-financial tbody tr:hover td:first-child {
+  background: #1a1f29;
 }
 
 .data-table.is-financial thead th:first-child {
@@ -142,17 +152,19 @@
 }
 
 .financial-group + .financial-group .group-row td {
-  padding-top: var(--s-8);
+  padding-top: var(--s-10);
 }
 
 .group-row td {
-  border-bottom: 1px solid var(--line-subtle);
-  padding-bottom: var(--s-3);
-  background: var(--surface-panel);
+  border-bottom: var(--hairline) solid var(--separator);
+  padding-bottom: var(--s-4);
+  background: var(--surface);
 }
 
 .group-row .label {
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-sm);
 }
 
 .data-row.is-emphasis td {
@@ -165,7 +177,7 @@
 }
 
 .data-row.is-indent .cell-line {
-  padding-left: var(--s-6);
+  padding-left: var(--s-7);
   color: var(--text-tertiary);
 }
 
@@ -185,7 +197,7 @@
 
 .cell-constituents {
   display: flex;
-  gap: var(--s-5);
+  gap: var(--s-6);
 }
 
 .constituent {
@@ -201,73 +213,77 @@
 }
 
 .constituent:hover .ticker {
-  color: var(--text-primary);
+  color: var(--accent);
 }
 
-/* Sector swatches -------------------------------------------------------------
-   A single restrained hue family with varied luminance, not eleven bright
-   colours. Sector identity should be recognisable without being loud. */
+/* -----------------------------------------------------------------------------
+   Sector identity
+
+   A muted, low-chroma family rather than eleven saturated hues. A sector
+   should be recognisable in a legend without the legend becoming the loudest
+   thing on the page.
+   -------------------------------------------------------------------------- */
 
 .sector-swatch,
 .alloc-swatch,
 .alloc-seg,
 .alloc-row-fill {
-  background: var(--sector-color, #4a5568);
+  background: var(--sector-color, #8a94a6);
 }
 
 .sector-swatch,
 .alloc-swatch {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
   flex: none;
 }
 
 [data-sector='tech'],
 [data-sector='Information Technology'] {
-  --sector-color: #4d8bf5;
+  --sector-color: #4a7fd4;
 }
 [data-sector='financials'],
 [data-sector='Financials'] {
-  --sector-color: #3fa9a0;
+  --sector-color: #3f9a94;
 }
 [data-sector='healthcare'],
 [data-sector='Health Care'] {
-  --sector-color: #6f7fd6;
+  --sector-color: #6d79c4;
 }
 [data-sector='discretionary'],
 [data-sector='Consumer Discretionary'] {
-  --sector-color: #c98fd1;
+  --sector-color: #b07ab8;
 }
 [data-sector='industrials'],
 [data-sector='Industrials'] {
-  --sector-color: #8a94a6;
+  --sector-color: #7d8798;
 }
 [data-sector='communication'],
 [data-sector='Communication Services'] {
-  --sector-color: #5fb0e0;
+  --sector-color: #5a9ac9;
 }
 [data-sector='staples'],
 [data-sector='Consumer Staples'] {
-  --sector-color: #7fa86a;
+  --sector-color: #78975f;
 }
 [data-sector='energy'],
 [data-sector='Energy'] {
-  --sector-color: #c99a3e;
+  --sector-color: #b5883c;
 }
 [data-sector='utilities'],
 [data-sector='Utilities'] {
-  --sector-color: #5c7fa8;
+  --sector-color: #5a7799;
 }
 [data-sector='realestate'],
 [data-sector='Real Estate'] {
-  --sector-color: #a88f6a;
+  --sector-color: #9a8461;
 }
 [data-sector='materials'],
 [data-sector='Materials'] {
-  --sector-color: #b0736a;
+  --sector-color: #a06b63;
 }
 [data-sector='Unclassified'] {
-  --sector-color: #4a5568;
+  --sector-color: #a9b0bc;
 }

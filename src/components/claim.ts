@@ -52,7 +52,11 @@ export function claimParagraph(claim: Claim, options: ClaimOptions = {}): HTMLEl
 
   return h(
     'div',
-    { class: `claim claim-kind-${claim.kind}${options.inline ? ' is-inline' : ''}` },
+    {
+      class: `claim claim-kind-${claim.kind}${options.inline ? ' is-inline' : ''}${
+        showBadge ? '' : ' is-unbadged'
+      }`,
+    },
     showBadge ? claimBadge(claim.kind) : null,
     h('p', { class: 'claim-text prose', text: claim.text }),
     h(
@@ -66,10 +70,11 @@ export function claimParagraph(claim: Claim, options: ClaimOptions = {}): HTMLEl
           })
         : null,
       // One chip is attribution. Three is noise — the popover behind it
-      // lists the full derivation chain anyway.
-      ...(claim.sources ?? [])
-        .slice(0, 1)
-        .map((source) => provenanceChip(source, { compact: true })),
+      // lists the full derivation chain anyway. In quiet mode the containing
+      // panel already carries the attribution, so the paragraphs carry none.
+      ...(options.quiet ? [] : (claim.sources ?? []).slice(0, 1)).map((source) =>
+        provenanceChip(source, { compact: true }),
+      ),
     ),
   )
 }
@@ -89,7 +94,10 @@ export function whatMatters(claim: Claim): HTMLElement {
     h(
       'div',
       { class: 'what-matters-head' },
-      h('span', { class: 'label', text: 'What matters' }),
+      // The one place a small-caps label earns its keep: this callout is the
+      // single sentence the page exists to deliver, and the treatment marks it
+      // as different in kind from the panel labels around it.
+      h('span', { class: 'eyebrow', text: 'What matters' }),
       claimBadge(claim.kind),
     ),
     h('p', { class: 'what-matters-text', text: claim.text }),

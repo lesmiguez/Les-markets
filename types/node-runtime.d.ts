@@ -107,8 +107,8 @@ declare module 'node:url' {
 declare module 'node:crypto' {
   export function randomUUID(): string
   export interface Hash {
-    update(data: string | Uint8Array): Hash
-    digest(encoding: 'hex'): string
+    update(data: string | Uint8Array, inputEncoding?: 'utf8'): Hash
+    digest(encoding: 'hex' | 'base64'): string
   }
   export function createHash(algorithm: string): Hash
 }

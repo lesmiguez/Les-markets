@@ -1,46 +1,53 @@
 /* =============================================================================
-   Typography — numbers are first-class UI objects
+   Typography
    -----------------------------------------------------------------------------
-   Three jobs:
-     1. Make dense financial data scannable by column, not by reading.
-     2. Establish hierarchy with weight and colour before size.
-     3. Keep labels quiet so figures carry the page.
+   Three changes from the terminal direction this replaces:
+
+   1. SMALL CAPS ARE RARE. The previous system shouted every label in 10px
+      uppercase, which is a dashboard idiom, not a native-software one. Labels
+      are now sentence case at a normal weight and a quieter colour; the
+      letterspaced uppercase treatment is reserved for genuine eyebrows — one
+      per surface at most.
+
+   2. WEIGHT CARRIES HIERARCHY BEFORE SIZE. A semibold 15px title against a
+      regular 13.5px body separates cleanly without either being large.
+
+   3. OPTICAL TRACKING. Type tightens as it grows, the way SF does. Body text
+      is very slightly tightened; 26px and above is tightened noticeably.
    ========================================================================== */
 
 /* -----------------------------------------------------------------------------
-   Numeric text
-   Every figure in this application uses tabular numerals so that digits align
-   into columns down a table and do not shimmer when a price ticks.
+   Numbers
+
+   Every figure uses tabular numerals so digits align down a column and a price
+   does not shimmer when it ticks.
    -------------------------------------------------------------------------- */
 .num {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
-  font-feature-settings:
-    'tnum' 1,
-    'zero' 1;
-  letter-spacing: var(--ls-tight);
+  font-feature-settings: 'tnum' 1;
+  letter-spacing: var(--track-normal);
   white-space: nowrap;
 }
 
 .num-lg {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-lg);
   font-weight: var(--fw-semibold);
-  letter-spacing: -0.015em;
+  letter-spacing: var(--track-snug);
 }
 
 .num-xl {
   font-size: var(--fs-2xl);
   font-weight: var(--fw-semibold);
-  letter-spacing: -0.018em;
+  letter-spacing: var(--track-tight);
 }
 
 .num-sm {
   font-size: var(--fs-sm);
 }
 
-/* Mono is reserved for identifiers and machine strings — CIKs, accession
-   numbers, timestamps in the status bar. Not for prices: proportional
-   tabular figures read better at small sizes. */
+/* Mono is for machine strings only — accession numbers, file paths, formulas.
+   Prices read better in proportional tabular figures at small sizes. */
 .mono {
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
@@ -48,7 +55,7 @@
 }
 
 /* -----------------------------------------------------------------------------
-   Direction
+   Direction of money
    -------------------------------------------------------------------------- */
 .up {
   color: var(--pos);
@@ -60,41 +67,45 @@
   color: var(--flat);
 }
 
-.up-bg {
-  background: var(--pos-wash);
-}
-.down-bg {
-  background: var(--neg-wash);
-}
-
 /* -----------------------------------------------------------------------------
-   Labels — uppercase, letterspaced, deliberately recessive
+   Labels
+
+   `.label` is the default: sentence case, quiet, no tracking games.
+   `.eyebrow` is the deliberate uppercase treatment, used sparingly.
    -------------------------------------------------------------------------- */
 .label {
-  font-size: var(--fs-label);
-  font-weight: var(--fw-semibold);
-  letter-spacing: var(--ls-label);
-  text-transform: uppercase;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
   color: var(--text-tertiary);
-  line-height: var(--lh-tight);
+  line-height: var(--lh-snug);
+  letter-spacing: 0;
 }
 
 .label-bright {
   color: var(--text-secondary);
 }
 
+.eyebrow {
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  line-height: var(--lh-tight);
+}
+
 .meta {
-  font-size: var(--fs-meta);
+  font-size: var(--fs-xs);
   color: var(--text-tertiary);
   line-height: var(--lh-snug);
 }
 
 /* -----------------------------------------------------------------------------
-   Tickers — slightly letterspaced uppercase, the way an order ticket reads
+   Tickers — the way an order ticket reads
    -------------------------------------------------------------------------- */
 .ticker {
   font-weight: var(--fw-semibold);
-  letter-spacing: var(--ls-ticker);
+  letter-spacing: var(--track-wide);
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
@@ -106,13 +117,44 @@
 }
 
 /* -----------------------------------------------------------------------------
-   Prose — used in Today's Read, Teach Me, research notes
+   Titles
+   -------------------------------------------------------------------------- */
+.title-lg {
+  font-family: var(--font-display);
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-tight);
+  color: var(--text-primary);
+}
+
+.headline {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--track-snug);
+  color: var(--text-primary);
+}
+
+.headline-lg {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  line-height: 1.26;
+  letter-spacing: var(--track-snug);
+  color: var(--text-primary);
+}
+
+/* -----------------------------------------------------------------------------
+   Prose — Today's Read, Teach Me, research notes
    -------------------------------------------------------------------------- */
 .prose {
   font-size: var(--fs-base);
   line-height: var(--lh-relaxed);
   color: var(--text-secondary);
-  max-width: 78ch;
+  max-width: 72ch;
+  letter-spacing: var(--track-normal);
 }
 
 .prose strong {
@@ -127,22 +169,6 @@
 
 .prose + .prose {
   margin-top: var(--s-6);
-}
-
-.headline {
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh-snug);
-  letter-spacing: -0.012em;
-  color: var(--text-primary);
-}
-
-.headline-lg {
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-semibold);
-  line-height: 1.28;
-  letter-spacing: -0.016em;
-  color: var(--text-primary);
 }
 
 /* -----------------------------------------------------------------------------

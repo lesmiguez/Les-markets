@@ -164,8 +164,9 @@ export function createHeatMap(options: HeatMapOptions = {}): {
     block.style.height = `${rect.h}px`
     // A low ceiling matters more than the floor: most sessions move sectors
     // under 1%, and a scale that saturates there turns an ordinary day into a
-    // wall of colour that carries no information.
-    block.style.setProperty('--heat-alpha', String(0.06 + alpha * 0.42))
+    // wall of colour that carries no information. The tint says which way and
+    // roughly how far; the printed figure inside the block says exactly.
+    block.style.setProperty('--heat-alpha', String(0.05 + alpha * 0.3))
 
     if (options.onSelect) {
       ;(block as HTMLButtonElement).type = 'button'

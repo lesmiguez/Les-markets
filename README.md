@@ -46,7 +46,7 @@ not one, in production or in development. See
 | `npm test` | Run the test suite (309 tests) |
 | `npm run typecheck` | `tsc --noEmit` over `src/`, `server/` and `tests/` |
 | `npm run verify` | typecheck + test + build |
-| `npm run qa:screens` | Capture every screen at four viewports into `qa/screens/` |
+| `npm run qa:screens` | Capture every screen at seven viewports into `qa/screens/` |
 | `npm run format` | Prettier |
 
 ---
@@ -62,7 +62,7 @@ not one, in production or in development. See
 | **Watchlists** | Multiple persistent lists with price, valuation and thesis status |
 | **Portfolio** | Lots → positions, summary, allocation by sector / industry / company |
 | **Teach Me** | Twelve topics at three levels of depth, reachable from any metric |
-| **Settings** | Per-slot provider status with the exact reason each is not live, density, data export/import |
+| **Settings** | Per-slot provider status with the exact reason each is not live, appearance, density, data export/import |
 | **Compare, Research, Screeners, Calendar, Alerts** | Planned. Each screen states what it will do, what already exists beneath it (naming real files), and what is genuinely missing |
 
 ### Data: demo by default, and it says so
@@ -132,6 +132,12 @@ providers/client.ts  ──────────► registry.ts ────�
   (never talks to a vendor)      (holds the keys,               (falls back to demo,
                                   caches, coalesces)             marked `degraded`)
 ```
+
+The visual language is **Apple software × institutional finance**: the
+restraint, materials and typography of first-party macOS software carrying the
+density a capital-markets tool needs. Light is the default appearance; dark is
+a supported alternative, switchable in Settings along with System. See
+[§10 of the architecture notes](docs/ARCHITECTURE.md#10-the-design-system).
 
 Four rules the codebase enforces:
 
@@ -210,6 +216,10 @@ one that does less:
 - [docs/DATA_PROVIDERS.md](docs/DATA_PROVIDERS.md) — provider interfaces, the
   legitimate source options, licensing, and how to connect one
 - [docs/ROADMAP.md](docs/ROADMAP.md) — what comes next, in order
+- [docs/ARCHITECTURE_CHECKPOINT.md](docs/ARCHITECTURE_CHECKPOINT.md) — an
+  honest review of the zero-dependency architecture: what earns its keep, what
+  only exists because a package registry was unreachable, and what to change
+  first
 
 ---
 

@@ -60,11 +60,23 @@ function withSign(formatted: string, value: number, signed: boolean): string {
  */
 export function fmtPrice(value: number | null | undefined, opts: NumOptions = {}): string {
   if (isBad(value)) return opts.fallback ?? EMPTY
+  return withSign(
+    group(Math.abs(value), opts.decimals ?? priceDecimals(value)),
+    value,
+    opts.signed ?? false,
+  )
+}
+
+/**
+ * The precision `fmtPrice` would choose for a level.
+ *
+ * Exported because a change belongs at the precision of the level it moved:
+ * "65.28 −0.9100" reads as two different instruments.
+ */
+export function priceDecimals(value: number | null | undefined): number {
+  if (isBad(value)) return 2
   const abs = Math.abs(value)
-  const decimals =
-    opts.decimals ??
-    (abs === 0 ? 2 : abs < 1 ? 4 : abs < 10 ? 3 : abs < 10_000 ? 2 : abs < 100_000 ? 2 : 0)
-  return withSign(group(abs, decimals), value, opts.signed ?? false)
+  return abs === 0 ? 2 : abs < 1 ? 4 : abs < 10 ? 3 : abs < 100_000 ? 2 : 0
 }
 
 /** Absolute change. Always signed — a change without a sign is meaningless. */

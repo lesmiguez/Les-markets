@@ -1,85 +1,240 @@
 /* =============================================================================
    Responsive behaviour
    -----------------------------------------------------------------------------
-   The desktop terminal is the product. Narrower screens are not the terminal
-   squeezed down — below the tablet breakpoint the composition is rebuilt
-   around what is genuinely useful on a small screen: the market strip, the
-   read, a chart, and the lists. Dense multi-column tables do not survive a
-   phone, so they scroll horizontally rather than wrapping into unreadable
-   fragments.
+   The desktop workspace is the product, and the breakpoints below are named
+   after the machines they were validated on rather than after arbitrary round
+   numbers: 1920×1080, 1600×1000, 1440×900, 1366×768 (which is also iPad Pro in
+   landscape), iPad in portrait, and a phone.
+
+   The rule at every size is the same: reduce the *number* of things competing
+   for attention before reducing the size of any one of them. A figure that has
+   been shrunk until it fits is worse than a figure that has been moved
+   somewhere it can breathe.
    ========================================================================== */
 
 /* -----------------------------------------------------------------------------
-   Large desktop — 1680px and up: more room for the briefing
+   1920 and wider — room to give the briefing more air
    -------------------------------------------------------------------------- */
 
 @media (min-width: 1680px) {
   :root {
-    --page-pad: var(--s-9);
+    --page-pad: var(--s-12);
+    --grid-gap: var(--s-8);
+    --sidebar-w: 260px;
   }
 
   .home-grid {
     grid-template-areas:
       'read read read read read read read read read read read read read read heat heat heat heat heat heat'
-      'indices indices indices indices chart chart chart chart chart chart chart chart chart movers movers movers news news news news'
-      'macro macro macro macro macro macro macro portfolio portfolio portfolio portfolio portfolio portfolio company company company company company company company';
+      'chart chart chart chart chart chart chart chart chart chart chart chart chart movers movers movers news news news news'
+      'macro macro macro macro macro macro macro macro indices indices indices indices portfolio portfolio portfolio portfolio company company company company';
   }
 
   .panel-chart {
-    min-height: 380px;
+    min-height: 400px;
+  }
+
+  .panel-heat {
+    min-height: 420px;
+  }
+
+  .todays-read {
+    grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+    gap: var(--s-16);
+  }
+
+  .read-headline {
+    font-size: var(--fs-4xl);
+    line-height: 1.1;
   }
 }
 
 /* -----------------------------------------------------------------------------
-   Below a wide desktop — 1600px and under
+   1600 — nine strip tiles still fit, but not with two figures each
    -------------------------------------------------------------------------- */
 
 @media (max-width: 1600px) {
-  /* The strip drops the absolute change and keeps the percentage. Nine cells
-     cannot carry both below this width without the figures colliding, and for
-     an index level the percentage is the more useful of the two — the absolute
-     change stays on the Equity Indices panel. */
+  /* For an index level the percentage is the more useful of the two figures;
+     the absolute change stays available on the Equity Indices panel. */
   .strip-change-abs {
+    display: none;
+  }
+
+  /* Twenty columns stop paying for themselves here: the bottom row's panels
+     fall below the width their content needs, and a 190px movers list is not a
+     denser layout, it is a broken one. Twelve coarser columns keep every panel
+     above its minimum. */
+  .home-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-areas:
+      'read read read read read read read read heat heat heat heat'
+      'chart chart chart chart chart chart chart chart movers movers movers movers'
+      'macro macro macro macro macro macro news news news indices indices indices'
+      'portfolio portfolio portfolio portfolio portfolio portfolio company company company company company company';
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   1440 — the composition holds, the spacing tightens
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1440px) {
+  :root {
+    --page-pad: var(--s-9);
+    --grid-gap: var(--s-6);
+  }
+
+  .market-strip {
+    gap: var(--s-4);
+  }
+
+  .strip-tile {
+    padding: var(--s-5) var(--s-6) var(--s-4);
+  }
+
+  .strip-spark {
+    margin-right: calc(var(--s-6) * -1);
+    margin-left: calc(var(--s-6) * -1);
+  }
+
+  .todays-read {
+    grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr);
+    gap: var(--s-10);
+  }
+
+  .read-headline {
+    font-size: var(--fs-2xl);
+  }
+
+  .company-head {
+    gap: var(--s-10);
+  }
+
+  .company-keystats {
+    gap: var(--s-9);
+  }
+
+  .pf-summary-strip {
+    gap: var(--s-11);
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   1366 — small laptop and iPad Pro in landscape
+
+   The twenty-column home grid becomes twelve. The heat map moves out from
+   beside the briefing, which at this width was too narrow to be worth reading,
+   and takes a full row of its own next to the indices.
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1366px) {
+  /* Wide enough that "Company Intelligence" still fits — the longest
+     destination in the list is what sets this number. */
+  :root {
+    --sidebar-w: 236px;
+  }
+
+  /* The briefing takes the full width here and the heat map drops beneath it:
+     below about 1400 a heat map beside the briefing is too narrow to read, and
+     the briefing is the thing this page exists for. */
+  .home-grid {
+    grid-template-areas:
+      'read read read read read read read read read read read read'
+      'chart chart chart chart chart chart chart chart movers movers movers movers'
+      'heat heat heat heat heat heat indices indices indices news news news'
+      'macro macro macro macro macro macro macro macro macro macro macro macro'
+      'portfolio portfolio portfolio portfolio portfolio portfolio company company company company company company';
+  }
+
+  .panel-heat {
+    min-height: 340px;
+  }
+
+  .todays-read {
+    grid-template-columns: minmax(0, 1.6fr) minmax(250px, 1fr);
+  }
+
+  /* The briefing is full-width here, so the headline can hold its size. */
+  .read-headline {
+    font-size: var(--fs-3xl);
+    max-width: 24ch;
+  }
+
+  .pulse-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+
+  .settings-grid,
+  .roadmap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel-curve.is-full .curve-layout {
+    grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr);
+  }
+
+  .provider-row {
+    grid-template-columns: minmax(170px, 220px) 88px minmax(0, 1fr);
+  }
+
+  /* Leaders and laggards will not both fit beside the weights at this width.
+     Leaders is the more useful of the two at a glance, the sector's own page
+     has the full picture, and the whole table still scrolls if needed. */
+  .col-laggards {
+    display: none;
+  }
+
+  .cell-constituents .constituent:nth-child(n + 2) {
     display: none;
   }
 }
 
 /* -----------------------------------------------------------------------------
-   Standard laptop — 1280px to 1440px: the composition still holds
+   1180 — iPad Pro portrait and narrow windows
+
+   Nine strip tiles across is no longer legible. Five and four reads better than
+   nine compressed, and the grid handles the wrap without a hole because the
+   tiles are individual surfaces rather than cells of a band.
    -------------------------------------------------------------------------- */
 
-@media (max-width: 1440px) {
-  .company-head {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    row-gap: var(--s-6);
+@media (max-width: 1180px) {
+  :root {
+    --page-pad: var(--s-8);
   }
 
-  .company-keystats {
-    gap: var(--s-8);
+  .market-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+
+  .strip-tile:nth-child(n + 6) {
+    grid-column: span 1;
+  }
+
+  /* Nine tiles over two rows of five leaves one gap; the last tile stretches
+     into it rather than leaving the row visibly unfinished. */
+  .strip-tile:last-child {
+    grid-column: span 2;
+  }
+
+  /* The home grid carries over from the 1366 rule above — it already stacks
+     into rows that hold at this width. */
 
   .todays-read {
-    grid-template-columns: minmax(0, 1.45fr) minmax(210px, 1fr);
-    gap: var(--s-8);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-9);
   }
 
+  /* Stacked, the themes column becomes a section below the briefing — the
+     hairline that separated the two columns turns horizontal. */
   .read-themes {
-    padding-left: var(--s-8);
+    padding-left: 0;
+    padding-top: var(--s-9);
+    border-left: none;
+    border-top: var(--hairline) solid var(--separator);
   }
-}
 
-/* -----------------------------------------------------------------------------
-   Small laptop / large tablet — 1280px and below
-   -------------------------------------------------------------------------- */
-
-@media (max-width: 1280px) {
-  .home-grid {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-areas:
-      'read read read read read read read read heat heat heat heat'
-      'chart chart chart chart chart chart chart chart indices indices indices indices'
-      'movers movers movers movers news news news news macro macro macro macro'
-      'portfolio portfolio portfolio portfolio portfolio portfolio company company company company company company';
+  .read-headline {
+    max-width: 30ch;
   }
 
   .pulse-grid {
@@ -91,12 +246,11 @@
   }
 
   .view-pulse .panel-heat {
-    min-height: 420px;
+    min-height: 440px;
   }
 
-  .settings-grid,
   .pf-lower,
-  .roadmap-grid {
+  .about-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -112,65 +266,33 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .about-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-8);
-  }
-}
-
-/* -----------------------------------------------------------------------------
-   iPad landscape — 1024px to 1180px
-   -------------------------------------------------------------------------- */
-
-@media (max-width: 1180px) {
-  :root {
-    --sidebar-w: 212px;
-    --page-pad: var(--s-6);
-  }
-
-  .market-strip {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-
-  /* The dollar index, gold and crude move to a second row rather than being
-     compressed to illegibility. */
-  .strip-cell:nth-child(n + 6) {
-    border-top: 1px solid var(--line-faint);
-  }
-
-  .todays-read {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-8);
-  }
-
-  .read-themes {
-    padding-left: 0;
-    padding-top: var(--s-7);
-    border-left: none;
-    border-top: 1px solid var(--line-faint);
-  }
-
   .claim {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-3);
   }
 
-  .claim-badge {
-    grid-column: 1;
-  }
-
+  .claim-badge,
   .claim-text,
   .claim-footer {
     grid-column: 1;
   }
+
+  .claim-badge {
+    justify-self: start;
+  }
 }
 
 /* -----------------------------------------------------------------------------
-   Tablet portrait — 1024px and below
+   1024 — iPad in portrait
+
+   The sidebar collapses to icons. This is the same collapsed state the user can
+   choose by hand on a desktop, so it is a layout the design already accounts
+   for rather than a mobile special case. Controls grow to touch size.
    -------------------------------------------------------------------------- */
 
 @media (max-width: 1024px) {
-  .shell {
+  .shell,
+  .shell.is-collapsed {
     grid-template-columns: var(--sidebar-w-collapsed) minmax(0, 1fr);
   }
 
@@ -191,15 +313,25 @@
     padding: 0;
   }
 
+  /* Touch targets. 34px is comfortable with a pointer and tight with a
+     thumb. */
+  .sidebar .nav-item {
+    height: 40px;
+  }
+
   .sidebar .brand {
-    padding: var(--s-7) 0;
+    padding: var(--s-9) 0 var(--s-8);
     display: flex;
     justify-content: center;
   }
 
   .sidebar .brand-les {
-    font-size: 13px;
-    letter-spacing: 0.08em;
+    font-size: 15px;
+    letter-spacing: 0;
+  }
+
+  .command {
+    width: min(420px, 42vw);
   }
 
   .home-grid {
@@ -213,14 +345,23 @@
       'portfolio portfolio portfolio portfolio company company company company';
   }
 
+  .market-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .strip-tile:last-child {
+    grid-column: span 1;
+  }
+
   .company-head {
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--s-7);
+    row-gap: var(--s-9);
   }
 
   .company-keystats {
     grid-column: 1 / -1;
     order: 3;
+    padding-top: 0;
   }
 
   .company-actions {
@@ -228,44 +369,66 @@
   }
 
   .pf-summary-strip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex-wrap: wrap;
+    gap: var(--s-9) var(--s-12);
+  }
+
+  .pf-summary-cell.is-hero {
+    flex-basis: 100%;
   }
 
   .provider-row {
-    grid-template-columns: minmax(0, 1fr) 82px;
+    grid-template-columns: minmax(0, 1fr) 88px;
     gap: var(--s-5);
   }
 
   .provider-detail {
     grid-column: 1 / -1;
   }
+
+  .teach-index-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .teach-index-line {
+    grid-column: 1 / -1;
+  }
+
+  /* Controls at touch size. */
+  .btn,
+  .segmented-item,
+  .watchlist-tab {
+    min-height: 34px;
+  }
+
+  .data-table tbody tr {
+    height: 40px;
+  }
 }
 
 /* -----------------------------------------------------------------------------
-   Phone — 720px and below
-   -----------------------------------------------------------------------------
-   An intentionally simplified experience rather than a compressed terminal.
-   Priority order: market strip, Today's Read, chart, watchlist, portfolio,
-   company snapshot. The heat map, movers and news follow; the dense financial
-   tables remain reachable but scroll horizontally.
+   Phone — 720 and below
+
+   Deliberately a different composition, not the workspace compressed. Priority
+   order, top to bottom: Today's Read, market pulse, watchlists, portfolio,
+   company snapshot. Ask LES Markets stays in the top bar at full width because
+   it is the fastest route to any of them.
    -------------------------------------------------------------------------- */
 
 @media (max-width: 720px) {
   :root {
-    --page-pad: var(--s-5);
-    --topbar-h: 48px;
-    --row-h: 30px;
+    --page-pad: var(--s-7);
+    --grid-gap: var(--s-6);
+    --topbar-h: 52px;
+    --row-h: 40px;
   }
 
-  body {
-    font-size: 13px;
-  }
-
-  /* The sidebar becomes a bottom bar: thumb-reachable, and it stops stealing
-     horizontal space from the data. */
-  .shell {
+  /* The sidebar becomes a bottom tab bar: thumb-reachable, and it stops
+     taking horizontal space from the data. */
+  .shell,
+  .shell.is-collapsed {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 52px;
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
   .sidebar {
@@ -273,13 +436,13 @@
     flex-direction: row;
     align-items: center;
     border-right: none;
-    border-top: 1px solid var(--line-subtle);
-    padding: 0 var(--s-3);
+    border-top: var(--hairline) solid var(--separator);
+    padding: var(--s-2) var(--s-3) max(var(--s-2), env(safe-area-inset-bottom));
     overflow-x: auto;
   }
 
   .sidebar .brand,
-  .sidebar .sidebar-foot .nav-collapse {
+  .sidebar .sidebar-foot {
     display: none;
   }
 
@@ -290,123 +453,123 @@
     overflow-x: auto;
     overflow-y: hidden;
     flex: 1;
+    scrollbar-width: none;
+  }
+
+  .sidebar .nav-group::-webkit-scrollbar {
+    display: none;
   }
 
   .sidebar .nav-item {
     height: 44px;
-    min-width: 46px;
-  }
-
-  .sidebar .nav-item.is-active::before {
-    left: 50%;
-    right: auto;
-    top: auto;
-    bottom: 3px;
-    width: 14px;
-    height: 2px;
-    transform: translateX(-50%);
-  }
-
-  .sidebar-foot {
-    border-top: none;
-    padding: 0;
+    min-width: 48px;
+    flex: none;
   }
 
   .workspace {
     grid-row: 1;
+    grid-template-rows: var(--topbar-h) minmax(0, 1fr);
   }
 
+  /* Provenance moves into the panels on a phone; a status bar of slot chips
+     is not readable at this width and the chips are still on every figure. */
   .statusbar {
     display: none;
   }
 
   .topbar {
-    padding: 0 var(--s-5);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 0 var(--s-6);
     gap: var(--s-5);
   }
 
-  .topbar-right .topbar-clock {
+  .command {
+    width: auto;
+    justify-self: stretch;
+  }
+
+  .command-kbd,
+  .topbar-clock {
     display: none;
   }
 
-  .command-kbd {
+  .market-status {
+    padding: 0 var(--s-5);
+  }
+
+  .market-status-label {
     display: none;
   }
 
-  /* Market strip: two per row. The odd cell spans the row rather than
-     leaving a hole in the grid. */
+  /* Two strip tiles per row; the ninth spans rather than leaving a hole. */
   .market-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: var(--s-7);
   }
 
-  .strip-cell:last-child:nth-child(odd) {
+  .strip-tile:last-child:nth-child(odd) {
     grid-column: 1 / -1;
-  }
-
-  .strip-cell {
-    padding: var(--s-4) var(--s-5);
   }
 
   .strip-spark {
     display: none;
   }
 
-  /* Home: a single column in priority order. */
   .home-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'read'
       'chart'
       'indices'
-      'macro'
+      'portfolio'
+      'company'
       'heat'
       'movers'
-      'news'
-      'portfolio'
-      'company';
-    gap: var(--s-5);
-    padding: var(--s-5) var(--page-pad) var(--s-9);
+      'macro'
+      'news';
+    padding-bottom: var(--s-10);
   }
 
   .panel-heat {
-    min-height: 280px;
+    min-height: 300px;
   }
 
   .panel-chart {
-    min-height: 290px;
+    min-height: 280px;
   }
 
   .panel-curve {
-    min-height: 340px;
+    min-height: 320px;
   }
 
   .panel-news {
-    max-height: 420px;
+    max-height: none;
   }
 
   .read-headline {
-    font-size: var(--fs-lg);
+    font-size: var(--fs-xl);
+    max-width: none;
+    margin-bottom: var(--s-7);
   }
 
   .what-matters {
-    padding: var(--s-6) var(--s-7);
+    padding: var(--s-7);
   }
 
   .what-matters-text {
-    font-size: var(--fs-md);
+    font-size: var(--fs-base);
   }
 
   .pulse-grid,
   .settings-grid,
   .pf-lower,
-  .roadmap-grid {
+  .roadmap-grid,
+  .about-grid {
     grid-template-columns: minmax(0, 1fr);
-    padding-left: var(--page-pad);
-    padding-right: var(--page-pad);
   }
 
   .curve-tenors {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .curve-spreads,
@@ -416,8 +579,8 @@
 
   .company-head {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-5);
-    padding: var(--s-7) var(--page-pad) var(--s-6);
+    gap: var(--s-7);
+    padding: var(--s-9) var(--page-pad) var(--s-7);
   }
 
   .company-ticker {
@@ -428,27 +591,33 @@
     font-size: var(--fs-base);
   }
 
-  .company-keystats {
-    gap: var(--s-8);
-    order: 0;
-  }
-
+  /* Price above the name on a phone: it is what the tap was for. */
   .company-quote {
     order: -1;
+    align-items: flex-start;
+  }
+
+  .company-keystats {
+    gap: var(--s-9);
+    order: 0;
+    flex-wrap: wrap;
+  }
+
+  .company-actions {
+    order: 1;
+  }
+
+  .follow-btn {
+    width: 100%;
   }
 
   .tabs.is-underlined {
     padding: 0 var(--page-pad);
-    gap: var(--s-6);
-    overflow-x: auto;
-  }
-
-  .tabs.is-underlined .tab {
-    white-space: nowrap;
+    gap: var(--s-7);
   }
 
   .company-tabpanel {
-    padding: var(--s-7) var(--page-pad) var(--s-12);
+    padding: var(--s-8) var(--page-pad) var(--s-14);
   }
 
   .snap-grid {
@@ -461,7 +630,21 @@
   }
 
   .pf-summary-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--s-7);
+  }
+
+  .pf-summary-cell {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s-7);
+  }
+
+  .pf-summary-cell.is-hero {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .qoe-ratios {
@@ -480,20 +663,24 @@
     align-self: center;
   }
 
+  /* The Teach Me sheet becomes a full-height panel rather than a floating
+     inset card — an inset sheet on a phone wastes the width it needs. */
   .teach-drawer {
-    width: 100vw;
+    inset: 0;
+    width: 100%;
+    border-radius: 0;
   }
 
   .teach-head,
   .teach-oneline,
   .teach-levels,
   .teach-body {
-    padding-left: var(--s-7);
-    padding-right: var(--s-7);
+    padding-left: var(--s-8);
+    padding-right: var(--s-8);
   }
 
   .view-head {
-    padding: var(--s-7) var(--page-pad) var(--s-5);
+    padding: var(--s-9) var(--page-pad) var(--s-6);
   }
 
   .view-title {
@@ -501,7 +688,7 @@
   }
 
   .filing-row {
-    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-columns: 58px minmax(0, 1fr) auto;
   }
 
   .filing-period,
@@ -510,7 +697,7 @@
   }
 
   .search-result {
-    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-columns: 70px minmax(0, 1fr) auto;
   }
 
   .search-result-sector {
@@ -539,13 +726,35 @@
   }
 
   .chart-toolbar {
-    padding: var(--s-5) var(--page-pad);
+    padding: var(--s-6) var(--page-pad);
     gap: var(--s-5);
+  }
+
+  .lot-row {
+    grid-template-columns: 68px 76px 84px minmax(0, 1fr) 30px;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Reduced motion — honour the system preference
+   -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
 /* -----------------------------------------------------------------------------
    Print — a briefing should be printable
+
+   Printing is already a light-on-white medium, so the light theme needs almost
+   nothing here beyond removing the chrome and flattening the elevation.
    -------------------------------------------------------------------------- */
 
 @media print {
@@ -553,7 +762,8 @@
   .topbar,
   .statusbar,
   .teach-backdrop,
-  .teach-drawer {
+  .teach-drawer,
+  .command {
     display: none !important;
   }
 
@@ -568,9 +778,19 @@
     color: #111;
   }
 
-  .panel {
+  .panel,
+  .strip-tile {
     break-inside: avoid;
-    border-color: #ddd;
     background: #fff;
+    box-shadow: none;
+    border: 0.5px solid #d4d8e0;
+  }
+
+  .home-grid {
+    display: block;
+  }
+
+  .home-grid > .panel {
+    margin-bottom: 16px;
   }
 }

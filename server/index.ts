@@ -15,7 +15,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 import { loadConfig, secretsPresent } from './env.ts'
 import { TtlCache } from './cache.ts'
@@ -99,9 +99,47 @@ async function serveStatic(res: ServerResponse, urlPath: string): Promise<boolea
   }
 }
 
+/**
+ * Content-Security-Policy for the document.
+ *
+ * The document carries one inline script — the pre-paint appearance read, which
+ * has to run before the stylesheet applies or the window flashes the wrong
+ * theme. Rather than opening the policy with 'unsafe-inline', every inline
+ * script in the document is hashed and allow-listed individually. Deriving the
+ * hashes from the bytes actually being served means the policy cannot drift
+ * away from the document: edit the script and the allow-list follows.
+ */
+const INLINE_SCRIPT = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi
+
+function policyFor(html: string): string {
+  const hashes = [...html.matchAll(INLINE_SCRIPT)].map(
+    (match) =>
+      `'sha256-${createHash('sha256')
+        .update(match[1] ?? '', 'utf8')
+        .digest('base64')}'`,
+  )
+
+  return [
+    "default-src 'self'",
+    ["script-src 'self'", ...hashes].join(' '),
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ')
+}
+
+/** Hashing on every request would be wasteful; the document rarely changes. */
+let policyCache: { html: string; policy: string } | null = null
+
 async function serveIndex(res: ServerResponse): Promise<void> {
   try {
     const html = await readFile(path.join(DIST, 'index.html'), 'utf8')
+    if (policyCache?.html !== html) policyCache = { html, policy: policyFor(html) }
+
     res.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
@@ -109,17 +147,7 @@ async function serveIndex(res: ServerResponse): Promise<void> {
       'referrer-policy': 'same-origin',
       // The client loads no third-party code and makes no cross-origin
       // requests, so the policy can be strict.
-      'content-security-policy': [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self'",
-        "img-src 'self' data:",
-        "font-src 'self'",
-        "connect-src 'self'",
-        "frame-ancestors 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-      ].join('; '),
+      'content-security-policy': policyCache.policy,
     })
     res.end(html)
   } catch {
