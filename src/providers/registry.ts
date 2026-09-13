@@ -23,6 +23,8 @@ import { demoAIProvider } from './demo/narrative.ts'
 import { FredMacroProvider } from './live/fred.ts'
 import { TreasuryCurveProvider } from './live/treasury.ts'
 import { EdgarFilingsProvider } from './live/edgar.ts'
+import { SecFundamentalsProvider } from './live/sec.ts'
+import { SecClient } from './live/secClient.ts'
 
 /** What configuration asks of a slot, as opposed to what it ends up doing. */
 export type SlotPreference = 'auto' | 'live' | 'demo'
@@ -70,6 +72,12 @@ export class ProviderRegistry {
   /** Slots currently serving something other than a fresh live answer. */
   private readonly state = new Map<ProviderSlot, 'stale' | 'degraded'>()
   private readonly retained = new LastKnownGoodStore()
+  /**
+   * One SEC transport for both EDGAR-backed slots, built lazily so a missing
+   * User-Agent is reported once against each slot that wanted it rather than
+   * throwing during construction.
+   */
+  private sec: SecClient | null | undefined
 
   private readonly config: RegistryConfig
 
@@ -245,20 +253,53 @@ export class ProviderRegistry {
     }
   }
 
+  /**
+   * The shared SEC client, or null with the reason recorded against the slot.
+   *
+   * Both EDGAR-backed slots go through one client so there is a single ticker
+   * index and a single rate limiter: two clients would make two requests where
+   * the SEC expects one, against a service whose rate conditions are terms of
+   * use rather than a suggestion.
+   */
+  private secClient(slot: ProviderSlot): SecClient | null {
+    if (this.sec !== undefined) {
+      if (!this.sec) {
+        this.skip(
+          slot,
+          'SEC_USER_AGENT is not set. The SEC requires a contact string on every request.',
+        )
+      }
+      return this.sec
+    }
+
+    if (!this.config.secUserAgent) {
+      this.sec = null
+      this.skip(
+        slot,
+        'SEC_USER_AGENT is not set. The SEC requires a contact string on every request.',
+      )
+      return null
+    }
+
+    try {
+      this.sec = new SecClient(this.config.secUserAgent)
+      return this.sec
+    } catch (err) {
+      this.sec = null
+      this.skip(slot, err instanceof Error ? err.message : String(err))
+      return null
+    }
+  }
+
   private resolveFilings(): void {
     if (!this.wants('filings')) {
       this.skip('filings', 'Pinned to the demo engine by configuration.')
       return
     }
-    if (!this.config.secUserAgent) {
-      this.skip(
-        'filings',
-        'SEC_USER_AGENT is not set. The SEC requires a contact string on every request.',
-      )
-      return
-    }
+    const client = this.secClient('filings')
+    if (!client) return
     try {
-      this.live.filings = new EdgarFilingsProvider(this.config.secUserAgent)
+      this.live.filings = new EdgarFilingsProvider(client)
     } catch (err) {
       this.skip('filings', err instanceof Error ? err.message : String(err))
     }
@@ -279,17 +320,30 @@ export class ProviderRegistry {
     )
   }
 
+  /**
+   * Statements come from the SEC. Valuation multiples do not, because they need
+   * a price this build has no licensed source for — the adapter returns them as
+   * unavailable rather than mixing a real earnings figure with a demo price.
+   */
   private resolveFundamentals(): void {
     if (!this.wants('fundamentals')) {
       this.skip('fundamentals', 'Pinned to the demo engine by configuration.')
       return
     }
-    this.skip(
-      'fundamentals',
-      this.config.fundamentalsVendor
-        ? `FUNDAMENTALS_VENDOR is set to "${this.config.fundamentalsVendor}" but no adapter is registered for it.`
-        : 'No fundamentals vendor is configured. SEC company-facts is the intended Phase 2 source.',
-    )
+    if (this.config.fundamentalsVendor) {
+      this.skip(
+        'fundamentals',
+        `FUNDAMENTALS_VENDOR is set to "${this.config.fundamentalsVendor}" but no adapter is registered for it. Unset it to use SEC company facts.`,
+      )
+      return
+    }
+    const client = this.secClient('fundamentals')
+    if (!client) return
+    try {
+      this.live.fundamentals = new SecFundamentalsProvider(client)
+    } catch (err) {
+      this.skip('fundamentals', err instanceof Error ? err.message : String(err))
+    }
   }
 
   private resolveNews(): void {

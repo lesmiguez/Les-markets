@@ -602,35 +602,45 @@ export function companyView(symbol: string): HTMLElement {
       )
     }
 
+    const v = fundamentals.valuation
+    const multiples: Array<[string, number | undefined, string]> = [
+      ['P/E (TTM)', v.peTrailing, fmtMultiple(v.peTrailing)],
+      ['Forward P/E', v.peForward, fmtMultiple(v.peForward)],
+      ['EV / EBITDA', v.evEbitda, fmtMultiple(v.evEbitda)],
+      ['EV / Revenue', v.evRevenue, fmtMultiple(v.evRevenue)],
+      ['Price / book', v.priceToBook, fmtMultiple(v.priceToBook)],
+      ['FCF yield', v.fcfYield, v.fcfYield !== undefined ? `${v.fcfYield.toFixed(2)}%` : EMPTY],
+    ]
+    // Every multiple on this panel is a ratio of a price to a reported figure.
+    // When no price source is configured they are all absent, and a grid of six
+    // em-dashes tells the reader nothing about why.
+    const noMultiples = multiples.every(([, value]) => value === undefined)
+
     return h(
       'div',
       { class: 'valuation' },
       panel(
         { title: 'Current multiples', className: 'panel-sub' },
-        h(
-          'div',
-          { class: 'snap-grid' },
-          ...[
-            ['P/E (TTM)', fmtMultiple(fundamentals.valuation.peTrailing)],
-            ['Forward P/E', fmtMultiple(fundamentals.valuation.peForward)],
-            ['EV / EBITDA', fmtMultiple(fundamentals.valuation.evEbitda)],
-            ['EV / Revenue', fmtMultiple(fundamentals.valuation.evRevenue)],
-            ['Price / book', fmtMultiple(fundamentals.valuation.priceToBook)],
-            [
-              'FCF yield',
-              fundamentals.valuation.fcfYield !== undefined
-                ? `${fundamentals.valuation.fcfYield.toFixed(2)}%`
-                : EMPTY,
-            ],
-          ].map(([label, value]) =>
-            h(
+        noMultiples
+          ? emptyState({
+              title: 'No multiples available',
+              detail:
+                v.provenance.note ??
+                'Valuation multiples need a share price, and no price source is configured.',
+              compact: true,
+            })
+          : h(
               'div',
-              { class: 'snap-metric' },
-              h('span', { class: 'snap-metric-label label', text: label as string }),
-              h('span', { class: 'snap-metric-value num', text: value as string }),
+              { class: 'snap-grid' },
+              ...multiples.map(([label, , text]) =>
+                h(
+                  'div',
+                  { class: 'snap-metric' },
+                  h('span', { class: 'snap-metric-label label', text: label }),
+                  h('span', { class: 'snap-metric-value num', text }),
+                ),
+              ),
             ),
-          ),
-        ),
       ),
 
       panel(
