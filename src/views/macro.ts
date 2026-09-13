@@ -69,12 +69,22 @@ function seriesCard(series: MacroSeries): HTMLElement {
       'div',
       { class: 'macro-card-head' },
       h('span', { class: 'macro-card-name truncate', text: series.meta.shortName }),
-      hasTopic(teachKey)
-        ? teachButton(teachKey, {
-            value: latest ? formatValue(series, latest.value) : undefined,
-            label: series.meta.shortName,
-          })
-        : provenanceChip(series.provenance, { compact: true }),
+      // Both, never one or the other. The teach button is an affordance; the
+      // provenance chip is the claim about where the number came from, and a
+      // card that drops it because it happens to have an explainer would sit
+      // in a row of DEMO-marked neighbours looking more authoritative than
+      // them while being exactly as synthetic.
+      h(
+        'div',
+        { class: 'macro-card-marks' },
+        hasTopic(teachKey)
+          ? teachButton(teachKey, {
+              value: latest ? formatValue(series, latest.value) : undefined,
+              label: series.meta.shortName,
+            })
+          : null,
+        provenanceChip(series.provenance, { compact: true }),
+      ),
     ),
     h(
       'div',

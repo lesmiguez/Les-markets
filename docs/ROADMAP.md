@@ -27,7 +27,39 @@ half-finished screens would be worth less than the five that work.
 - **Settings** — per-slot provider status with the reason each is not live
 - Provider abstraction with visible degradation; deterministic demo engine;
   provenance through the data model; versioned persistence with migrations;
-  309 tests; responsive from 1920 to phone
+  responsive from 1920 to phone
+
+---
+
+## Shipped — Phase 1
+
+**Authoritative public data, and a trust model that holds under failure.**
+
+Three public sources, none of them paid, none of them scraped:
+
+- **U.S. Treasury** — the daily par curve at all fourteen official tenors,
+  with comparisons that resolve to real observation dates and four spreads
+  computed as labelled calculations. A tenor the file does not carry is absent,
+  never interpolated.
+- **FRED** — 30 series behind a typed registry that is the only place in the
+  codebase a FRED identifier may appear, each carrying its publishing agency,
+  release schedule, units, seasonal adjustment, revision risk, transformation
+  and an argument for its inclusion.
+- **SEC EDGAR** — reported financial statements from XBRL company facts, with
+  an explicit normalisation layer (preferred concepts, alternatives, legitimate
+  derivations, sign conventions) and period disambiguation that will not put a
+  nine-month figure in a quarterly column.
+
+And the machinery around them:
+
+- Five slot states — `live`, `stale`, `degraded`, `demo`, `unconfigured` —
+  with last-known-good retention keyed per request, so a network blip serves
+  the last real observation rather than a synthetic replacement
+- Per-line reporting basis: which figures the filer reported and which are ours
+- A freshness policy matched to how often each source actually publishes, with
+  cache entries carrying provider, retrieval time, observation date and expiry
+- `docs/DATA_DICTIONARY.md`, generated from the code and checked by a test
+- `npm run verify:live` to confirm every source still serves what we expect
 
 ---
 
@@ -36,17 +68,20 @@ half-finished screens would be worth less than the five that work.
 *The single highest-value phase: everything downstream is more useful against
 reported figures than against synthetic ones.*
 
-### 2.1 Fundamentals from SEC company-facts
+### 2.1 Fundamentals from SEC company-facts — *shipped in Phase 1*
 
-The best first integration: free, authoritative, no licence question.
+Delivered: the company-facts adapter, concept normalisation across taxonomies
+and filer variations, period disambiguation, and full reported history.
 
-- XBRL company-facts adapter implementing `FundamentalsProvider`
-- Concept mapping across taxonomies and filer variations — the real work
-- Restatement handling: report as-filed, flag where a period was restated
-- Full reported history rather than a vendor's truncated window
+What remains of the original scope:
 
-**Unblocks:** genuine quality-of-earnings review, screening, comparison against
-a company's own history.
+- **Surface restatement history.** The current view of a period is served —
+  the most recently filed value, with its accession — but a reader cannot yet
+  see that a figure *was* restated, or by how much. The data to show it is in
+  the index; the interface for it is not built.
+- **Coverage beyond the common case.** The concept rules are written for
+  operating companies. Banks, insurers and REITs tag differently and will
+  produce more unavailable cells until rules are added for them.
 
 ### 2.2 Equity market data
 
