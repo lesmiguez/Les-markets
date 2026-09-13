@@ -605,6 +605,22 @@ export interface ApiEnvelope<T> {
     servedFrom?: string
     generatedAt: string
     cached?: boolean
+    /**
+     * When a cached value was retrieved and how long it may be served.
+     *
+     * `cached: true` alone says a value did not come from the network just now;
+     * it does not say whether that was two seconds ago or fifty minutes ago.
+     * The difference decides whether "live" is an honest label, so it travels
+     * with the response rather than being inferred from it.
+     */
+    cache?: {
+      storedAt: string
+      expiresAt: string
+      /** Seconds since retrieval, at the moment this response was built. */
+      ageSeconds: number
+      /** Which freshness policy set the window. */
+      policy: string
+    }
   }
 }
 

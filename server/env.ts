@@ -10,6 +10,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import type { ProviderSlot } from '../src/providers/types.ts'
 import type { RegistryConfig, SlotPreference } from '../src/providers/registry.ts'
+import type { FreshnessOverrides } from './freshness.ts'
 
 export interface ServerConfig {
   port: number
@@ -17,13 +18,8 @@ export interface ServerConfig {
   isProduction: boolean
   isDev: boolean
   registry: RegistryConfig
-  cacheTtl: {
-    quotes: number
-    series: number
-    macro: number
-    news: number
-    filings: number
-  }
+  /** Per-class freshness overrides; the defaults live in `freshness.ts`. */
+  freshness: FreshnessOverrides
 }
 
 /** Minimal .env parser — KEY=value, # comments, optional quotes. */
@@ -93,13 +89,24 @@ export function loadConfig(root: string): ServerConfig {
       ...(env['FUNDAMENTALS_VENDOR'] ? { fundamentalsVendor: env['FUNDAMENTALS_VENDOR'] } : {}),
       ...(env['NEWS_VENDOR'] ? { newsVendor: env['NEWS_VENDOR'] } : {}),
     },
-    cacheTtl: {
-      quotes: num(env['CACHE_TTL_QUOTES'], 15),
-      series: num(env['CACHE_TTL_SERIES'], 300),
-      macro: num(env['CACHE_TTL_MACRO'], 3600),
-      news: num(env['CACHE_TTL_NEWS'], 180),
-      filings: num(env['CACHE_TTL_FILINGS'], 3600),
-    },
+    /**
+     * Per-class freshness overrides.
+     *
+     * The defaults live in `server/freshness.ts`, next to the reasoning for
+     * each one. These exist so a deployment can be more conservative with an
+     * upstream it pays for; an unset variable means "use the declared policy",
+     * not "use zero".
+     */
+    freshness: {
+      ...(env['CACHE_TTL_QUOTES'] ? { quote: num(env['CACHE_TTL_QUOTES'], 15) } : {}),
+      ...(env['CACHE_TTL_SERIES'] ? { series: num(env['CACHE_TTL_SERIES'], 300) } : {}),
+      ...(env['CACHE_TTL_MACRO'] ? { macroSeries: num(env['CACHE_TTL_MACRO'], 3600) } : {}),
+      ...(env['CACHE_TTL_NEWS'] ? { news: num(env['CACHE_TTL_NEWS'], 180) } : {}),
+      ...(env['CACHE_TTL_FILINGS'] ? { filings: num(env['CACHE_TTL_FILINGS'], 3600) } : {}),
+      ...(env['CACHE_TTL_FUNDAMENTALS']
+        ? { fundamentals: num(env['CACHE_TTL_FUNDAMENTALS'], 21600) }
+        : {}),
+    } satisfies FreshnessOverrides,
   }
 }
 

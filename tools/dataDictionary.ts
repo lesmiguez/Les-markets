@@ -20,6 +20,19 @@ import {
   type FredSeriesEntry,
 } from '../src/providers/live/fredRegistry.ts'
 import { TENOR_YEARS, TREASURY_TENORS, type MacroCategory } from '../src/domain/types.ts'
+import { CONCEPT_RULES } from '../src/providers/live/secConcepts.ts'
+import { freshnessPolicies, macroSeriesTtl } from '../server/freshness.ts'
+
+/** Seconds as a person would say them. */
+function duration(seconds: number): string {
+  if (seconds < 60) return `${seconds} seconds`
+  if (seconds < 3600) return `${Math.round(seconds / 60)} minutes`
+  if (seconds < 86_400) {
+    const hours = seconds / 3600
+    return `${Number(hours.toFixed(1))} ${hours === 1 ? 'hour' : 'hours'}`
+  }
+  return `${Number((seconds / 86_400).toFixed(1))} days`
+}
 
 const CATEGORY_TITLES: Record<MacroCategory, string> = {
   rates: 'Rates',
@@ -118,6 +131,28 @@ export function renderDataDictionary(): string {
   const missingFromFred = TREASURY_TENORS.filter((t) => !(t in FRED_CURVE_SERIES)).join(', ')
 
   const total = CATEGORY_ORDER.reduce((sum, c) => sum + fredSeriesFor(c).length, 0)
+
+  const conceptRows = CONCEPT_RULES.map((rule) => {
+    const preferred = rule.preferred.length > 0 ? `\`${rule.preferred[0]}\`` : '—'
+    const alternatives =
+      rule.preferred.slice(1).length + rule.alternatives.length > 0
+        ? `${rule.preferred.slice(1).length + rule.alternatives.length} accepted`
+        : '—'
+    return `| ${cell(rule.label)} | ${preferred} | ${alternatives} | ${
+      rule.derivation ? cell(rule.derivation.formula) : '—'
+    } |`
+  }).join('\n')
+
+  const freshnessRows = freshnessPolicies()
+    .map(
+      (policy) =>
+        `| ${cell(policy.label)} | ${duration(policy.ttl)} | ${cell(policy.cadence)} | ${cell(policy.rationale)} |`,
+    )
+    .join('\n')
+
+  const macroFreshnessRows = (['daily', 'weekly', 'monthly', 'quarterly'] as const)
+    .map((frequency) => `${frequency} ${duration(macroSeriesTtl(frequency))}`)
+    .join(', ')
 
   return `# Data dictionary
 
@@ -248,11 +283,90 @@ interpolated into it.
 
 ---
 
-## 4. What is not here
+## 4. SEC EDGAR — reported financial statements
 
-Equity quotes, company fundamentals, news and AI commentary are served by the
-demo engine in this build and are labelled \`DEMO\` wherever they appear. They
-are not documented in this file because nothing in them is an observation of the
-world. See \`docs/DATA_PROVIDERS.md\` for what each slot would need to go live.
+| | |
+| --- | --- |
+| **Source** | XBRL company facts, from the filings themselves |
+| **Reference** | <https://www.sec.gov/os/accessing-edgar-data> |
+| **Credential** | \`SEC_USER_AGENT\` — no key, but the SEC requires a descriptive User-Agent carrying contact details on every request |
+| **Rate** | At or below ten requests a second, as the SEC states. The adapter runs at eight |
+| **Classification** | Reported, except where marked |
+
+Companies are located through the SEC's own published ticker index, never a
+hand-written map, and addressed by CIK padded to ten digits.
+
+### Normalisation
+
+A filer's own XBRL tags are not a common vocabulary. Revenue appears as
+\`RevenueFromContractWithCustomerExcludingAssessedTax\`, \`Revenues\`,
+\`SalesRevenueNet\` and more, depending on the filer and the year. Each line
+item below declares the concepts it accepts, in order, and a derivation where
+the identity is definitional.
+
+**A metric that resolves from none of them is unavailable.** It is never filled
+with an economically different concept that happens to be present, and never
+with zero. An empty cell is a true statement about what the filing contained.
+
+| Line item | Preferred concept | Alternatives | Derivation |
+| --- | --- | --- | --- |
+${conceptRows}
+
+### Periods
+
+| Period | What it is | Classification |
+| --- | --- | --- |
+| \`FY\` | A fiscal year, as the filer's own 10-K labels it | Reported |
+| \`Qn\` | A discrete three-month quarter | Reported |
+| \`TTM\` | Prior fiscal year + year to date − the same year to date a year ago | **Calculation** |
+
+Year-to-date windows are used to build the trailing twelve months and are then
+dropped: a nine-month figure sitting in a list of quarters is the single most
+likely way to read a statement wrong.
+
+The trailing twelve months is deliberately not four quarters added together.
+Most filers never report a discrete fourth quarter — the 10-K carries the
+fiscal year and the three 10-Qs carry the first three quarters — so that sum
+either comes up short or invents the missing quarter by subtraction.
+
+Where the same period appears more than once, as it does after a restatement or
+a 10-K/A amendment, the most recently filed value wins and the accession that
+supplied it is recorded.
+
+### Not available from the SEC
+
+Share prices, and therefore every valuation multiple. The valuation panel is
+empty rather than showing a real earnings figure divided by a synthetic price,
+which would be neither reported nor demo while looking like both. Headcount,
+founding year, leadership and website are likewise absent rather than inferred.
+
+---
+
+## 5. Freshness
+
+How long a retrieved value may be served before it is fetched again. The
+governing question is not how fresh would be nice, but **how often does the
+source actually publish**: caching a Treasury curve for five minutes does not
+make it fresher, because the Treasury publishes it once a business day.
+
+| Class | Window | Source cadence | Why |
+| --- | --- | --- | --- |
+${freshnessRows}
+
+A macro series is held for a window derived from its own release frequency
+rather than a flat figure: ${macroFreshnessRows}.
+
+\`GET /api/system/cache\` reports the active policy for every class and, for
+each value currently held: the request it answers, who supplied it, the state
+that slot was in, when it was retrieved, and when it expires.
+
+---
+
+## 6. What is not here
+
+Equity quotes, news and AI commentary are served by the demo engine in this
+build and are labelled \`DEMO\` wherever they appear. They are not documented in
+this file because nothing in them is an observation of the world. See
+\`docs/DATA_PROVIDERS.md\` for what each slot would need to go live.
 `
 }

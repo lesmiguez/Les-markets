@@ -18,10 +18,10 @@ synthetic equities is a normal configuration, not a broken one.
 | Slot | Serves | Status in this build |
 | --- | --- | --- |
 | `market` | Quotes, price history, sectors, movers, heat map, breadth | **Demo.** Needs a licensed vendor |
-| `fundamentals` | Statements, valuation multiples, profiles | **Demo.** SEC company-facts is the intended source |
-| `macro` | Treasury curve, macro catalogue | **Demo.** Live-ready: FRED + Treasury |
+| `fundamentals` | Statements, valuation multiples, profiles | **Live-ready: SEC company facts.** Statements are real; multiples need a price source |
+| `macro` | Treasury curve, macro catalogue | **Live-ready: FRED + U.S. Treasury** |
 | `news` | Headlines and related securities | **Demo.** Needs a licensed feed |
-| `filings` | 10-K, 10-Q, 8-K, DEF 14A, Form 4 | **Demo.** Live-ready: SEC EDGAR |
+| `filings` | 10-K, 10-Q, 8-K, DEF 14A, Form 4 | **Live-ready: SEC EDGAR** |
 | `ai` | Market briefing, command bar | **Rule-based.** Deterministic and grounded |
 
 Each slot is configured by `LES_PROVIDER_<SLOT>`:
@@ -96,16 +96,37 @@ details on every request, and a rate at or below ten per second (the adapter
 uses a token bucket at eight).
 
 The ticker→CIK map is fetched once and cached for a day, because EDGAR is
-addressed by CIK and users think in tickers.
+addressed by CIK and users think in tickers. It comes from the SEC's own
+published index rather than a hand-written list, which would be wrong within a
+month and wrong silently.
 
 With this set, the Filings tab shows real filings with working links to the
 primary documents.
 
+### Fundamentals — SEC company facts
+
+The same `SEC_USER_AGENT`, the same client, the same rate limiter. Setting it
+turns on **both** slots: reported financial statements replace the synthetic
+ones, with each line item traceable to the filing it came from.
+
+What it does **not** turn on is valuation. Every multiple on that panel is a
+ratio of a share price to a reported figure, and there is no price source in
+this build. The panel says so rather than dividing real earnings by a demo
+price — a hybrid that would be neither reported nor synthetic while looking
+like both.
+
+`docs/DATA_DICTIONARY.md` documents the normalisation: which XBRL concepts each
+line item accepts, which figures are derived rather than reported, and how
+fiscal years, quarters, year-to-date windows and the trailing twelve months are
+told apart.
+
 ---
 
-## 3. Equity pricing and fundamentals
+## 3. Equity pricing
 
-This is the genuinely hard one, and the reason nothing ships enabled.
+This is the genuinely hard one, and the reason nothing ships enabled. Note what
+it blocks: not just the price on the chart, but every valuation multiple, since
+each one is a ratio of a price to a reported figure.
 
 **There is no free, real-time, redistribution-safe US equity feed.** Exchanges
 licence their data; vendors that resell it pass the terms through. The options
@@ -114,7 +135,7 @@ is usually the deciding factor.
 
 | Source | Cost | Data | Licence reality |
 | --- | --- | --- | --- |
-| **SEC `companyfacts`** | Free | Reported financials, XBRL, full history | Public domain. **Statements only — no prices.** The intended Phase 2 fundamentals source |
+| **SEC `companyfacts`** | Free | Reported financials, XBRL, full history | Public domain. **Statements only — no prices.** Already wired up; see §2 |
 | **IEX (DEEP/TOPS)** | Free tier | IEX-only trades and quotes | Real, but a single venue — not consolidated tape. Fine for a sanity check, not for valuation |
 | **Nasdaq Data Link** | Free and paid tables | EOD prices, fundamentals | Per-table licences; some prohibit redistribution. Read the specific table's terms |
 | **Polygon.io** | ~$30–200/mo | Consolidated tape, delayed to real-time, fundamentals | Clear personal-use tiers. The most common fit for a build like this |

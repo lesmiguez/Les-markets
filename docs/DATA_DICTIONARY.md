@@ -788,9 +788,132 @@ interpolated into it.
 
 ---
 
-## 4. What is not here
+## 4. SEC EDGAR — reported financial statements
 
-Equity quotes, company fundamentals, news and AI commentary are served by the
-demo engine in this build and are labelled `DEMO` wherever they appear. They
-are not documented in this file because nothing in them is an observation of the
-world. See `docs/DATA_PROVIDERS.md` for what each slot would need to go live.
+| | |
+| --- | --- |
+| **Source** | XBRL company facts, from the filings themselves |
+| **Reference** | <https://www.sec.gov/os/accessing-edgar-data> |
+| **Credential** | `SEC_USER_AGENT` — no key, but the SEC requires a descriptive User-Agent carrying contact details on every request |
+| **Rate** | At or below ten requests a second, as the SEC states. The adapter runs at eight |
+| **Classification** | Reported, except where marked |
+
+Companies are located through the SEC's own published ticker index, never a
+hand-written map, and addressed by CIK padded to ten digits.
+
+### Normalisation
+
+A filer's own XBRL tags are not a common vocabulary. Revenue appears as
+`RevenueFromContractWithCustomerExcludingAssessedTax`, `Revenues`,
+`SalesRevenueNet` and more, depending on the filer and the year. Each line
+item below declares the concepts it accepts, in order, and a derivation where
+the identity is definitional.
+
+**A metric that resolves from none of them is unavailable.** It is never filled
+with an economically different concept that happens to be present, and never
+with zero. An empty cell is a true statement about what the filing contained.
+
+| Line item | Preferred concept | Alternatives | Derivation |
+| --- | --- | --- | --- |
+| Revenue | `RevenueFromContractWithCustomerExcludingAssessedTax` | 6 accepted | — |
+| Cost of revenue | `CostOfRevenue` | 4 accepted | — |
+| Gross profit | `GrossProfit` | — | Revenue − cost of revenue |
+| Research and development | `ResearchAndDevelopmentExpense` | 2 accepted | — |
+| Selling, general and administrative | `SellingGeneralAndAdministrativeExpense` | 3 accepted | — |
+| Operating expenses | `OperatingExpenses` | 2 accepted | — |
+| Operating income | `OperatingIncomeLoss` | — | Gross profit − operating expenses |
+| Depreciation and amortisation | `DepreciationDepletionAndAmortization` | 4 accepted | — |
+| Interest expense | `InterestExpense` | 4 accepted | — |
+| Pre-tax income | `IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest` | 2 accepted | — |
+| Income tax expense | `IncomeTaxExpenseBenefit` | 1 accepted | — |
+| Net income | `NetIncomeLoss` | 3 accepted | — |
+| Basic earnings per share | `EarningsPerShareBasic` | 1 accepted | — |
+| Diluted earnings per share | `EarningsPerShareDiluted` | 2 accepted | — |
+| Weighted average shares, basic | `WeightedAverageNumberOfSharesOutstandingBasic` | 1 accepted | — |
+| Weighted average shares, diluted | `WeightedAverageNumberOfDilutedSharesOutstanding` | 1 accepted | — |
+| Cash and equivalents | `CashAndCashEquivalentsAtCarryingValue` | 2 accepted | — |
+| Short-term investments | `ShortTermInvestments` | 2 accepted | — |
+| Accounts receivable | `AccountsReceivableNetCurrent` | 2 accepted | — |
+| Inventory | `InventoryNet` | 2 accepted | — |
+| Total current assets | `AssetsCurrent` | — | — |
+| Total assets | `Assets` | — | — |
+| Accounts payable | `AccountsPayableCurrent` | 2 accepted | — |
+| Total current liabilities | `LiabilitiesCurrent` | — | — |
+| Short-term debt | `LongTermDebtCurrent` | 4 accepted | — |
+| Long-term debt | `LongTermDebtNoncurrent` | 2 accepted | — |
+| Total debt | `DebtLongtermAndShorttermCombinedAmount` | — | Short-term debt + long-term debt |
+| Total equity | `StockholdersEquity` | 1 accepted | — |
+| Total liabilities | `Liabilities` | — | Total assets − total equity |
+| Operating cash flow | `NetCashProvidedByUsedInOperatingActivities` | 1 accepted | — |
+| Capital expenditure | `PaymentsToAcquirePropertyPlantAndEquipment` | 3 accepted | — |
+| Free cash flow | — | — | Operating cash flow − capital expenditure |
+| Stock-based compensation | `ShareBasedCompensation` | 2 accepted | — |
+| Change in working capital | `IncreaseDecreaseInOperatingCapital` | 1 accepted | — |
+| Dividends paid | `PaymentsOfDividendsCommonStock` | 2 accepted | — |
+| Share repurchases | `PaymentsForRepurchaseOfCommonStock` | 2 accepted | — |
+
+### Periods
+
+| Period | What it is | Classification |
+| --- | --- | --- |
+| `FY` | A fiscal year, as the filer's own 10-K labels it | Reported |
+| `Qn` | A discrete three-month quarter | Reported |
+| `TTM` | Prior fiscal year + year to date − the same year to date a year ago | **Calculation** |
+
+Year-to-date windows are used to build the trailing twelve months and are then
+dropped: a nine-month figure sitting in a list of quarters is the single most
+likely way to read a statement wrong.
+
+The trailing twelve months is deliberately not four quarters added together.
+Most filers never report a discrete fourth quarter — the 10-K carries the
+fiscal year and the three 10-Qs carry the first three quarters — so that sum
+either comes up short or invents the missing quarter by subtraction.
+
+Where the same period appears more than once, as it does after a restatement or
+a 10-K/A amendment, the most recently filed value wins and the accession that
+supplied it is recorded.
+
+### Not available from the SEC
+
+Share prices, and therefore every valuation multiple. The valuation panel is
+empty rather than showing a real earnings figure divided by a synthetic price,
+which would be neither reported nor demo while looking like both. Headcount,
+founding year, leadership and website are likewise absent rather than inferred.
+
+---
+
+## 5. Freshness
+
+How long a retrieved value may be served before it is fetched again. The
+governing question is not how fresh would be nice, but **how often does the
+source actually publish**: caching a Treasury curve for five minutes does not
+make it fresher, because the Treasury publishes it once a business day.
+
+| Class | Window | Source cadence | Why |
+| --- | --- | --- | --- |
+| Quotes | 15 seconds | continuous during market hours | The only class where the source genuinely changes second to second. Short enough that a displayed price is current, long enough that a page with eight panels does not make eight identical requests. |
+| Price history | 5 minutes | continuous, but only the last bar moves | Everything before the current bar is settled history. Only the most recent bar can change, and not by enough to matter inside five minutes. |
+| Sectors, movers, breadth | 2 minutes | continuous during market hours | Aggregates over many instruments. They move, but a ranking that reshuffles every fifteen seconds is noise rather than information. |
+| Treasury par curve | 30 minutes | once each business day, published around 18:00 ET | The Treasury publishes one file a day. Refetching more often than this returns the identical file; the half hour exists only so the evening publication appears without a restart. |
+| Macro series | 1 hour | varies by series — see the per-series policy | A default for series whose release cadence is not declared. Where the registry knows the frequency, `macroSeriesTtl` is used instead. |
+| Financial statements | 6 hours | quarterly, when a 10-K or 10-Q is filed | Statements change four times a year. Six hours means a filing appears the same day without asking the SEC for a multi-megabyte document on every page view. |
+| Filing index | 1 hour | continuously, but any one company files rarely | EDGAR accepts filings through the day. An hour is responsive enough for an 8-K while keeping request volume proportionate to how often a given company actually files. |
+| Headlines | 3 minutes | continuous | Headlines are only useful while they are current, and arrive in bursts. |
+| Market briefing | 5 minutes | derived from everything above | Regenerated from whatever the other classes are currently serving. Shorter than its inputs would be pointless; longer would let it describe a market that has moved on. |
+| Reference data | 1 days | occasionally — listings, delistings, index changes | Ticker indexes and instrument metadata. Stable for weeks at a time; a day is already conservative. |
+
+A macro series is held for a window derived from its own release frequency
+rather than a flat figure: daily 30 minutes, weekly 2 hours, monthly 6 hours, quarterly 12 hours.
+
+`GET /api/system/cache` reports the active policy for every class and, for
+each value currently held: the request it answers, who supplied it, the state
+that slot was in, when it was retrieved, and when it expires.
+
+---
+
+## 6. What is not here
+
+Equity quotes, news and AI commentary are served by the demo engine in this
+build and are labelled `DEMO` wherever they appear. They are not documented in
+this file because nothing in them is an observation of the world. See
+`docs/DATA_PROVIDERS.md` for what each slot would need to go live.

@@ -19,7 +19,9 @@ import { createHash, randomUUID } from 'node:crypto'
 
 import { loadConfig, secretsPresent } from './env.ts'
 import { TtlCache } from './cache.ts'
+import { freshnessPolicies, macroSeriesTtl, ttlFor, type DataClass } from './freshness.ts'
 import { ProviderRegistry } from '../src/providers/registry.ts'
+import { fredSeries } from '../src/providers/live/fredRegistry.ts'
 import type { ApiEnvelope, MoverCategory, Timeframe } from '../src/domain/types.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -233,6 +235,37 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     return true
   }
 
+  /**
+   * What the server is currently holding, and under which policy.
+   *
+   * The trust model asks a reader to be able to answer "when did LES | Markets
+   * retrieve this?" for any number on screen. Per-response metadata answers it
+   * for one panel; this answers it for the whole session at once.
+   */
+  if (pathname === '/api/system/cache') {
+    const now = Date.now()
+    sendJson(res, 200, {
+      data: {
+        policies: freshnessPolicies().map((policy) => ({
+          ...policy,
+          ttl: ttlFor(policy.id, config.freshness),
+          overridden: config.freshness[policy.id] !== undefined,
+        })),
+        entries: cache.describe().map((entry) => ({
+          ...entry,
+          ageSeconds: Math.max(0, Math.round((now - Date.parse(entry.storedAt)) / 1000)),
+          expired: Date.parse(entry.expiresAt) <= now,
+        })),
+      },
+      meta: {
+        provider: 'LES Markets',
+        mode: 'live' as const,
+        generatedAt: new Date().toISOString(),
+      },
+    })
+    return true
+  }
+
   if (pathname === '/api/system/build') {
     sendJson(res, 200, {
       data: { buildId: BUILD_ID },
@@ -245,7 +278,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/market/strip') {
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     if (symbols.length === 0) return bad(res, 'symbols is required')
-    await respond(res, `strip:${symbols.join(',')}`, config.cacheTtl.quotes, () =>
+    await respond(res, `strip:${symbols.join(',')}`, 'quote', () =>
       registry.execute('market', `strip:${symbols.join(',')}`, (p) => p.strip(symbols)),
     )
     return true
@@ -254,7 +287,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/market/quotes') {
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     if (symbols.length === 0) return bad(res, 'symbols is required')
-    await respond(res, `quotes:${symbols.join(',')}`, config.cacheTtl.quotes, () =>
+    await respond(res, `quotes:${symbols.join(',')}`, 'quote', () =>
       registry.execute('market', `quotes:${symbols.join(',')}`, (p) => p.quotes(symbols)),
     )
     return true
@@ -266,10 +299,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     if (!symbol) return bad(res, 'symbol is required and must be a valid ticker')
     if (!TIMEFRAMES.has(timeframe))
       return bad(res, `timeframe must be one of ${[...TIMEFRAMES].join(', ')}`)
+    // An intraday chart is a quote series; everything longer is settled
+    // history where only the last bar can still move.
     await respond(
       res,
       `series:${symbol}:${timeframe}`,
-      timeframe === '1D' ? config.cacheTtl.quotes : config.cacheTtl.series,
+      timeframe === '1D' ? 'quote' : 'series',
       () =>
         registry.execute('market', `series:${symbol}:${timeframe}`, (p) =>
           p.series(symbol, timeframe),
@@ -283,14 +318,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     if (!MOVER_CATEGORIES.has(category))
       return bad(res, 'category must be gainers, losers or active')
     const limit = cleanLimit(url.searchParams.get('limit'), 8, 50)
-    await respond(res, `movers:${category}:${limit}`, config.cacheTtl.quotes, () =>
+    await respond(res, `movers:${category}:${limit}`, 'marketStructure', () =>
       registry.execute('market', `movers:${category}:${limit}`, (p) => p.movers(category, limit)),
     )
     return true
   }
 
   if (pathname === '/api/market/sectors') {
-    await respond(res, 'sectors', config.cacheTtl.quotes, () =>
+    await respond(res, 'sectors', 'marketStructure', () =>
       registry.execute('market', 'sectors', (p) => p.sectors()),
     )
     return true
@@ -301,14 +336,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     if (level !== 'sector' && level !== 'industry' && level !== 'constituent') {
       return bad(res, 'level must be sector, industry or constituent')
     }
-    await respond(res, `heatmap:${level}`, config.cacheTtl.quotes, () =>
+    await respond(res, `heatmap:${level}`, 'marketStructure', () =>
       registry.execute('market', `heatmap:${level}`, (p) => p.heatmap(level)),
     )
     return true
   }
 
   if (pathname === '/api/market/status') {
-    await respond(res, 'market-status', 30, () =>
+    await respond(res, 'market-status', 'marketStructure', () =>
       registry.execute('market', 'status', (p) => p.status()),
     )
     return true
@@ -317,7 +352,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/market/instruments') {
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     if (symbols.length === 0) return bad(res, 'symbols is required')
-    await respond(res, `instruments:${symbols.join(',')}`, 3600, () =>
+    await respond(res, `instruments:${symbols.join(',')}`, 'reference', () =>
       registry.execute('market', `resolve:${symbols.join(',')}`, async (p) => {
         const resolved = await Promise.all(symbols.map((s) => p.resolve(s)))
         return resolved.filter((i): i is NonNullable<typeof i> => i !== null)
@@ -335,7 +370,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       })
       return true
     }
-    await respond(res, `search:${query.toLowerCase()}`, 60, () =>
+    await respond(res, `search:${query.toLowerCase()}`, 'reference', () =>
       registry.execute('market', `search:${query}`, (p) => p.search(query)),
     )
     return true
@@ -348,12 +383,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     if (!symbol) return bad(res, 'Invalid symbol')
 
     if (companyMatch[2] === 'fundamentals') {
-      await respond(res, `fundamentals:${symbol}`, config.cacheTtl.series, () =>
+      await respond(res, `fundamentals:${symbol}`, 'fundamentals', () =>
         registry.execute('fundamentals', `fundamentals:${symbol}`, (p) => p.fundamentals(symbol)),
       )
     } else {
       const limit = cleanLimit(url.searchParams.get('limit'), 20, 100)
-      await respond(res, `filings:${symbol}:${limit}`, config.cacheTtl.filings, () =>
+      await respond(res, `filings:${symbol}:${limit}`, 'filings', () =>
         registry.execute('filings', `filings:${symbol}:${limit}`, (p) =>
           p.filings(symbol, { limit }),
         ),
@@ -365,7 +400,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   // --- Macro -----------------------------------------------------------------
   if (pathname === '/api/macro/catalogue') {
     const category = url.searchParams.get('category') ?? undefined
-    await respond(res, `macro-catalogue:${category ?? 'all'}`, config.cacheTtl.macro, () =>
+    await respond(res, `macro-catalogue:${category ?? 'all'}`, 'macroSeries', () =>
       registry.execute('macro', `catalogue:${category}`, (p) => p.catalogue(category as never)),
     )
     return true
@@ -374,14 +409,20 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/macro/series') {
     const id = (url.searchParams.get('id') ?? '').trim()
     if (!/^[A-Za-z0-9_.\-]{1,24}$/.test(id)) return bad(res, 'id is required')
-    await respond(res, `macro-series:${id}`, config.cacheTtl.macro, () =>
-      registry.execute('macro', `series:${id}`, (p) => p.series(id)),
+    // A series is only as fresh as its own release schedule: refetching a
+    // quarterly GDP figure hourly is 2,190 requests a year for four numbers.
+    await respond(
+      res,
+      `macro-series:${id}`,
+      'macroSeries',
+      () => registry.execute('macro', `series:${id}`, (p) => p.series(id)),
+      macroSeriesTtl(fredSeries(id)?.frequency, config.freshness),
     )
     return true
   }
 
   if (pathname === '/api/macro/curve') {
-    await respond(res, 'macro-curve', config.cacheTtl.macro, async () => {
+    await respond(res, 'macro-curve', 'macroCurve', async () => {
       // Spreads come from whichever provider served the curve, computed from
       // the legs it served. Recomputing them here would risk the spread and its
       // own legs disagreeing after a degradation.
@@ -394,7 +435,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/news') {
     const limit = cleanLimit(url.searchParams.get('limit'), 12, 60)
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
-    await respond(res, `news:${limit}:${symbols.join(',')}`, config.cacheTtl.news, () =>
+    await respond(res, `news:${limit}:${symbols.join(',')}`, 'news', () =>
       registry.execute('news', `news:${limit}:${symbols.join(',')}`, (p) =>
         p.latest({ limit, ...(symbols.length ? { symbols } : {}) }),
       ),
@@ -404,7 +445,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
 
   // --- AI --------------------------------------------------------------------
   if (pathname === '/api/ai/narrative') {
-    await respond(res, 'narrative', 120, async () => {
+    await respond(res, 'narrative', 'narrative', async () => {
       const context = await buildNarrativeContext()
       return registry.execute('ai', 'narrative', (p) => p.narrative(context))
     })
@@ -422,10 +463,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     if (!question.trim()) return bad(res, 'question is required')
 
     const narrativeEnvelope = await cache
-      .wrap('narrative', 120, async () => {
-        const context = await buildNarrativeContext()
-        return registry.execute('ai', 'narrative', (p) => p.narrative(context))
-      })
+      .wrap(
+        'narrative',
+        { ttlSeconds: ttlFor('narrative', config.freshness), policy: 'narrative' },
+        async () => {
+          const context = await buildNarrativeContext()
+          return registry.execute('ai', 'narrative', (p) => p.narrative(context))
+        },
+      )
       .then((r) => r.value)
       .catch(() => null)
 
@@ -451,21 +496,72 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   return false
 }
 
+/**
+ * The instant a payload describes, where it carries one.
+ *
+ * Provenance is on the value, not the envelope, so this reaches one level in to
+ * find it. Best effort by design: a payload without provenance simply has no
+ * observation date recorded against its cache entry.
+ */
+function observationOf(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined
+  const direct = (data as { provenance?: { asOf?: string } }).provenance?.asOf
+  if (direct) return direct
+  if (Array.isArray(data)) {
+    const first = data.find(
+      (item) => item && typeof item === 'object' && 'provenance' in (item as object),
+    )
+    return (first as { provenance?: { asOf?: string } } | undefined)?.provenance?.asOf
+  }
+  return undefined
+}
+
 function bad(res: ServerResponse, message: string): true {
   sendError(res, 400, 'bad_request', message)
   return true
 }
 
-/** Run a cached provider call and send the envelope. */
+/**
+ * Run a cached provider call and send the envelope.
+ *
+ * The cache metadata travels with the response. "cached: true" on its own does
+ * not say whether a value was retrieved two seconds or fifty minutes ago, and
+ * that difference is what decides whether calling it live is honest.
+ */
 async function respond<T>(
   res: ServerResponse,
   key: string,
-  ttl: number,
+  policy: DataClass,
   compute: () => Promise<ApiEnvelope<T>>,
+  ttlOverride?: number,
 ): Promise<void> {
   try {
-    const { value, cached } = await cache.wrap(key, ttl, compute)
-    sendJson(res, 200, { ...value, meta: { ...value.meta, cached } })
+    const { value, cached, meta } = await cache.wrap(
+      key,
+      {
+        ttlSeconds: ttlOverride ?? ttlFor(policy, config.freshness),
+        policy,
+        describe: (envelope: ApiEnvelope<T>) => ({
+          provider: envelope.meta.provider,
+          status: envelope.meta.mode,
+          ...(observationOf(envelope.data) ? { observedAt: observationOf(envelope.data) } : {}),
+        }),
+      },
+      compute,
+    )
+    sendJson(res, 200, {
+      ...value,
+      meta: {
+        ...value.meta,
+        cached,
+        cache: {
+          storedAt: meta.storedAt,
+          expiresAt: meta.expiresAt,
+          ageSeconds: Math.max(0, Math.round((Date.now() - Date.parse(meta.storedAt)) / 1000)),
+          policy: meta.policy,
+        },
+      },
+    })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     // Log the failure, not the request contents.

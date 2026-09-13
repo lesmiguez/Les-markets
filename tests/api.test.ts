@@ -27,6 +27,7 @@ interface Envelope<T> {
     mode: 'live' | 'demo' | 'degraded'
     generatedAt: string
     cached?: boolean
+    cache?: { storedAt: string; expiresAt: string; ageSeconds: number; policy: string }
   }
 }
 
@@ -116,6 +117,89 @@ describe('envelopes', () => {
     await get('/api/market/sectors')
     const { body } = await get<Envelope<unknown>>('/api/market/sectors')
     assert.equal(body.meta.cached, true)
+  })
+
+  test('a cached response says how old it is, not merely that it is cached', async () => {
+    // "cached: true" alone cannot distinguish two seconds from fifty minutes,
+    // and that difference decides whether calling it live is honest.
+    await get('/api/market/sectors')
+    const { body } = await get<Envelope<unknown>>('/api/market/sectors')
+
+    assert.ok(body.meta.cache, 'the age of the value travels with it')
+    assert.ok(Date.parse(body.meta.cache.storedAt) > 0)
+    assert.ok(
+      Date.parse(body.meta.cache.expiresAt) > Date.parse(body.meta.cache.storedAt),
+      'the window must be in the future of the retrieval',
+    )
+    assert.ok(body.meta.cache.ageSeconds >= 0)
+    assert.equal(body.meta.cache.policy, 'marketStructure')
+  })
+})
+
+describe('the cache reports what it is holding', () => {
+  test('the declared policies are exposed with their reasoning', async () => {
+    const { body } = await get<
+      Envelope<{
+        policies: Array<{ id: string; ttl: number; cadence: string; rationale: string }>
+      }>
+    >('/api/system/cache')
+
+    const ids = body.data.policies.map((p) => p.id)
+    for (const expected of ['quote', 'macroCurve', 'fundamentals', 'reference']) {
+      assert.ok(ids.includes(expected), `${expected} is not declared`)
+    }
+    for (const policy of body.data.policies) {
+      assert.ok(policy.ttl > 0)
+      assert.ok(policy.rationale.length > 0, `${policy.id} has no stated reason`)
+    }
+  })
+
+  test('each held entry names the request, the provider and the times', async () => {
+    await get('/api/macro/curve')
+    const { body } = await get<
+      Envelope<{
+        entries: Array<{
+          key: string
+          policy: string
+          provider?: string
+          status?: string
+          storedAt: string
+          expiresAt: string
+          ageSeconds: number
+        }>
+      }>
+    >('/api/system/cache')
+
+    const curve = body.data.entries.find((e) => e.key === 'macro-curve')
+    assert.ok(curve, 'the curve request must be identifiable, not just its endpoint')
+    assert.equal(curve.policy, 'macroCurve')
+    assert.ok(curve.provider, 'who supplied it')
+    assert.ok(curve.status, 'what state the slot was in when it was stored')
+    assert.ok(Date.parse(curve.storedAt) > 0)
+    assert.ok(curve.ageSeconds >= 0)
+  })
+
+  test('a quarterly macro series is held longer than a daily one', async () => {
+    // The window follows the release schedule: GDPC1 publishes four times a
+    // year, DGS10 every business day.
+    await get('/api/macro/series?id=GDPC1')
+    await get('/api/macro/series?id=DGS10')
+
+    const { body } =
+      await get<Envelope<{ entries: Array<{ key: string; storedAt: string; expiresAt: string }> }>>(
+        '/api/system/cache',
+      )
+
+    const window = (key: string): number => {
+      const entry = body.data.entries.find((e) => e.key === key)
+      assert.ok(entry, `${key} was not cached`)
+      return Date.parse(entry.expiresAt) - Date.parse(entry.storedAt)
+    }
+
+    assert.ok(
+      window('macro-series:GDPC1') > window('macro-series:DGS10'),
+      'polling a quarterly release like a daily one is requests without information',
+    )
   })
 })
 
