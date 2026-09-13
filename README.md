@@ -43,9 +43,11 @@ not one, in production or in development. See
 | `npm run dev` | Build, serve, and rebuild on change |
 | `npm run build` | Production bundle into `dist/` |
 | `npm start` | Serve the built bundle and the API |
-| `npm test` | Run the test suite (328 tests) |
+| `npm test` | Run the test suite (480 tests) |
 | `npm run typecheck` | `tsc --noEmit` over `src/`, `server/` and `tests/` |
-| `npm run verify` | typecheck + test + build |
+| `npm run docs` | Regenerate `docs/DATA_DICTIONARY.md` from the code |
+| `npm run verify` | typecheck + docs check + test + build |
+| `npm run verify:live` | Contact each configured public source once and check it still serves what the adapters expect |
 | `npm run qa:screens` | Capture every screen at seven viewports into `qa/screens/` |
 | `npm run format` | Prettier |
 
@@ -65,10 +67,30 @@ not one, in production or in development. See
 | **Settings** | Per-slot provider status with the exact reason each is not live, appearance, density, data export/import |
 | **Compare, Research, Screeners, Calendar, Alerts** | Planned. Each screen states what it will do, what already exists beneath it (naming real files), and what is genuinely missing |
 
-### Data: demo by default, and it says so
+### Data: authoritative where it can be, demo where it cannot — and it says which
 
-Nothing about the market data in this build is real. Every provider slot falls
-back to a deterministic demo engine, and the interface says so continuously:
+Three public sources are wired up and need no paid vendor:
+
+| Source | Serves | Configuration |
+| --- | --- | --- |
+| **U.S. Treasury** | The daily par yield curve, all fourteen official tenors | None. Public domain |
+| **FRED** | 30 macro series across rates, inflation, growth, labor, commodities, FX and liquidity | `FRED_API_KEY` — free, instant |
+| **SEC EDGAR** | Reported financial statements and the filing index | `SEC_USER_AGENT` — a contact string, no key |
+
+Every series, every XBRL concept, every transformation and every cache window
+is documented in [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md), which is
+generated from the code and checked by a test, so it cannot describe something
+the application does not do.
+
+Equity prices still have no free, redistribution-safe source, so quotes, the
+heat map and every valuation multiple remain demo or unavailable. That is
+stated wherever it applies rather than papered over: a real earnings figure
+divided by a synthetic price would be neither reported nor demo.
+
+### Nothing synthetic is ever implied to be live
+
+Every provider slot resolves to one of five states — `live`, `stale`,
+`degraded`, `demo`, `unconfigured` — and the interface says which, continuously:
 
 - a **DEMO DATA** badge in the status bar, with the count of synthetic slots
 - a per-value provenance chip that opens the full derivation chain
@@ -84,10 +106,15 @@ from the accrual statements rather than generated separately. Those invariants
 are enforced by tests, which is why the heat map, the index, the movers list
 and the briefing always agree with each other.
 
+When a live provider fails there is an order of preference, and it never ends
+in a silent substitution: the last real observation it returned is served and
+marked `stale`, with its original retrieval time; only when nothing real is
+retained does the demo engine take over, marked `degraded` with the reason.
+
 To connect real data, see [docs/DATA_PROVIDERS.md](docs/DATA_PROVIDERS.md).
-The short version: macro (FRED) and filings (SEC EDGAR) need only a free key
-and a contact string; equity pricing and fundamentals need a licensed vendor,
-and this project will not silently add one.
+The short version: macro and SEC data need only a free key and a contact
+string; equity pricing needs a licensed vendor, and this project will not
+silently add one.
 
 ---
 

@@ -19,7 +19,8 @@
     "format": "prettier --write \"{src,server,tests,tools}/**/*.{ts,mjs,css,html}\"",
     "format:check": "prettier --check \"{src,server,tests,tools}/**/*.{ts,mjs,css,html}\"",
     "qa:screens": "node tools/qa-screens.mjs",
-    "verify": "npm run typecheck && npm run docs:check && npm run test && npm run build"
+    "verify": "npm run typecheck && npm run docs:check && npm run test && npm run build",
+    "verify:live": "node tools/verify-live.mjs"
   },
   "dependencies": {},
   "devDependencies": {}

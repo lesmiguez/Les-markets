@@ -2047,6 +2047,13 @@
   line-height: var(--lh-relaxed);
 }
 
+/* What the state means, ahead of why the slot is in it. */
+.provider-state {
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  line-height: var(--lh-relaxed);
+}
+
 .provider-remedy {
   line-height: var(--lh-relaxed);
 }

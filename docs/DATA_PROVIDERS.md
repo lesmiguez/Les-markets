@@ -120,6 +120,26 @@ line item accepts, which figures are derived rather than reported, and how
 fiscal years, quarters, year-to-date windows and the trailing twelve months are
 told apart.
 
+### Checking that it works
+
+```bash
+npm run verify:live
+```
+
+Contacts each configured source once — the Treasury file, every registered FRED
+series, the SEC ticker index, and two companies' worth of company facts — and
+reports whether each still serves what the adapters expect. Nothing is written
+and no credential is printed.
+
+This is the half the test suite cannot cover. The tests run against fixtures on
+purpose: the edge cases they defend against (a missing 1.5-month Treasury
+column, a nine-month year-to-date figure sharing an end date with a quarter)
+occur on specific historical dates and cannot be summoned from a live endpoint.
+What `verify:live` adds is that the endpoints are still where we think they
+are, and that the keys work.
+
+Run it after adding a key, and after any upstream announces a change.
+
 ---
 
 ## 3. Equity pricing

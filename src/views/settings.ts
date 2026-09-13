@@ -39,17 +39,34 @@ const SLOT_NAME: Record<string, string> = {
   ai: 'AI',
 }
 
+/**
+ * What a non-live state means, in the reader's terms.
+ *
+ * Deliberately short, because the registry's own reason follows it and already
+ * names what is missing. This line carries the part the reason does not: what
+ * the reader is actually looking at.
+ */
+const MODE_EXPLANATION: Record<string, string> = {
+  stale:
+    'Serving the last real observation this provider returned. It is not current, and it is not synthetic — nothing has been substituted for it.',
+  degraded:
+    'The live provider failed and nothing real was retained for this request, so the demo engine is serving. Everything from this slot is labelled DEMO.',
+  demo: 'Nothing from this slot is an observation of the world.',
+  unconfigured:
+    'The demo engine is serving. Nothing from this slot is an observation of the world.',
+}
+
+/**
+ * Additions the registry's reason does not already cover.
+ *
+ * Most slots need nothing here: "FRED_API_KEY is not set. Add a free key to
+ * serve live macro data" is already the whole story, and repeating it in
+ * different words is noise. Only a slot whose situation is more complicated
+ * than its reason gets a line.
+ */
 const SLOT_REMEDY: Record<string, string> = {
-  market:
-    'Requires a licensed equity market-data vendor. See docs/DATA_PROVIDERS.md for the comparison of options.',
   fundamentals:
-    'SEC company-facts is the intended source and requires no key beyond SEC_USER_AGENT.',
-  macro:
-    'Set FRED_API_KEY (free from the St. Louis Fed) to serve live macro data. The Treasury curve needs no key.',
-  news: 'Requires a licensed news feed. This application does not scrape publishers.',
-  filings:
-    'Set SEC_USER_AGENT to a descriptive string including contact details, as the SEC requires.',
-  ai: 'Set ANTHROPIC_API_KEY. The orchestration layer that uses it is Phase 3.',
+    'Statements need only SEC_USER_AGENT. Valuation multiples additionally need a share price, which no configured provider supplies.',
 }
 
 export function settingsView(): HTMLElement {
@@ -79,9 +96,20 @@ export function settingsView(): HTMLElement {
         'div',
         { class: 'provider-detail' },
         h('p', { class: 'provider-description', text: SLOT_DESCRIPTION[slot.slot] ?? '' }),
-        slot.reason ? h('p', { class: 'provider-reason', text: slot.reason }) : null,
         slot.mode !== 'live'
-          ? h('p', { class: 'provider-remedy meta', text: SLOT_REMEDY[slot.slot] ?? '' })
+          ? h('p', { class: 'provider-state', text: MODE_EXPLANATION[slot.mode] ?? '' })
+          : null,
+        slot.reason ? h('p', { class: 'provider-reason', text: slot.reason }) : null,
+        slot.mode === 'stale' && slot.servedFrom
+          ? h('p', {
+              class: 'provider-reason',
+              text: `The observation being served was retrieved ${fmtAgo(slot.servedFrom)}.`,
+            })
+          : null,
+        // A stale or degraded slot is configured correctly; the upstream failed.
+        // Only a configuration problem gets a configuration remedy.
+        (slot.mode === 'demo' || slot.mode === 'unconfigured') && SLOT_REMEDY[slot.slot]
+          ? h('p', { class: 'provider-remedy meta', text: SLOT_REMEDY[slot.slot] as string })
           : null,
         slot.lastError
           ? h('p', {
