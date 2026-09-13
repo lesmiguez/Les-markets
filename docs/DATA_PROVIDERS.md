@@ -1,0 +1,275 @@
+# Data providers
+
+How data reaches the terminal, which sources are legitimate for which purpose,
+and what each one costs — in money and in licence terms.
+
+**The governing rule:** no paid service is contacted unless you configure it
+yourself. Where a capability genuinely requires a commercial licence, this
+document says so rather than quietly adding a dependency or reaching for a
+scraper.
+
+---
+
+## 1. Slots
+
+Six provider slots resolve independently. Running live macro data alongside
+synthetic equities is a normal configuration, not a broken one.
+
+| Slot | Serves | Status in this build |
+| --- | --- | --- |
+| `market` | Quotes, price history, sectors, movers, heat map, breadth | **Demo.** Needs a licensed vendor |
+| `fundamentals` | Statements, valuation multiples, profiles | **Demo.** SEC company-facts is the intended source |
+| `macro` | Treasury curve, macro catalogue | **Demo.** Live-ready: FRED + Treasury |
+| `news` | Headlines and related securities | **Demo.** Needs a licensed feed |
+| `filings` | 10-K, 10-Q, 8-K, DEF 14A, Form 4 | **Demo.** Live-ready: SEC EDGAR |
+| `ai` | Market briefing, command bar | **Rule-based.** Deterministic and grounded |
+
+Each slot is configured by `LES_PROVIDER_<SLOT>`:
+
+- `auto` (default) — live when credentials are present, otherwise demo
+- `live` — require the live adapter
+- `demo` — pin to the demo engine
+
+Settings → Data providers shows, per slot, the mode, the reason it is not live,
+and the exact configuration change that would fix it.
+
+---
+
+## 2. Turn on what is already built
+
+### Macro — FRED + U.S. Treasury
+
+The two that need almost nothing.
+
+```bash
+# https://fredaccount.stlouisfed.org/apikeys — free, instant
+FRED_API_KEY=your_key_here
+TREASURY_ENABLED=true
+```
+
+**Treasury** publishes the daily par yield curve itself, in the public domain,
+with no key. It is the *primary* source — FRED redistributes the same numbers a
+step removed — so the registry composes them: Treasury serves the curve, FRED
+serves everything else.
+
+**FRED** redistributes BLS, BEA, Census and Federal Reserve releases with
+stable identifiers and consistent vintaging. Attribution is required and is
+rendered in Settings.
+
+Two things the adapter does that a naive one would not:
+
+- **Transformations happen in the adapter.** FRED serves CPI as an index level;
+  "CPI was 2.7%" is a year-over-year transformation of that level. Doing it at
+  the boundary keeps units honest end to end, and the resulting figure is
+  marked `calculated` with its formula attached rather than passed off as
+  reported.
+- **The curve is assembled from constant-maturity series**, because FRED has no
+  curve endpoint, and comparison dates resolve to the latest observation at or
+  before the target — markets are closed on many calendar days.
+
+> **Verify the series identifiers before enabling live mode.** The catalogue in
+> `src/providers/live/fred.ts` records the identifier each series expects. A
+> wrong identifier fails loudly with a 404, which is the desired behaviour — it
+> never silently serves the wrong series — but it is better to check first.
+
+**Not available through FRED:** the ISM Manufacturing and Services PMIs are not
+redistributable and need a licensed source. They are in the demo catalogue and
+marked accordingly.
+
+### Filings — SEC EDGAR
+
+```bash
+SEC_USER_AGENT="Your Name Personal Research (you@example.com)"
+```
+
+Free and authoritative. The SEC requires two things, and the adapter honours
+both rather than working around them: a descriptive User-Agent with contact
+details on every request, and a rate at or below ten per second (the adapter
+uses a token bucket at eight).
+
+The ticker→CIK map is fetched once and cached for a day, because EDGAR is
+addressed by CIK and users think in tickers.
+
+With this set, the Filings tab shows real filings with working links to the
+primary documents.
+
+---
+
+## 3. Equity pricing and fundamentals
+
+This is the genuinely hard one, and the reason nothing ships enabled.
+
+**There is no free, real-time, redistribution-safe US equity feed.** Exchanges
+licence their data; vendors that resell it pass the terms through. The options
+below differ in what they permit as much as in what they cost, and the licence
+is usually the deciding factor.
+
+| Source | Cost | Data | Licence reality |
+| --- | --- | --- | --- |
+| **SEC `companyfacts`** | Free | Reported financials, XBRL, full history | Public domain. **Statements only — no prices.** The intended Phase 2 fundamentals source |
+| **IEX (DEEP/TOPS)** | Free tier | IEX-only trades and quotes | Real, but a single venue — not consolidated tape. Fine for a sanity check, not for valuation |
+| **Nasdaq Data Link** | Free and paid tables | EOD prices, fundamentals | Per-table licences; some prohibit redistribution. Read the specific table's terms |
+| **Polygon.io** | ~$30–200/mo | Consolidated tape, delayed to real-time, fundamentals | Clear personal-use tiers. The most common fit for a build like this |
+| **Alpha Vantage** | Free tier, paid above | EOD and intraday, fundamentals | Free tier is heavily rate-limited; usable for a watchlist, not a screener |
+| **Tiingo** | ~$10–50/mo | EOD, fundamentals, news | Personal tier is inexpensive and explicit about what it covers |
+| **Financial Modeling Prep** | ~$20–60/mo | Prices, statements, estimates | Broad coverage; verify statement quality against the filings before relying on it |
+| **Bloomberg / Refinitiv / FactSet** | Institutional | Everything | Terminal licences generally prohibit this kind of application entirely |
+
+### What is deliberately not done
+
+- **No scraping.** Not of Yahoo, not of Google, not of a broker's undocumented
+  endpoints. It breaks without notice, it usually violates terms, and building
+  a research process on it means the process fails the day it matters.
+- **No undocumented endpoints**, even where they are widely used.
+- **No "free" provider whose terms forbid the use.** Free and permitted are
+  different questions.
+
+### Adding a vendor
+
+1. Write `src/providers/live/<vendor>.ts` implementing `MarketDataProvider`.
+   The interface is in `src/providers/types.ts`.
+2. Translate into the domain model at the boundary — vendor field names, units
+   and sign conventions stop there.
+3. Attach honest provenance. A fifteen-minute feed is
+   `quality: 'delayed', delayMinutes: 15`. Never `live`.
+4. Throw `ProviderError` with a `code`, a `message` and an `impact` describing
+   what the user loses. The registry handles the rest.
+5. Register it in `resolveMarket()` in `src/providers/registry.ts`.
+6. Set `MARKET_DATA_VENDOR` and `MARKET_DATA_API_KEY` in `.env`.
+
+Nothing in `src/views/`, `src/panels/` or `src/calc/` changes.
+
+A useful first integration is **SEC `companyfacts` for fundamentals**: free,
+authoritative, no licence question, and it replaces synthetic statements with
+reported ones. Prices can stay demo while that is validated — the slots are
+independent.
+
+---
+
+## 4. News
+
+```bash
+NEWS_VENDOR=your_vendor
+NEWS_API_KEY=...
+NEWS_BASE_URL=...
+```
+
+Provider-agnostic by design. Supply a licensed feed; the application does not
+scrape publishers.
+
+The demo provider generates headlines from the same world state that drives
+prices — so the news column agrees with the tape — and attributes every item to
+**"LES Demo Wire"**, a service that does not exist. Putting synthetic copy
+under a real publisher's name would be fabrication, and no amount of DEMO
+badging would make it acceptable.
+
+---
+
+## 5. The AI slot
+
+```bash
+ANTHROPIC_API_KEY=...
+LES_AI_MODEL=claude-sonnet-5
+```
+
+**Setting this does not yet change behaviour.** The orchestration layer is
+Phase 3, and Settings says so rather than implying the key enabled something.
+
+The contract the model provider will be held to is already in the code:
+
+- It receives a **grounded context** assembled by the server from the other
+  providers. It cannot reach a provider itself. That is the mechanism that
+  stops it inventing market data.
+- It may not compute a metric this codebase computes deterministically.
+  `src/calc/` is the authority on every number.
+- Output is typed as claims — `fact`, `calculation`, `interpretation`,
+  `hypothesis` — and the interface renders the type. A `fact` must carry the
+  provenance that grounds it.
+- If the data needed to answer is not in the context, the correct answer is
+  that it is not available.
+
+The V1 rule-based engine already satisfies this contract, which is why swapping
+in a model is an implementation change rather than a redesign.
+
+---
+
+## 6. Demo data
+
+The fallback for every slot. Deterministic, internally consistent, and
+labelled everywhere.
+
+**What makes it worth having** is coherence, not volume. One market factor
+drives the session; each instrument is that factor scaled by its beta plus an
+idiosyncratic move; sector performance is the weighted aggregate of its
+constituents; the index is the weighted aggregate of everything; the yield
+curve and the rates catalogue are anchored to the ten-year on the market strip;
+and company operating cash flow is derived from the accrual statements rather
+than generated separately.
+
+Those invariants are asserted in `tests/providers.test.ts`. They are what makes
+the quality-of-earnings module meaningful on demo data: when receivables build
+faster than revenue, cash conversion genuinely falls, because the same numbers
+produced both facts.
+
+**How it is labelled:**
+
+- a DEMO badge in the status bar with the count of synthetic slots
+- a provenance chip on values, opening the full derivation chain
+- `quality: 'demo'` on every provenance record
+- `isDemo()` propagating through calculation, to any depth
+- a note on the Settings screen stating that no decision should rest on it
+
+Reference data — ticker, company name, sector, industry — is factual. Every
+*number* is synthetic.
+
+---
+
+## 7. Reliability and caching
+
+Server-side TTLs (`.env`):
+
+```bash
+CACHE_TTL_QUOTES=15
+CACHE_TTL_SERIES=300
+CACHE_TTL_MACRO=3600
+CACHE_TTL_NEWS=180
+CACHE_TTL_FILINGS=3600
+```
+
+The cache coalesces concurrent requests for the same key, which matters more
+than the TTL: the home page asks for eight things at once and several derive
+from the same upstream call, so a rate-limited provider sees one request rather
+than a burst.
+
+`src/providers/live/http.ts` handles timeouts, retry with backoff on 5xx,
+`Retry-After` on 429, and a token-bucket rate limiter.
+
+When a live provider fails, the registry substitutes demo data and marks the
+response **`degraded`** — distinct from both `live` and `demo` — which surfaces
+in the status bar and Settings with the last error. Serving synthetic data
+unlabelled would be the worst available outcome.
+
+---
+
+## 8. Secrets
+
+- Read only by the server process, in `server/env.ts`.
+- Never sent to the browser. The browser talks only to same-origin `/api`.
+- Never logged. Failures log the route and the message, not the request.
+- Settings reports **presence only** — a boolean per key, never a value. This
+  is asserted in `tests/api.test.ts`.
+- `.env` is git-ignored; `.env.example` documents every variable with no values.
+
+---
+
+## 9. Attribution
+
+Required attributions are rendered in Settings → Data providers from each
+adapter's `identity.attribution`:
+
+- **FRED** — "Data retrieved from FRED®, Federal Reserve Bank of St. Louis."
+- **U.S. Treasury** — "Daily Treasury Par Yield Curve Rates, U.S. Department of
+  the Treasury."
+- **SEC EDGAR** — "Filing data from the U.S. Securities and Exchange Commission."
+
+Any vendor you add should declare its own, and its `termsUrl`.

@@ -1,0 +1,24 @@
+{
+  "name": "les-markets",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LES | Markets — a personal capital-markets intelligence terminal. Clarity. Context. Capital.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "node tools/build.mjs",
+    "start": "node server/index.ts",
+    "serve": "node tools/build.mjs && node server/index.ts",
+    "test": "node tools/test.mjs",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write \"{src,server,tests,tools}/**/*.{ts,mjs,css,html}\"",
+    "format:check": "prettier --check \"{src,server,tests,tools}/**/*.{ts,mjs,css,html}\"",
+    "qa:screens": "node tools/qa-screens.mjs",
+    "verify": "npm run typecheck && npm run test && npm run build"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

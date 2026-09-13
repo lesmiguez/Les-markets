@@ -1,0 +1,329 @@
+/**
+ * The application store.
+ *
+ * Holds the persisted document as a signal, exposes intent-shaped mutations
+ * rather than a generic setter, and writes back on a debounce. Views read the
+ * signal and never touch storage directly.
+ */
+
+import { signal, type ReadSignal } from '../core/signal.ts'
+import type { Lot, ThesisStatus, Watchlist, WatchlistEntry } from '../domain/types.ts'
+import { createAdapter, type StorageAdapter } from './adapter.ts'
+import {
+  defaultState,
+  emptyThesis,
+  migrate,
+  type Density,
+  type PersistedState,
+  type Settings,
+  type ThesisNote,
+  type ThesisRevision,
+} from './schema.ts'
+
+const DOCUMENT_KEY = 'state'
+const WRITE_DEBOUNCE_MS = 350
+
+const uid = (prefix: string): string =>
+  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+
+export class AppStore {
+  private readonly state = signal<PersistedState>(defaultState())
+  private readonly ready = signal(false)
+  private readonly warnings = signal<string[]>([])
+  private writeTimer: ReturnType<typeof setTimeout> | null = null
+
+  private readonly adapter: StorageAdapter
+
+  constructor(adapter: StorageAdapter = createAdapter()) {
+    this.adapter = adapter
+  }
+
+  // --- Lifecycle --------------------------------------------------------------
+
+  async load(): Promise<void> {
+    const raw = await this.adapter.get<unknown>(DOCUMENT_KEY)
+    const result = migrate(raw)
+    this.state.set(result.state)
+    if (result.warnings.length) this.warnings.set(result.warnings)
+    if (result.migratedFrom !== null) {
+      // Persist immediately after a migration so a crash cannot leave the
+      // document half-upgraded.
+      await this.flush()
+    }
+    this.ready.set(true)
+  }
+
+  get snapshot(): ReadSignal<PersistedState> {
+    return this.state
+  }
+
+  get isReady(): ReadSignal<boolean> {
+    return this.ready
+  }
+
+  get loadWarnings(): ReadSignal<string[]> {
+    return this.warnings
+  }
+
+  get durable(): boolean {
+    return this.adapter.durable
+  }
+
+  /** Export the whole document — the user's escape hatch from this machine. */
+  export(): string {
+    return JSON.stringify(this.state.peek(), null, 2)
+  }
+
+  async import(json: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const parsed: unknown = JSON.parse(json)
+      const result = migrate(parsed)
+      this.state.set(result.state)
+      await this.flush()
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not read that file.' }
+    }
+  }
+
+  async reset(): Promise<void> {
+    this.state.set(defaultState())
+    await this.flush()
+  }
+
+  // --- Settings ---------------------------------------------------------------
+
+  updateSettings(patch: Partial<Settings>): void {
+    this.mutate((s) => ({ ...s, settings: { ...s.settings, ...patch } }))
+  }
+
+  setDensity(density: Density): void {
+    this.updateSettings({ density })
+  }
+
+  toggleSidebar(): void {
+    this.mutate((s) => ({
+      ...s,
+      settings: { ...s.settings, sidebarCollapsed: !s.settings.sidebarCollapsed },
+    }))
+  }
+
+  // --- Watchlists -------------------------------------------------------------
+
+  createWatchlist(name: string): string {
+    const id = uid('wl')
+    const stamp = new Date().toISOString()
+    this.mutate((s) => ({
+      ...s,
+      watchlists: [...s.watchlists, { id, name, entries: [], createdAt: stamp, updatedAt: stamp }],
+      activeWatchlistId: id,
+    }))
+    return id
+  }
+
+  renameWatchlist(id: string, name: string): void {
+    this.mutate((s) => ({
+      ...s,
+      watchlists: s.watchlists.map((w) =>
+        w.id === id ? { ...w, name, updatedAt: new Date().toISOString() } : w,
+      ),
+    }))
+  }
+
+  deleteWatchlist(id: string): void {
+    this.mutate((s) => {
+      const watchlists = s.watchlists.filter((w) => w.id !== id)
+      return {
+        ...s,
+        watchlists,
+        activeWatchlistId:
+          s.activeWatchlistId === id ? (watchlists[0]?.id ?? null) : s.activeWatchlistId,
+      }
+    })
+  }
+
+  setActiveWatchlist(id: string): void {
+    this.mutate((s) => ({ ...s, activeWatchlistId: id }))
+  }
+
+  addToWatchlist(watchlistId: string, symbol: string): void {
+    const upper = symbol.toUpperCase()
+    this.mutate((s) => ({
+      ...s,
+      watchlists: s.watchlists.map((w) =>
+        w.id === watchlistId && !w.entries.some((e) => e.symbol === upper)
+          ? {
+              ...w,
+              entries: [...w.entries, { symbol: upper, addedAt: new Date().toISOString() }],
+              updatedAt: new Date().toISOString(),
+            }
+          : w,
+      ),
+    }))
+  }
+
+  removeFromWatchlist(watchlistId: string, symbol: string): void {
+    this.mutate((s) => ({
+      ...s,
+      watchlists: s.watchlists.map((w) =>
+        w.id === watchlistId
+          ? {
+              ...w,
+              entries: w.entries.filter((e) => e.symbol !== symbol),
+              updatedAt: new Date().toISOString(),
+            }
+          : w,
+      ),
+    }))
+  }
+
+  updateWatchlistEntry(watchlistId: string, symbol: string, patch: Partial<WatchlistEntry>): void {
+    this.mutate((s) => ({
+      ...s,
+      watchlists: s.watchlists.map((w) =>
+        w.id === watchlistId
+          ? {
+              ...w,
+              entries: w.entries.map((e) => (e.symbol === symbol ? { ...e, ...patch } : e)),
+              updatedAt: new Date().toISOString(),
+            }
+          : w,
+      ),
+    }))
+  }
+
+  /** Every list containing a symbol — drives the follow toggle on a company page. */
+  watchlistsContaining(symbol: string): Watchlist[] {
+    const upper = symbol.toUpperCase()
+    return this.state.peek().watchlists.filter((w) => w.entries.some((e) => e.symbol === upper))
+  }
+
+  // --- Portfolio --------------------------------------------------------------
+
+  addLot(lot: Omit<Lot, 'id'>): string {
+    const id = uid('lot')
+    this.mutate((s) => ({
+      ...s,
+      lots: [...s.lots, { ...lot, id, symbol: lot.symbol.toUpperCase() }],
+    }))
+    return id
+  }
+
+  updateLot(id: string, patch: Partial<Lot>): void {
+    this.mutate((s) => ({ ...s, lots: s.lots.map((l) => (l.id === id ? { ...l, ...patch } : l)) }))
+  }
+
+  removeLot(id: string): void {
+    this.mutate((s) => ({ ...s, lots: s.lots.filter((l) => l.id !== id) }))
+  }
+
+  // --- Research ---------------------------------------------------------------
+
+  thesisFor(symbol: string): ThesisNote {
+    return this.state.peek().research[symbol.toUpperCase()] ?? emptyThesis(symbol.toUpperCase())
+  }
+
+  /**
+   * Update a thesis, recording what changed.
+   * The previous text is never discarded — a thesis you cannot audit is a
+   * thesis you will rewrite to match the outcome.
+   */
+  updateThesis(symbol: string, patch: Partial<ThesisNote>, reason?: string): void {
+    const upper = symbol.toUpperCase()
+    this.mutate((s) => {
+      const existing = s.research[upper] ?? emptyThesis(upper)
+      const changes: ThesisRevision['changes'] = []
+
+      for (const [key, value] of Object.entries(patch) as Array<[keyof ThesisNote, string]>) {
+        if (key === 'symbol' || key === 'updatedAt') continue
+        const before = existing[key]
+        if (typeof before === 'string' && typeof value === 'string' && before !== value) {
+          changes.push({ field: key, from: before, to: value })
+        }
+      }
+
+      const updated: ThesisNote = {
+        ...existing,
+        ...patch,
+        symbol: upper,
+        updatedAt: new Date().toISOString(),
+      }
+      const history =
+        changes.length > 0
+          ? [
+              {
+                id: uid('rev'),
+                symbol: upper,
+                at: new Date().toISOString(),
+                changes,
+                ...(reason ? { reason } : {}),
+              },
+              ...s.thesisHistory,
+            ].slice(0, 500)
+          : s.thesisHistory
+
+      return { ...s, research: { ...s.research, [upper]: updated }, thesisHistory: history }
+    })
+  }
+
+  setThesisStatus(symbol: string, status: ThesisStatus): void {
+    this.updateThesis(symbol, { status })
+  }
+
+  historyFor(symbol: string): ThesisRevision[] {
+    const upper = symbol.toUpperCase()
+    return this.state.peek().thesisHistory.filter((r) => r.symbol === upper)
+  }
+
+  // --- Recents ----------------------------------------------------------------
+
+  noteVisit(symbol: string): void {
+    const upper = symbol.toUpperCase()
+    const current = this.state.peek().recentSymbols
+    if (current[0] === upper) return
+    this.mutate((s) => ({
+      ...s,
+      recentSymbols: [upper, ...s.recentSymbols.filter((x) => x !== upper)].slice(0, 12),
+    }))
+  }
+
+  // --- Comparisons ------------------------------------------------------------
+
+  saveComparison(name: string, symbols: string[]): void {
+    this.mutate((s) => ({
+      ...s,
+      savedComparisons: [
+        {
+          id: uid('cmp'),
+          name,
+          symbols: symbols.map((x) => x.toUpperCase()),
+          createdAt: new Date().toISOString(),
+        },
+        ...s.savedComparisons,
+      ].slice(0, 40),
+    }))
+  }
+
+  // --- Internals --------------------------------------------------------------
+
+  private mutate(fn: (state: PersistedState) => PersistedState): void {
+    this.state.update((s) => ({ ...fn(s), updatedAt: new Date().toISOString() }))
+    this.scheduleWrite()
+  }
+
+  private scheduleWrite(): void {
+    if (this.writeTimer) clearTimeout(this.writeTimer)
+    this.writeTimer = setTimeout(() => void this.flush(), WRITE_DEBOUNCE_MS)
+  }
+
+  async flush(): Promise<void> {
+    if (this.writeTimer) {
+      clearTimeout(this.writeTimer)
+      this.writeTimer = null
+    }
+    await this.adapter.set(DOCUMENT_KEY, this.state.peek())
+  }
+}
+
+/** The application-wide store instance. */
+export const store = new AppStore()

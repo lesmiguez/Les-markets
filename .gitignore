@@ -1,0 +1,28 @@
+# Build output
+dist/
+*.tsbuildinfo
+
+# Environment — never commit secrets
+.env
+.env.local
+.env.*.local
+
+# Local persistence snapshots (server-side storage adapter)
+.data/
+
+# Dependencies (this project intentionally has none, but keep the guard)
+node_modules/
+
+# QA artifacts
+qa/screens/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log
+npm-debug.log*

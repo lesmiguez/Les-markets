@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-density="default">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0e15" />
+    <meta
+      name="description"
+      content="LES | Markets — a personal capital-markets intelligence terminal. Clarity. Context. Capital."
+    />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>LES | Markets</title>
+
+    <link rel="stylesheet" href="/{{CSS}}" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0e15'/%3E%3Cpath d='M7 22V10M7 22h7' stroke='%23e2e7f0' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M19 10h6M19 16h5M19 22h6' stroke='%234d8bf5' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!--
+        First-paint shell. Replaced by the application on boot; present so the
+        window is never an empty white rectangle while the bundle parses.
+      -->
+      <div class="boot">
+        <div class="boot-brand">
+          <span class="boot-les">LES</span>
+          <span class="boot-rule"></span>
+          <span class="boot-markets">MARKETS</span>
+        </div>
+        <div class="boot-tagline">Clarity. Context. Capital.</div>
+        <div class="boot-bar"><span></span></div>
+      </div>
+    </div>
+
+    <noscript>
+      <div class="boot-error">
+        <h1>LES | Markets requires JavaScript</h1>
+        <p>The terminal renders its charts and tables on the client.</p>
+      </div>
+    </noscript>
+
+    <script type="module" src="/{{JS}}"></script>
+    <!-- build {{BUILD}} -->
+  </body>
+</html>

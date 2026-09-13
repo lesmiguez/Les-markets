@@ -1,0 +1,273 @@
+/* =============================================================================
+   Data tables
+   -----------------------------------------------------------------------------
+   Financial tables live or die on column alignment and row rhythm. Rules:
+     - Numeric columns are right-aligned with tabular figures, always.
+     - Header labels are quiet; the data carries the weight.
+     - Row separators are hairlines, and only between rows — never a grid.
+     - Hover is a tonal shift, not a border or a transform.
+   ========================================================================== */
+
+.data-table {
+  width: 100%;
+  font-size: var(--fs-base);
+}
+
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  height: 26px;
+  padding: 0 var(--s-6);
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--line-subtle);
+  color: var(--text-quaternary);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.data-table thead th.is-num {
+  text-align: right;
+}
+
+.data-table thead th.is-ttm {
+  color: var(--accent);
+}
+
+.data-table tbody tr {
+  height: var(--row-h);
+  transition: background var(--t-instant) linear;
+}
+
+.data-table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.data-table td {
+  padding: 0 var(--s-6);
+  border-bottom: 1px solid var(--line-faint);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.cell-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--ls-tight);
+  color: var(--text-primary);
+}
+
+.cell-line {
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--row-h);
+}
+
+.cell-symbol {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  line-height: 1.28;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.cell-symbol .ticker {
+  font-size: var(--fs-base);
+}
+
+.cell-symbol a.ticker:hover {
+  color: var(--accent-bright);
+}
+
+.data-table.is-dense {
+  font-size: var(--fs-sm);
+}
+
+.data-table.is-dense tbody tr {
+  height: 28px;
+}
+
+.data-table.is-dense th,
+.data-table.is-dense td {
+  padding: 0 var(--s-4);
+}
+
+.data-table.is-dense th:first-child,
+.data-table.is-dense td:first-child {
+  padding-left: var(--panel-pad-x);
+}
+
+.data-table.is-dense th:last-child,
+.data-table.is-dense td:last-child {
+  padding-right: var(--panel-pad-x);
+}
+
+/* Financial statement table --------------------------------------------------- */
+
+.data-table.is-financial {
+  font-size: var(--fs-sm);
+}
+
+.data-table.is-financial .col-line {
+  min-width: 210px;
+  text-align: left;
+}
+
+.data-table.is-financial td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface-panel);
+}
+
+.data-table.is-financial tbody tr:hover td:first-child {
+  background: #131820;
+}
+
+.data-table.is-financial thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: calc(var(--z-sticky) + 1);
+}
+
+.financial-group + .financial-group .group-row td {
+  padding-top: var(--s-8);
+}
+
+.group-row td {
+  border-bottom: 1px solid var(--line-subtle);
+  padding-bottom: var(--s-3);
+  background: var(--surface-panel);
+}
+
+.group-row .label {
+  color: var(--text-secondary);
+}
+
+.data-row.is-emphasis td {
+  color: var(--text-primary);
+  font-weight: var(--fw-medium);
+}
+
+.data-row.is-emphasis .cell-line {
+  color: var(--text-primary);
+}
+
+.data-row.is-indent .cell-line {
+  padding-left: var(--s-6);
+  color: var(--text-tertiary);
+}
+
+.data-row.is-indent .cell-num {
+  color: var(--text-secondary);
+}
+
+/* Scroll container ------------------------------------------------------------ */
+
+.table-scroll {
+  overflow: auto;
+  max-width: 100%;
+  min-height: 0;
+}
+
+/* Constituent chips inside sector rows ---------------------------------------- */
+
+.cell-constituents {
+  display: flex;
+  gap: var(--s-5);
+}
+
+.constituent {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  font-size: var(--fs-sm);
+}
+
+.constituent .ticker {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.constituent:hover .ticker {
+  color: var(--text-primary);
+}
+
+/* Sector swatches -------------------------------------------------------------
+   A single restrained hue family with varied luminance, not eleven bright
+   colours. Sector identity should be recognisable without being loud. */
+
+.sector-swatch,
+.alloc-swatch,
+.alloc-seg,
+.alloc-row-fill {
+  background: var(--sector-color, #4a5568);
+}
+
+.sector-swatch,
+.alloc-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+
+[data-sector='tech'],
+[data-sector='Information Technology'] {
+  --sector-color: #4d8bf5;
+}
+[data-sector='financials'],
+[data-sector='Financials'] {
+  --sector-color: #3fa9a0;
+}
+[data-sector='healthcare'],
+[data-sector='Health Care'] {
+  --sector-color: #6f7fd6;
+}
+[data-sector='discretionary'],
+[data-sector='Consumer Discretionary'] {
+  --sector-color: #c98fd1;
+}
+[data-sector='industrials'],
+[data-sector='Industrials'] {
+  --sector-color: #8a94a6;
+}
+[data-sector='communication'],
+[data-sector='Communication Services'] {
+  --sector-color: #5fb0e0;
+}
+[data-sector='staples'],
+[data-sector='Consumer Staples'] {
+  --sector-color: #7fa86a;
+}
+[data-sector='energy'],
+[data-sector='Energy'] {
+  --sector-color: #c99a3e;
+}
+[data-sector='utilities'],
+[data-sector='Utilities'] {
+  --sector-color: #5c7fa8;
+}
+[data-sector='realestate'],
+[data-sector='Real Estate'] {
+  --sector-color: #a88f6a;
+}
+[data-sector='materials'],
+[data-sector='Materials'] {
+  --sector-color: #b0736a;
+}
+[data-sector='Unclassified'] {
+  --sector-color: #4a5568;
+}

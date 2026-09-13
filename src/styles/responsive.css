@@ -1,0 +1,576 @@
+/* =============================================================================
+   Responsive behaviour
+   -----------------------------------------------------------------------------
+   The desktop terminal is the product. Narrower screens are not the terminal
+   squeezed down — below the tablet breakpoint the composition is rebuilt
+   around what is genuinely useful on a small screen: the market strip, the
+   read, a chart, and the lists. Dense multi-column tables do not survive a
+   phone, so they scroll horizontally rather than wrapping into unreadable
+   fragments.
+   ========================================================================== */
+
+/* -----------------------------------------------------------------------------
+   Large desktop — 1680px and up: more room for the briefing
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 1680px) {
+  :root {
+    --page-pad: var(--s-9);
+  }
+
+  .home-grid {
+    grid-template-areas:
+      'read read read read read read read read read read read read read read heat heat heat heat heat heat'
+      'indices indices indices indices chart chart chart chart chart chart chart chart chart movers movers movers news news news news'
+      'macro macro macro macro macro macro macro portfolio portfolio portfolio portfolio portfolio portfolio company company company company company company company';
+  }
+
+  .panel-chart {
+    min-height: 380px;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Below a wide desktop — 1600px and under
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1600px) {
+  /* The strip drops the absolute change and keeps the percentage. Nine cells
+     cannot carry both below this width without the figures colliding, and for
+     an index level the percentage is the more useful of the two — the absolute
+     change stays on the Equity Indices panel. */
+  .strip-change-abs {
+    display: none;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Standard laptop — 1280px to 1440px: the composition still holds
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1440px) {
+  .company-head {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: var(--s-6);
+  }
+
+  .company-keystats {
+    gap: var(--s-8);
+  }
+
+  .todays-read {
+    grid-template-columns: minmax(0, 1.45fr) minmax(210px, 1fr);
+    gap: var(--s-8);
+  }
+
+  .read-themes {
+    padding-left: var(--s-8);
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Small laptop / large tablet — 1280px and below
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1280px) {
+  .home-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-areas:
+      'read read read read read read read read heat heat heat heat'
+      'chart chart chart chart chart chart chart chart indices indices indices indices'
+      'movers movers movers movers news news news news macro macro macro macro'
+      'portfolio portfolio portfolio portfolio portfolio portfolio company company company company company company';
+  }
+
+  .pulse-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'heat'
+      'sectors'
+      'gainers';
+  }
+
+  .view-pulse .panel-heat {
+    min-height: 420px;
+  }
+
+  .settings-grid,
+  .pf-lower,
+  .roadmap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel-curve.is-full .curve-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'stage'
+      'tenors'
+      'spreads';
+  }
+
+  .panel-curve.is-full .curve-spreads {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .about-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-8);
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   iPad landscape — 1024px to 1180px
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1180px) {
+  :root {
+    --sidebar-w: 212px;
+    --page-pad: var(--s-6);
+  }
+
+  .market-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  /* The dollar index, gold and crude move to a second row rather than being
+     compressed to illegibility. */
+  .strip-cell:nth-child(n + 6) {
+    border-top: 1px solid var(--line-faint);
+  }
+
+  .todays-read {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-8);
+  }
+
+  .read-themes {
+    padding-left: 0;
+    padding-top: var(--s-7);
+    border-left: none;
+    border-top: 1px solid var(--line-faint);
+  }
+
+  .claim {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-3);
+  }
+
+  .claim-badge {
+    grid-column: 1;
+  }
+
+  .claim-text,
+  .claim-footer {
+    grid-column: 1;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Tablet portrait — 1024px and below
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1024px) {
+  .shell {
+    grid-template-columns: var(--sidebar-w-collapsed) minmax(0, 1fr);
+  }
+
+  .sidebar .nav-item-label,
+  .sidebar .nav-item-key,
+  .sidebar .nav-item-phase,
+  .sidebar .brand-rule,
+  .sidebar .brand-markets,
+  .sidebar .brand-tagline,
+  .nav-collapse .nav-item-label {
+    display: none;
+  }
+
+  .sidebar .nav-item,
+  .sidebar .nav-collapse {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 0;
+  }
+
+  .sidebar .brand {
+    padding: var(--s-7) 0;
+    display: flex;
+    justify-content: center;
+  }
+
+  .sidebar .brand-les {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+
+  .home-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-areas:
+      'read read read read read read read read'
+      'chart chart chart chart chart chart chart chart'
+      'heat heat heat heat indices indices indices indices'
+      'movers movers movers movers news news news news'
+      'macro macro macro macro macro macro macro macro'
+      'portfolio portfolio portfolio portfolio company company company company';
+  }
+
+  .company-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--s-7);
+  }
+
+  .company-keystats {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .company-actions {
+    order: 2;
+  }
+
+  .pf-summary-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .provider-row {
+    grid-template-columns: minmax(0, 1fr) 82px;
+    gap: var(--s-5);
+  }
+
+  .provider-detail {
+    grid-column: 1 / -1;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Phone — 720px and below
+   -----------------------------------------------------------------------------
+   An intentionally simplified experience rather than a compressed terminal.
+   Priority order: market strip, Today's Read, chart, watchlist, portfolio,
+   company snapshot. The heat map, movers and news follow; the dense financial
+   tables remain reachable but scroll horizontally.
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  :root {
+    --page-pad: var(--s-5);
+    --topbar-h: 48px;
+    --row-h: 30px;
+  }
+
+  body {
+    font-size: 13px;
+  }
+
+  /* The sidebar becomes a bottom bar: thumb-reachable, and it stops stealing
+     horizontal space from the data. */
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 52px;
+  }
+
+  .sidebar {
+    grid-row: 2;
+    flex-direction: row;
+    align-items: center;
+    border-right: none;
+    border-top: 1px solid var(--line-subtle);
+    padding: 0 var(--s-3);
+    overflow-x: auto;
+  }
+
+  .sidebar .brand,
+  .sidebar .sidebar-foot .nav-collapse {
+    display: none;
+  }
+
+  .sidebar .nav-group {
+    flex-direction: row;
+    padding: 0;
+    gap: var(--s-2);
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex: 1;
+  }
+
+  .sidebar .nav-item {
+    height: 44px;
+    min-width: 46px;
+  }
+
+  .sidebar .nav-item.is-active::before {
+    left: 50%;
+    right: auto;
+    top: auto;
+    bottom: 3px;
+    width: 14px;
+    height: 2px;
+    transform: translateX(-50%);
+  }
+
+  .sidebar-foot {
+    border-top: none;
+    padding: 0;
+  }
+
+  .workspace {
+    grid-row: 1;
+  }
+
+  .statusbar {
+    display: none;
+  }
+
+  .topbar {
+    padding: 0 var(--s-5);
+    gap: var(--s-5);
+  }
+
+  .topbar-right .topbar-clock {
+    display: none;
+  }
+
+  .command-kbd {
+    display: none;
+  }
+
+  /* Market strip: two per row. The odd cell spans the row rather than
+     leaving a hole in the grid. */
+  .market-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .strip-cell:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .strip-cell {
+    padding: var(--s-4) var(--s-5);
+  }
+
+  .strip-spark {
+    display: none;
+  }
+
+  /* Home: a single column in priority order. */
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'read'
+      'chart'
+      'indices'
+      'macro'
+      'heat'
+      'movers'
+      'news'
+      'portfolio'
+      'company';
+    gap: var(--s-5);
+    padding: var(--s-5) var(--page-pad) var(--s-9);
+  }
+
+  .panel-heat {
+    min-height: 280px;
+  }
+
+  .panel-chart {
+    min-height: 290px;
+  }
+
+  .panel-curve {
+    min-height: 340px;
+  }
+
+  .panel-news {
+    max-height: 420px;
+  }
+
+  .read-headline {
+    font-size: var(--fs-lg);
+  }
+
+  .what-matters {
+    padding: var(--s-6) var(--s-7);
+  }
+
+  .what-matters-text {
+    font-size: var(--fs-md);
+  }
+
+  .pulse-grid,
+  .settings-grid,
+  .pf-lower,
+  .roadmap-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: var(--page-pad);
+    padding-right: var(--page-pad);
+  }
+
+  .curve-tenors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .curve-spreads,
+  .panel-curve.is-full .curve-spreads {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .company-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-5);
+    padding: var(--s-7) var(--page-pad) var(--s-6);
+  }
+
+  .company-ticker {
+    font-size: var(--fs-2xl);
+  }
+
+  .company-name {
+    font-size: var(--fs-base);
+  }
+
+  .company-keystats {
+    gap: var(--s-8);
+    order: 0;
+  }
+
+  .company-quote {
+    order: -1;
+  }
+
+  .tabs.is-underlined {
+    padding: 0 var(--page-pad);
+    gap: var(--s-6);
+    overflow-x: auto;
+  }
+
+  .tabs.is-underlined .tab {
+    white-space: nowrap;
+  }
+
+  .company-tabpanel {
+    padding: var(--s-7) var(--page-pad) var(--s-12);
+  }
+
+  .snap-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .macro-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: var(--s-5);
+  }
+
+  .pf-summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qoe-ratios {
+    flex-wrap: wrap;
+    gap: var(--s-7);
+  }
+
+  .qoe-bridge-items {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--s-4);
+  }
+
+  .qoe-bridge-arrow {
+    transform: rotate(90deg);
+    align-self: center;
+  }
+
+  .teach-drawer {
+    width: 100vw;
+  }
+
+  .teach-head,
+  .teach-oneline,
+  .teach-levels,
+  .teach-body {
+    padding-left: var(--s-7);
+    padding-right: var(--s-7);
+  }
+
+  .view-head {
+    padding: var(--s-7) var(--page-pad) var(--s-5);
+  }
+
+  .view-title {
+    font-size: var(--fs-xl);
+  }
+
+  .filing-row {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+  }
+
+  .filing-period,
+  .filing-row .prov-chip {
+    display: none;
+  }
+
+  .search-result {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+  }
+
+  .search-result-sector {
+    display: none;
+  }
+
+  .teach-index-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s-4);
+  }
+
+  .teach-index-line {
+    grid-column: 1 / -1;
+  }
+
+  .alloc-row {
+    grid-template-columns: minmax(80px, 1fr) minmax(0, 1.4fr) 48px;
+  }
+
+  .alloc-row-value {
+    display: none;
+  }
+
+  .chart-stats {
+    gap: var(--s-7);
+  }
+
+  .chart-toolbar {
+    padding: var(--s-5) var(--page-pad);
+    gap: var(--s-5);
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Print — a briefing should be printable
+   -------------------------------------------------------------------------- */
+
+@media print {
+  .sidebar,
+  .topbar,
+  .statusbar,
+  .teach-backdrop,
+  .teach-drawer {
+    display: none !important;
+  }
+
+  body,
+  .shell,
+  .workspace,
+  .view-host {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+    color: #111;
+  }
+
+  .panel {
+    break-inside: avoid;
+    border-color: #ddd;
+    background: #fff;
+  }
+}

@@ -1,0 +1,214 @@
+/**
+ * Macro dashboard.
+ *
+ * Seven categories, one of which — Rates — leads with the Treasury curve
+ * because that is where the cross-asset information density is highest.
+ *
+ * Series cards show the latest print, the change on the prior print, and the
+ * year-over-year move, with a sparkline for shape. Colour follows *polarity*
+ * rather than direction: rising unemployment and rising credit spreads are
+ * red, because a macro dashboard where "up is green" misleads on half its
+ * series.
+ */
+
+import { h } from '../core/dom.ts'
+import { onCleanup, signal } from '../core/signal.ts'
+import { createResource } from '../core/async.ts'
+import { fmtCompact, fmtDate, fmtPrice } from '../core/format.ts'
+import type { Router } from '../core/router.ts'
+import type { MacroCategory, MacroSeries } from '../domain/types.ts'
+import { api } from '../providers/client.ts'
+import { sparkline } from '../charts/sparkline.ts'
+import { panel } from '../components/panel.ts'
+import { emptyState, errorState, skeletonRows } from '../components/states.ts'
+import { provenanceChip } from '../components/provenance.ts'
+import { hasTopic, teachButton } from '../components/teach.ts'
+import { yieldCurvePanel } from '../panels/curve.ts'
+
+const CATEGORIES: Array<{ id: MacroCategory; label: string; blurb: string }> = [
+  { id: 'rates', label: 'Rates', blurb: 'The curve, policy expectations and credit spreads.' },
+  { id: 'inflation', label: 'Inflation', blurb: 'CPI and PCE, headline and core.' },
+  { id: 'growth', label: 'Growth', blurb: 'Output, production, retail activity and surveys.' },
+  { id: 'labor', label: 'Labor', blurb: 'Employment, wages and weekly claims.' },
+  { id: 'commodities', label: 'Commodities', blurb: 'Energy, metals and industrial inputs.' },
+  { id: 'fx', label: 'FX', blurb: 'The dollar, broad and quoted.' },
+  {
+    id: 'liquidity',
+    label: 'Liquidity',
+    blurb: 'Money, the Federal Reserve balance sheet and fiscal position.',
+  },
+]
+
+/** Format a macro value according to its declared unit kind. */
+function formatValue(series: MacroSeries, value: number): string {
+  switch (series.meta.unitKind) {
+    case 'percent':
+      return `${value.toFixed(series.meta.frequency === 'daily' ? 2 : 1)}%`
+    case 'count':
+      return fmtCompact(value * 1000, { decimals: 0 })
+    case 'level':
+      return series.meta.units.includes('trillion') ? `$${value.toFixed(2)}T` : fmtPrice(value)
+    case 'index':
+    case 'ratio':
+    default:
+      return fmtPrice(value, { decimals: 1 })
+  }
+}
+
+function changeClass(series: MacroSeries, change: number | null): string {
+  if (change === null || Math.abs(change) < 1e-9) return 'flat'
+  const rising = change > 0
+  if (series.meta.polarity === 'neutral') return rising ? 'up' : 'down'
+  const good = series.meta.polarity === 'positive' ? rising : !rising
+  return good ? 'up' : 'down'
+}
+
+function formatChange(series: MacroSeries, change: number | null): string {
+  if (change === null) return '—'
+  const sign = change >= 0 ? '+' : '−'
+  const magnitude = Math.abs(change)
+  if (series.meta.unitKind === 'percent') return `${sign}${magnitude.toFixed(2)}pp`
+  if (series.meta.unitKind === 'count')
+    return `${sign}${fmtCompact(magnitude * 1000, { decimals: 0 })}`
+  return `${sign}${magnitude.toFixed(2)}`
+}
+
+function seriesCard(series: MacroSeries): HTMLElement {
+  const latest = series.latest
+  const values = series.observations.map((o) => o.value)
+  const teachKey = series.meta.sourceId ?? series.meta.id
+
+  return h(
+    'article',
+    { class: 'macro-card', title: series.meta.description },
+    h(
+      'div',
+      { class: 'macro-card-head' },
+      h('span', { class: 'macro-card-name truncate', text: series.meta.shortName }),
+      hasTopic(teachKey)
+        ? teachButton(teachKey, {
+            value: latest ? formatValue(series, latest.value) : undefined,
+            label: series.meta.shortName,
+          })
+        : provenanceChip(series.provenance, { compact: true }),
+    ),
+    h(
+      'div',
+      { class: 'macro-card-figures' },
+      h('span', {
+        class: 'macro-card-value num',
+        text: latest ? formatValue(series, latest.value) : '—',
+      }),
+      h('span', {
+        class: `macro-card-change num ${changeClass(series, series.change)}`,
+        text: formatChange(series, series.change),
+      }),
+    ),
+    h(
+      'div',
+      { class: 'macro-card-spark' },
+      sparkline(values.slice(-60), { width: 132, height: 30 }),
+    ),
+    h(
+      'div',
+      { class: 'macro-card-foot' },
+      h('span', { class: 'meta truncate', text: series.meta.units }),
+      latest ? h('span', { class: 'meta', text: fmtDate(latest.date, true) }) : null,
+    ),
+    series.yoy !== null
+      ? h(
+          'div',
+          { class: 'macro-card-yoy' },
+          h('span', { class: 'label', text: 'YoY' }),
+          h('span', {
+            class: `num ${changeClass(series, series.yoy)}`,
+            text: formatChange(series, series.yoy),
+          }),
+        )
+      : null,
+  )
+}
+
+export function macroView(router: Router<unknown>): HTMLElement {
+  const path = router.location().path
+  const fromPath = path.split('/')[2] as MacroCategory | undefined
+  const category = signal<MacroCategory>(
+    CATEGORIES.some((c) => c.id === fromPath) ? (fromPath as MacroCategory) : 'rates',
+  )
+
+  const resource = createResource((abort) => api.macro.catalogue(category(), abort), {
+    pollMs: 600_000,
+    staleMs: 1_800_000,
+    label: 'Macro catalogue',
+  })
+  onCleanup(resource.dispose)
+
+  let current = category.peek()
+  const select = (next: MacroCategory): void => {
+    if (next === current) return
+    current = next
+    category.set(next)
+    router.navigate(`/macro/${next}`, { replace: true })
+    void resource.refresh()
+  }
+
+  const active = (): (typeof CATEGORIES)[number] =>
+    CATEGORIES.find((c) => c.id === category()) ?? (CATEGORIES[0] as (typeof CATEGORIES)[number])
+
+  return h(
+    'div',
+    { class: 'view view-macro' },
+
+    h(
+      'div',
+      { class: 'view-head' },
+      h(
+        'div',
+        { class: 'view-head-titles' },
+        h('span', { class: 'label', text: 'Macro' }),
+        h('h1', { class: 'view-title', text: () => active().label }),
+        h('p', { class: 'view-blurb', text: () => active().blurb }),
+      ),
+      h(
+        'div',
+        { class: 'tabs', role: 'tablist', aria: { label: 'Macro categories' } },
+        ...CATEGORIES.map((item) =>
+          h('button', {
+            class: () => `tab${category() === item.id ? ' is-selected' : ''}`,
+            attr: { type: 'button', role: 'tab' },
+            aria: { selected: () => String(category() === item.id) },
+            text: item.label,
+            on: { click: () => select(item.id) },
+          }),
+        ),
+      ),
+    ),
+
+    () => (category() === 'rates' ? yieldCurvePanel({ area: 'curve', full: true }) : null),
+
+    panel({ title: () => `${active().label} series`, className: 'panel-macro-series' }, () => {
+      const state = resource.state()
+      if (state.data === null && state.status === 'loading') {
+        return h(
+          'div',
+          { class: 'macro-grid' },
+          skeletonRows(8, { height: 92, widths: [100, 100, 100, 100] }),
+        )
+      }
+      if (state.data === null) {
+        return errorState({
+          error: state.error,
+          impact: 'Macro series are unavailable.',
+          onRetry: () => void resource.refresh(),
+        })
+      }
+      if (state.data.length === 0) {
+        return emptyState({
+          title: 'No series in this category',
+          detail: 'The configured macro provider does not serve series in this category yet.',
+        })
+      }
+      return h('div', { class: 'macro-grid' }, ...state.data.map(seriesCard))
+    }),
+  )
+}

@@ -1,0 +1,172 @@
+/* =============================================================================
+   Typography — numbers are first-class UI objects
+   -----------------------------------------------------------------------------
+   Three jobs:
+     1. Make dense financial data scannable by column, not by reading.
+     2. Establish hierarchy with weight and colour before size.
+     3. Keep labels quiet so figures carry the page.
+   ========================================================================== */
+
+/* -----------------------------------------------------------------------------
+   Numeric text
+   Every figure in this application uses tabular numerals so that digits align
+   into columns down a table and do not shimmer when a price ticks.
+   -------------------------------------------------------------------------- */
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings:
+    'tnum' 1,
+    'zero' 1;
+  letter-spacing: var(--ls-tight);
+  white-space: nowrap;
+}
+
+.num-lg {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.015em;
+}
+
+.num-xl {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.018em;
+}
+
+.num-sm {
+  font-size: var(--fs-sm);
+}
+
+/* Mono is reserved for identifiers and machine strings — CIKs, accession
+   numbers, timestamps in the status bar. Not for prices: proportional
+   tabular figures read better at small sizes. */
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  letter-spacing: 0;
+}
+
+/* -----------------------------------------------------------------------------
+   Direction
+   -------------------------------------------------------------------------- */
+.up {
+  color: var(--pos);
+}
+.down {
+  color: var(--neg);
+}
+.flat {
+  color: var(--flat);
+}
+
+.up-bg {
+  background: var(--pos-wash);
+}
+.down-bg {
+  background: var(--neg-wash);
+}
+
+/* -----------------------------------------------------------------------------
+   Labels — uppercase, letterspaced, deliberately recessive
+   -------------------------------------------------------------------------- */
+.label {
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  line-height: var(--lh-tight);
+}
+
+.label-bright {
+  color: var(--text-secondary);
+}
+
+.meta {
+  font-size: var(--fs-meta);
+  color: var(--text-tertiary);
+  line-height: var(--lh-snug);
+}
+
+/* -----------------------------------------------------------------------------
+   Tickers — slightly letterspaced uppercase, the way an order ticket reads
+   -------------------------------------------------------------------------- */
+.ticker {
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-ticker);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticker-sub {
+  color: var(--text-tertiary);
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+}
+
+/* -----------------------------------------------------------------------------
+   Prose — used in Today's Read, Teach Me, research notes
+   -------------------------------------------------------------------------- */
+.prose {
+  font-size: var(--fs-base);
+  line-height: var(--lh-relaxed);
+  color: var(--text-secondary);
+  max-width: 78ch;
+}
+
+.prose strong {
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+}
+
+.prose em {
+  font-style: normal;
+  color: var(--text-primary);
+}
+
+.prose + .prose {
+  margin-top: var(--s-6);
+}
+
+.headline {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+  letter-spacing: -0.012em;
+  color: var(--text-primary);
+}
+
+.headline-lg {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  line-height: 1.28;
+  letter-spacing: -0.016em;
+  color: var(--text-primary);
+}
+
+/* -----------------------------------------------------------------------------
+   Truncation
+   -------------------------------------------------------------------------- */
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

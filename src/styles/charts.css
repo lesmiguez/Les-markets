@@ -1,0 +1,564 @@
+/* =============================================================================
+   Charts — price, sparkline, curve, heat map
+   ========================================================================== */
+
+.chart {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--accent);
+}
+
+.chart[data-direction='up'] {
+  color: var(--pos);
+}
+
+.chart[data-direction='down'] {
+  color: var(--neg);
+}
+
+.chart[data-direction='accent'] {
+  color: var(--accent);
+}
+
+.chart-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart-gridline {
+  stroke: var(--line-faint);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.chart-gridline.is-vertical {
+  stroke: rgb(255 255 255 / 0.028);
+}
+
+.chart-axis-label {
+  fill: var(--text-quaternary);
+  font-size: 9.5px;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.chart-axis-label.is-major {
+  fill: var(--text-tertiary);
+}
+
+.chart-line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-area {
+  opacity: 1;
+}
+
+.chart-baseline {
+  stroke: var(--text-quaternary);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  opacity: 0.6;
+  shape-rendering: crispEdges;
+}
+
+.chart-volume-bar {
+  fill: var(--text-quaternary);
+  opacity: 0.2;
+}
+
+.chart-volume-bar.is-up {
+  fill: var(--pos);
+  opacity: 0.16;
+}
+
+.chart-volume-bar.is-down {
+  fill: var(--neg);
+  opacity: 0.16;
+}
+
+.chart-crosshair {
+  transition: opacity var(--t-instant) linear;
+  pointer-events: none;
+}
+
+.chart-crosshair-line {
+  stroke: var(--text-tertiary);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  opacity: 0.7;
+  shape-rendering: crispEdges;
+}
+
+.chart-crosshair-dot {
+  fill: currentColor;
+  stroke: var(--surface-panel);
+  stroke-width: 2;
+}
+
+.chart-crosshair-label rect {
+  fill: var(--surface-raised);
+  stroke: var(--line-default);
+  stroke-width: 1;
+}
+
+.chart-crosshair-label text {
+  fill: var(--text-primary);
+  font-size: 9.5px;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tooltip ---------------------------------------------------------------------- */
+
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-tooltip);
+  min-width: 128px;
+  padding: var(--s-5) var(--s-6);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-default);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--t-instant) linear;
+  will-change: transform;
+}
+
+.chart-tooltip.is-visible {
+  opacity: 1;
+}
+
+.chart-tooltip-time {
+  font-size: var(--fs-micro);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-quaternary);
+  margin-bottom: var(--s-3);
+  white-space: nowrap;
+}
+
+.chart-tooltip-price {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.014em;
+  line-height: 1.2;
+}
+
+.chart-tooltip-delta {
+  display: flex;
+  gap: var(--s-4);
+  font-size: var(--fs-sm);
+  margin-top: 1px;
+}
+
+.chart-tooltip-ohlc {
+  display: grid;
+  grid-template-columns: repeat(2, auto minmax(0, 1fr));
+  gap: 2px var(--s-4);
+  margin-top: var(--s-5);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line-faint);
+  font-size: var(--fs-meta);
+}
+
+.chart-tooltip-ohlc.is-wide {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.chart-tooltip-ohlc dt {
+  color: var(--text-quaternary);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.05em;
+}
+
+.chart-tooltip-ohlc dd {
+  color: var(--text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Chart panel ------------------------------------------------------------------ */
+
+.chart-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-height: 0;
+  flex: 1;
+}
+
+.chart-stage {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+}
+
+/*
+ * The chart fills its stage absolutely rather than with `height: 100%`.
+ * A percentage height only resolves against a parent with a *definite*
+ * height; where the stage takes its height from `min-height` inside an
+ * auto-height flex column, `height: 100%` resolves to auto — and an <svg>
+ * with no intrinsic size falls back to the CSS default of 150px. The chart
+ * then silently renders a fifth of the space it was given.
+ */
+.chart-stage > .chart,
+.curve-stage > .chart,
+.heat-stage > .heatmap {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+}
+
+.chart-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-panel);
+}
+
+.chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8);
+  padding: var(--s-5) var(--s-9);
+  border-bottom: 1px solid var(--line-faint);
+  flex-wrap: wrap;
+}
+
+.chart-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-9);
+}
+
+.chart-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.chart-stat-value {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+
+.chart-panel.is-bare {
+  gap: 0;
+}
+
+/* Margin rather than padding: the chart fills the stage absolutely, and an
+   absolutely positioned child is laid out against the padding box, so padding
+   here would be ignored. */
+.chart-panel.is-bare .chart-stage {
+  min-height: 300px;
+  margin: var(--s-6) var(--s-9) var(--s-7);
+}
+
+/* Sparkline -------------------------------------------------------------------- */
+
+.spark {
+  display: block;
+  color: var(--flat);
+  overflow: visible;
+}
+
+.spark[data-direction='up'] {
+  color: var(--pos);
+}
+
+.spark[data-direction='down'] {
+  color: var(--neg);
+}
+
+.spark-line {
+  stroke: currentColor;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.spark-area {
+  fill: currentColor;
+  opacity: 0.1;
+}
+
+/* Yield curve ------------------------------------------------------------------ */
+
+.chart-curve {
+  color: var(--accent);
+}
+
+.curve-line {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.curve-series.is-primary .curve-line {
+  stroke: var(--accent-bright);
+  stroke-width: 1.8;
+}
+
+.curve-series.is-secondary .curve-line {
+  stroke: var(--text-quaternary);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+  opacity: 0.85;
+}
+
+.curve-dot {
+  fill: var(--accent-bright);
+  stroke: var(--surface-panel);
+  stroke-width: 1.5;
+}
+
+.curve-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-height: 0;
+  flex: 1;
+}
+
+.curve-stage {
+  position: relative;
+  flex: 1;
+  min-height: 150px;
+}
+
+.curve-compare {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.curve-compare-label {
+  margin-right: var(--s-2);
+}
+
+.curve-tenors {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line-faint);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.curve-tenor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: var(--s-4) var(--s-2);
+  background: var(--surface-panel);
+}
+
+.curve-tenor-label {
+  color: var(--text-quaternary);
+}
+
+.curve-tenor-yield {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+
+.curve-tenor-delta {
+  font-size: var(--fs-micro);
+}
+
+.curve-spreads {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-5);
+}
+
+.curve-spread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-5) var(--s-6);
+  background: var(--surface-inset);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-faint);
+}
+
+.curve-spread-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.curve-spread-value {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.014em;
+}
+
+.curve-spread-change {
+  font-size: var(--fs-meta);
+  color: var(--text-quaternary);
+}
+
+/* Heat map --------------------------------------------------------------------- */
+
+.heat-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.heat-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  padding: var(--s-5) var(--panel-pad-x);
+  border-bottom: 1px solid var(--line-faint);
+  flex: none;
+}
+
+.heat-summary-label {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.heat-summary-value {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+.heat-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin-left: auto;
+}
+
+.heat-legend-ramp {
+  width: 56px;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(
+    90deg,
+    rgb(226 84 76 / 0.85),
+    rgb(226 84 76 / 0.2),
+    rgb(110 118 134 / 0.25),
+    rgb(47 181 124 / 0.2),
+    rgb(47 181 124 / 0.85)
+  );
+}
+
+.heat-stage {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+}
+
+.heat-overlay {
+  position: absolute;
+  inset: 0;
+  padding: var(--s-6);
+}
+
+.heatmap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface-inset);
+}
+
+.heat-block {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--surface-panel);
+  text-align: left;
+  transition:
+    outline-color var(--t-fast) var(--ease-out),
+    filter var(--t-fast) var(--ease-out);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+
+.heat-block.is-up {
+  background: rgb(47 181 124 / var(--heat-alpha, 0.3));
+}
+
+.heat-block.is-down {
+  background: rgb(226 84 76 / var(--heat-alpha, 0.3));
+}
+
+.heat-block.is-flat {
+  background: rgb(109 118 134 / calc(var(--heat-alpha, 0.3) * 0.5));
+}
+
+button.heat-block:hover {
+  outline-color: rgb(255 255 255 / 0.4);
+  z-index: 2;
+  filter: brightness(1.12);
+}
+
+.heat-block-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--s-3) var(--s-4);
+  pointer-events: none;
+}
+
+.heat-block-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-ticker);
+  color: var(--text-primary);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.heat-block-value {
+  font-size: var(--fs-meta);
+  color: rgb(255 255 255 / 0.78);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.heat-block.depth-1 .heat-block-label {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+}
+
+.heat-block.has-children > .heat-block-body {
+  padding-bottom: 2px;
+}
+
+.heat-children {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.heat-children .heat-block {
+  pointer-events: auto;
+  border-color: rgb(0 0 0 / 0.25);
+}

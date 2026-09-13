@@ -1,0 +1,239 @@
+/* =============================================================================
+   LES | Markets — design tokens
+   -----------------------------------------------------------------------------
+   One source of truth for the visual system. Components never hard-code a
+   colour, a radius or a duration; they reference a token. That is what keeps
+   the terminal coherent across forty-odd surfaces.
+
+   Palette philosophy
+   ------------------
+   The ground is a deep charcoal-navy, never pure black — black crushes the
+   tonal layering that separates shell from panel from elevated surface, and
+   it makes white text vibrate. Every surface step is a small, deliberate
+   lift in luminance rather than a border. Borders are hairlines used to
+   *divide*, not to *box*.
+
+   Colour is information, not decoration. Blue means "you can act on this".
+   Green and red mean direction of money. Amber means attention. Nothing
+   else is coloured.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------------------------------------------------------------------------
+     Surfaces — a five-step tonal ladder
+     ------------------------------------------------------------------------ */
+  --surface-void: #070a0f; /* behind everything; chart gutters */
+  --surface-base: #0a0e15; /* application ground */
+  --surface-shell: #0c1119; /* sidebar, top bar, status bar */
+  --surface-panel: #0e131c; /* content panels */
+  --surface-raised: #131924; /* popovers, menus, tooltips, inputs */
+  --surface-inset: #080b11; /* wells, code, chart plot areas */
+
+  /* Interaction surfaces (layered over whatever is beneath) */
+  --surface-hover: rgb(255 255 255 / 0.03);
+  --surface-active: rgb(255 255 255 / 0.05);
+  --surface-selected: rgb(77 139 245 / 0.1);
+  --surface-selected-strong: rgb(77 139 245 / 0.16);
+
+  /* ---------------------------------------------------------------------------
+     Lines — hairlines only. If a border is visible as a "box", it is wrong.
+     ------------------------------------------------------------------------ */
+  --line-faint: rgb(255 255 255 / 0.04);
+  --line-subtle: rgb(255 255 255 / 0.065);
+  --line-default: rgb(255 255 255 / 0.09);
+  --line-strong: rgb(255 255 255 / 0.14);
+  --line-accent: rgb(77 139 245 / 0.45);
+
+  /* ---------------------------------------------------------------------------
+     Text — four tiers of emphasis, deliberately far apart
+     ------------------------------------------------------------------------ */
+  --text-primary: #e2e7f0; /* headline numbers, names */
+  --text-secondary: #9aa4b6; /* labels, supporting copy */
+  --text-tertiary: #616b7d; /* metadata, axis labels */
+  --text-quaternary: #414a59; /* disabled, watermarks */
+  --text-inverse: #0a0e15;
+
+  /* ---------------------------------------------------------------------------
+     Accent — restrained blue. One hue, four weights.
+     ------------------------------------------------------------------------ */
+  --accent: #4d8bf5;
+  --accent-bright: #6ba0ff;
+  --accent-dim: #3a6dc4;
+  --accent-deep: #1e3a6b;
+  --accent-wash: rgb(77 139 245 / 0.08);
+
+  /* ---------------------------------------------------------------------------
+     Direction of money
+     ------------------------------------------------------------------------ */
+  --pos: #2fb57c;
+  --pos-bright: #45cf95;
+  --pos-dim: #1f7a54;
+  --pos-wash: rgb(47 181 124 / 0.1);
+
+  --neg: #e2544c;
+  --neg-bright: #f26e66;
+  --neg-dim: #9c3b36;
+  --neg-wash: rgb(226 84 76 / 0.1);
+
+  --flat: #6d7686;
+
+  /* Attention — used sparingly and never as a theme colour */
+  --warn: #c99a3e;
+  --warn-bright: #e0b054;
+  --warn-wash: rgb(201 154 62 / 0.1);
+
+  /* ---------------------------------------------------------------------------
+     Data provenance — a muted, non-competing signal language
+     ------------------------------------------------------------------------ */
+  --prov-live: #2fb57c;
+  --prov-delayed: #c99a3e;
+  --prov-eod: #5f9ad6;
+  --prov-demo: #8a6bd1;
+  --prov-calc: #6d7686;
+  --prov-stale: #e2544c;
+
+  /* ---------------------------------------------------------------------------
+     Typography
+     ------------------------------------------------------------------------ */
+  --font-ui:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Roboto, Arial,
+    sans-serif;
+  --font-num:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Roboto, Arial,
+    sans-serif;
+  --font-mono:
+    ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono',
+    monospace;
+
+  /* Type scale — tight, terminal-appropriate. No oversized SaaS headings. */
+  --fs-micro: 9.5px; /* provenance chips, superscripts */
+  --fs-label: 10.5px; /* uppercase section labels */
+  --fs-meta: 11px; /* timestamps, sources */
+  --fs-sm: 11.5px; /* dense table cells */
+  --fs-base: 12.5px; /* body, most tables */
+  --fs-md: 13.5px; /* panel titles, emphasis */
+  --fs-lg: 15px; /* sub-headlines */
+  --fs-xl: 18px; /* key figures */
+  --fs-2xl: 22px; /* hero figures */
+  --fs-3xl: 28px; /* page hero (rare) */
+
+  --lh-tight: 1.15;
+  --lh-snug: 1.35;
+  --lh-normal: 1.5;
+  --lh-relaxed: 1.62;
+
+  --ls-label: 0.085em; /* uppercase labels */
+  --ls-tight: -0.011em; /* large numbers */
+  --ls-ticker: 0.02em;
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 680;
+
+  /* ---------------------------------------------------------------------------
+     Space — 4px grid
+     ------------------------------------------------------------------------ */
+  --s-1: 2px;
+  --s-2: 4px;
+  --s-3: 6px;
+  --s-4: 8px;
+  --s-5: 10px;
+  --s-6: 12px;
+  --s-7: 14px;
+  --s-8: 16px;
+  --s-9: 20px;
+  --s-10: 24px;
+  --s-11: 28px;
+  --s-12: 32px;
+  --s-14: 40px;
+  --s-16: 48px;
+  --s-20: 64px;
+
+  /* ---------------------------------------------------------------------------
+     Radii — small. Large radii read as consumer software.
+     ------------------------------------------------------------------------ */
+  --r-xs: 2px;
+  --r-sm: 3px;
+  --r-md: 4px;
+  --r-lg: 6px;
+  --r-xl: 8px;
+  --r-pill: 999px;
+
+  /* ---------------------------------------------------------------------------
+     Elevation — shadow does the lifting; glow is never decorative
+     ------------------------------------------------------------------------ */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 4px 14px -4px rgb(0 0 0 / 0.55);
+  --shadow-lg: 0 18px 48px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-popover: 0 12px 40px -8px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.07);
+
+  --focus-ring: 0 0 0 1px var(--surface-base), 0 0 0 3px rgb(77 139 245 / 0.55);
+
+  /* ---------------------------------------------------------------------------
+     Motion — fast and purposeful. Nothing decorative.
+     ------------------------------------------------------------------------ */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-instant: 70ms;
+  --t-fast: 120ms;
+  --t-base: 180ms;
+  --t-slow: 260ms;
+
+  /* ---------------------------------------------------------------------------
+     Layout metrics
+     ------------------------------------------------------------------------ */
+  --sidebar-w: 228px;
+  --sidebar-w-collapsed: 56px;
+  --topbar-h: 52px;
+  --statusbar-h: 26px;
+  --strip-h: 62px;
+
+  /* Density — overridden by [data-density] below and surfaced in Settings */
+  --row-h: 26px;
+  --row-h-lg: 32px;
+  --panel-pad-x: var(--s-8);
+  --panel-pad-y: var(--s-7);
+  --panel-head-h: 38px;
+  --grid-gap: 1px; /* panels are divided by hairlines, not gutters */
+  --page-pad: var(--s-8);
+
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-shell: 40;
+  --z-dropdown: 60;
+  --z-tooltip: 80;
+  --z-modal: 100;
+  --z-toast: 120;
+}
+
+/* Density modes -------------------------------------------------------------- */
+:root[data-density='compact'] {
+  --row-h: 23px;
+  --row-h-lg: 28px;
+  --panel-pad-x: var(--s-6);
+  --panel-pad-y: var(--s-5);
+  --panel-head-h: 34px;
+  --fs-base: 12px;
+  --fs-sm: 11px;
+}
+
+:root[data-density='comfortable'] {
+  --row-h: 30px;
+  --row-h-lg: 36px;
+  --panel-pad-x: var(--s-9);
+  --panel-pad-y: var(--s-8);
+  --panel-head-h: 42px;
+}
+
+/* Reduced motion — honour the OS. Motion here is never load-bearing. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-instant: 0ms;
+    --t-fast: 0ms;
+    --t-base: 0ms;
+    --t-slow: 0ms;
+  }
+}
