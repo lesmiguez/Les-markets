@@ -37,7 +37,7 @@
  * rather than against whatever the SEC happens to be serving today.
  */
 
-import type { FinancialPeriod, FiscalPeriod } from '../../domain/types.ts'
+import type { FinancialPeriod, FiscalPeriod, LineBasis } from '../../domain/types.ts'
 import { CONCEPT_RULES, applySign, type ConceptRule, type NormalisedMetric } from './secConcepts.ts'
 
 const DAY_MS = 86_400_000
@@ -619,18 +619,31 @@ export function toFinancialPeriod(
   }
 
   const out: FinancialPeriod = { period, provenance: buildProvenance(resolved) }
-  for (const [metric, fact] of resolved.facts) assign(out, metric, fact.value)
+  for (const [metric, fact] of resolved.facts) assign(out, metric, fact.value, fact.basis)
   return out
 }
 
-/** Write one resolved metric onto a financial period. */
+/**
+ * Write one resolved metric onto a financial period, recording whether the
+ * filer reported it or we computed it.
+ *
+ * The basis travels with the value because a statement is not uniformly one or
+ * the other: a filer may report gross profit or leave it to be inferred, and
+ * nobody reports free cash flow at all.
+ */
 export function assign(
   target: FinancialPeriod,
   metric: NormalisedMetric,
   value: number | undefined,
+  basis?: LineBasis,
 ): void {
-  if (value === undefined)
-    return // Every normalised metric is a numeric field of FinancialPeriod, which the
-    // NormalisedMetric type guarantees; the cast is the narrowest way to say so.
-  ;(target as unknown as Record<NormalisedMetric, number>)[metric] = value
+  if (value === undefined) return
+  // Every normalised metric is a numeric field of FinancialPeriod, which the
+  // NormalisedMetric type guarantees; the cast is the narrowest way to say so.
+  const numeric = target as unknown as Record<NormalisedMetric, number>
+  numeric[metric] = value
+  if (basis) {
+    target.basis ??= {}
+    target.basis[metric] = basis
+  }
 }

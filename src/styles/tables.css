@@ -74,6 +74,25 @@
   min-height: var(--row-h);
 }
 
+/*
+ * Marks a figure this application calculated rather than one the filer
+ * reported. Quiet on purpose: it sits beside every derived row in a statement,
+ * so anything louder would compete with the numbers it is annotating. Its
+ * meaning is in the toolbar legend and in each row's own title.
+ */
+.calc-mark {
+  font-style: italic;
+  font-size: var(--fs-xs);
+  color: var(--text-quaternary);
+  text-decoration: none;
+  cursor: help;
+  margin-inline-start: -1px;
+}
+
+.data-row:hover .calc-mark {
+  color: var(--text-tertiary);
+}
+
 .cell-symbol {
   display: flex;
   flex-direction: column;

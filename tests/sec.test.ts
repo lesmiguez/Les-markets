@@ -181,6 +181,30 @@ describe('statements assembly', () => {
     assert.equal(fy2024?.freeCashFlow, 68)
   })
 
+  test('each line records whether the filer reported it or we computed it', () => {
+    const fy2024 = built.periods.find((p) => p.period.label === 'FY2024')
+
+    assert.equal(fy2024?.basis?.revenue, 'reported')
+    assert.equal(fy2024?.basis?.operatingCashFlow, 'reported')
+    assert.equal(
+      fy2024?.basis?.grossProfit,
+      'derived',
+      'the filer did not tag gross profit, so it is our subtraction',
+    )
+    assert.equal(
+      fy2024?.basis?.freeCashFlow,
+      'derived',
+      'nobody reports free cash flow — it is not a GAAP measure',
+    )
+    assert.equal(fy2024?.basis?.inventory, undefined, 'an unresolved line has no basis')
+  })
+
+  test('every line of a trailing period is our arithmetic', () => {
+    const ttm = buildStatements(indexFacts(FILER), RETRIEVED).ttm
+    assert.equal(ttm?.basis?.revenue, 'derived')
+    assert.equal(ttm?.basis?.totalAssets, 'derived')
+  })
+
   test('a line the filer did not tag is absent, not zero', () => {
     const fy2024 = built.periods.find((p) => p.period.label === 'FY2024')
     assert.equal(fy2024?.inventory, undefined)

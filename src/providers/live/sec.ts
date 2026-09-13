@@ -164,7 +164,10 @@ export function buildStatements(index: FactIndex, retrievedAt: string): BuiltSta
       derivedFrom: ttm.inputs.map((period) => periodProvenance(index, period, retrievedAt)),
     },
   }
-  for (const rule of CONCEPT_RULES) assign(ttmPeriod, rule.metric, ttm.values[rule.metric])
+  // Every line of a trailing-twelve-month period is our arithmetic, whichever
+  // way its underlying terms were reported.
+  for (const rule of CONCEPT_RULES)
+    assign(ttmPeriod, rule.metric, ttm.values[rule.metric], 'derived')
 
   return { periods, ttm: ttmPeriod }
 }
@@ -185,7 +188,7 @@ function toPeriod(
     },
     provenance: statementProvenance(resolved, retrievedAt),
   }
-  for (const [metric, fact] of resolved.facts) assign(out, metric, fact.value)
+  for (const [metric, fact] of resolved.facts) assign(out, metric, fact.value, fact.basis)
   return out
 }
 

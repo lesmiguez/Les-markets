@@ -29,10 +29,10 @@
  * 2025-11-01" rather than "revenue: 391,035,000,000".
  */
 
-import type { FinancialPeriod } from '../../domain/types.ts'
+import type { FinancialLine } from '../../domain/types.ts'
 
 /** The fields of a financial period this layer knows how to resolve. */
-export type NormalisedMetric = Exclude<keyof FinancialPeriod, 'period' | 'provenance'>
+export type NormalisedMetric = FinancialLine
 
 /**
  * How a filer's sign convention maps onto ours.

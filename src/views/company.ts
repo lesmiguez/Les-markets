@@ -20,11 +20,18 @@ import {
   fmtMultiple,
   fmtPct,
   fmtPrice,
+  fmtRatio,
   fmtVolume,
   priceDecimals,
   EMPTY,
 } from '../core/format.ts'
-import type { CompanyFundamentals, Filing, FinancialPeriod, Quote } from '../domain/types.ts'
+import type {
+  CompanyFundamentals,
+  Filing,
+  FinancialLine,
+  FinancialPeriod,
+  Quote,
+} from '../domain/types.ts'
 import { api } from '../providers/client.ts'
 import { store } from '../persistence/store.ts'
 import {
@@ -309,59 +316,105 @@ export function companyView(symbol: string): HTMLElement {
       teach?: string
       /** Colour the row by direction. Off for levels like revenue. */
       signed?: boolean
+      /**
+       * The statement line this row shows, where it is one. A row without it is
+       * a ratio or a growth rate — always our arithmetic, never a filed figure.
+       */
+      line?: FinancialLine
+      /** What the arithmetic is, for a row that is always a calculation. */
+      formula?: string
     }
 
     const groups: Array<{ title: string; rows: RowSpec[] }> = [
       {
         title: 'Income statement',
         rows: [
-          { label: 'Revenue', value: (p) => p.revenue, format: 'compact', emphasis: true },
-          { label: 'Revenue growth', value: () => null, format: 'percent' }, // filled below
+          {
+            label: 'Revenue',
+            line: 'revenue',
+            value: (p) => p.revenue,
+            format: 'compact',
+            emphasis: true,
+          },
+          {
+            label: 'Revenue growth',
+            formula: 'Revenue against the prior period',
+            value: () => null,
+            format: 'percent',
+          }, // filled below
           {
             label: 'Cost of revenue',
+            line: 'costOfRevenue',
             value: (p) => p.costOfRevenue,
             format: 'compact',
             indent: true,
           },
-          { label: 'Gross profit', value: (p) => p.grossProfit, format: 'compact' },
+          {
+            label: 'Gross profit',
+            line: 'grossProfit',
+            value: (p) => p.grossProfit,
+            format: 'compact',
+          },
           {
             label: 'Gross margin',
+            formula: 'Gross profit ÷ revenue',
             value: (p) => grossMargin(p.grossProfit, p.revenue),
             format: 'percent',
           },
           {
             label: 'Operating expenses',
+            line: 'operatingExpenses',
             value: (p) => p.operatingExpenses,
             format: 'compact',
             indent: true,
           },
           {
             label: 'Operating income',
+            line: 'operatingIncome',
             value: (p) => p.operatingIncome,
             format: 'compact',
             emphasis: true,
           },
           {
             label: 'Operating margin',
+            formula: 'Operating income ÷ revenue',
             value: (p) => operatingMargin(p.operatingIncome, p.revenue),
             format: 'percent',
           },
-          { label: 'EBITDA', value: (p) => p.ebitda, format: 'compact' },
+          { label: 'EBITDA', line: 'ebitda', value: (p) => p.ebitda, format: 'compact' },
           {
             label: 'EBITDA margin',
+            formula: 'EBITDA ÷ revenue',
             value: (p) => ebitdaMargin(p.ebitda, p.revenue),
             format: 'percent',
           },
           {
             label: 'Interest expense',
+            line: 'interestExpense',
             value: (p) => p.interestExpense,
             format: 'compact',
             indent: true,
           },
-          { label: 'Pre-tax income', value: (p) => p.pretaxIncome, format: 'compact' },
-          { label: 'Net income', value: (p) => p.netIncome, format: 'compact', emphasis: true },
-          { label: 'Diluted EPS', value: (p) => p.epsDiluted, format: 'eps' },
-          { label: 'Diluted shares', value: (p) => p.sharesDiluted, format: 'shares' },
+          {
+            label: 'Pre-tax income',
+            line: 'pretaxIncome',
+            value: (p) => p.pretaxIncome,
+            format: 'compact',
+          },
+          {
+            label: 'Net income',
+            line: 'netIncome',
+            value: (p) => p.netIncome,
+            format: 'compact',
+            emphasis: true,
+          },
+          { label: 'Diluted EPS', line: 'epsDiluted', value: (p) => p.epsDiluted, format: 'eps' },
+          {
+            label: 'Diluted shares',
+            line: 'sharesDiluted',
+            value: (p) => p.sharesDiluted,
+            format: 'shares',
+          },
         ],
       },
       {
@@ -369,18 +422,21 @@ export function companyView(symbol: string): HTMLElement {
         rows: [
           {
             label: 'Operating cash flow',
+            line: 'operatingCashFlow',
             value: (p) => p.operatingCashFlow,
             format: 'compact',
             emphasis: true,
           },
           {
             label: 'Capital expenditure',
+            line: 'capitalExpenditures',
             value: (p) => p.capitalExpenditures,
             format: 'compact',
             indent: true,
           },
           {
             label: 'Free cash flow',
+            line: 'freeCashFlow',
             value: (p) =>
               p.freeCashFlow ?? freeCashFlow(p.operatingCashFlow, p.capitalExpenditures),
             format: 'compact',
@@ -389,6 +445,7 @@ export function companyView(symbol: string): HTMLElement {
           },
           {
             label: 'FCF margin',
+            formula: 'Free cash flow ÷ revenue',
             value: (p) =>
               fcfMargin(
                 p.freeCashFlow ?? freeCashFlow(p.operatingCashFlow, p.capitalExpenditures),
@@ -398,24 +455,28 @@ export function companyView(symbol: string): HTMLElement {
           },
           {
             label: 'Stock compensation',
+            line: 'stockBasedCompensation',
             value: (p) => p.stockBasedCompensation,
             format: 'compact',
             indent: true,
           },
           {
             label: 'Change in working capital',
+            line: 'changeInWorkingCapital',
             value: (p) => p.changeInWorkingCapital,
             format: 'compact',
             indent: true,
           },
           {
             label: 'Dividends paid',
+            line: 'dividendsPaid',
             value: (p) => p.dividendsPaid,
             format: 'compact',
             indent: true,
           },
           {
             label: 'Share repurchases',
+            line: 'shareRepurchases',
             value: (p) => p.shareRepurchases,
             format: 'compact',
             indent: true,
@@ -425,23 +486,42 @@ export function companyView(symbol: string): HTMLElement {
       {
         title: 'Balance sheet',
         rows: [
-          { label: 'Cash & equivalents', value: (p) => p.cashAndEquivalents, format: 'compact' },
+          {
+            label: 'Cash & equivalents',
+            line: 'cashAndEquivalents',
+            value: (p) => p.cashAndEquivalents,
+            format: 'compact',
+          },
           {
             label: 'Accounts receivable',
+            line: 'accountsReceivable',
             value: (p) => p.accountsReceivable,
             format: 'compact',
             indent: true,
           },
-          { label: 'Inventory', value: (p) => p.inventory, format: 'compact', indent: true },
-          { label: 'Total assets', value: (p) => p.totalAssets, format: 'compact' },
-          { label: 'Total debt', value: (p) => p.totalDebt, format: 'compact' },
+          {
+            label: 'Inventory',
+            line: 'inventory',
+            value: (p) => p.inventory,
+            format: 'compact',
+            indent: true,
+          },
+          {
+            label: 'Total assets',
+            line: 'totalAssets',
+            value: (p) => p.totalAssets,
+            format: 'compact',
+          },
+          { label: 'Total debt', line: 'totalDebt', value: (p) => p.totalDebt, format: 'compact' },
           {
             label: 'Net debt',
+            formula: 'Total debt − cash − short-term investments',
             value: (p) => netDebt(p.totalDebt, p.cashAndEquivalents, p.shortTermInvestments),
             format: 'compact',
           },
           {
             label: 'Net debt / EBITDA',
+            formula: 'Net debt ÷ EBITDA',
             value: (p) =>
               netDebtToEbitda(
                 netDebt(p.totalDebt, p.cashAndEquivalents, p.shortTermInvestments),
@@ -450,9 +530,15 @@ export function companyView(symbol: string): HTMLElement {
             format: 'multiple',
             teach: 'netDebtEbitda',
           },
-          { label: 'Total equity', value: (p) => p.totalEquity, format: 'compact' },
+          {
+            label: 'Total equity',
+            line: 'totalEquity',
+            value: (p) => p.totalEquity,
+            format: 'compact',
+          },
           {
             label: 'Return on equity',
+            formula: 'Net income ÷ total equity',
             value: (p) => roe(p.netIncome, p.totalEquity),
             format: 'percent',
           },
@@ -495,6 +581,30 @@ export function companyView(symbol: string): HTMLElement {
       return h('td', { class: `cell-num num${isNegative ? ' down' : ''}`, text })
     }
 
+    /**
+     * Why a row is marked as a calculation, or null if it is a filed figure.
+     *
+     * Two ways a row earns the mark. A ratio or a growth rate is always our
+     * arithmetic — nobody files a gross margin. A statement line earns it when
+     * the provider had to derive it: a filer may report gross profit or leave
+     * it to be inferred, and nobody reports free cash flow at all, because it
+     * is not a GAAP measure.
+     */
+    const derivationOf = (row: RowSpec): string | null => {
+      if (row.formula) return `${row.formula}. Calculated by LES | Markets.`
+      if (!row.line) return null
+      // The trailing column is excluded: every line in it is arithmetic by
+      // construction, which its own header says. Including it would mark every
+      // row in the table and the mark would stop meaning anything.
+      const derived = columns.some(
+        (period) =>
+          period.period.type !== 'ttm' && period.basis?.[row.line as FinancialLine] === 'derived',
+      )
+      return derived
+        ? 'Calculated by LES | Markets from the reported lines, not a figure the filer reported.'
+        : null
+    }
+
     return h(
       'div',
       { class: 'financials' },
@@ -510,10 +620,17 @@ export function companyView(symbol: string): HTMLElement {
             ariaLabel: 'Period type',
           },
         ),
-        h('span', {
-          class: 'meta',
-          text: 'Figures in reporting currency. TTM is the sum of the last four quarters; balance-sheet lines are point-in-time.',
-        }),
+        h(
+          'span',
+          { class: 'meta' },
+          h('span', {
+            text: 'Reporting currency. Balance-sheet lines are point-in-time. ',
+          }),
+          h('span', { class: 'calc-mark', text: 'ƒ' }),
+          h('span', {
+            text: ' marks a figure calculated by LES | Markets, not one the filer reported.',
+          }),
+        ),
       ),
       h(
         'div',
@@ -532,6 +649,11 @@ export function companyView(symbol: string): HTMLElement {
                 h('th', {
                   class: `label is-num${c.period.type === 'ttm' ? ' is-ttm' : ''}`,
                   text: c.period.label,
+                  // The trailing column is a calculation; its header carries the
+                  // arithmetic that produced it.
+                  ...(c.period.type === 'ttm' && c.provenance.formula
+                    ? { attr: { title: `Calculated: ${c.provenance.formula}` } }
+                    : {}),
                 }),
               ),
             ),
@@ -549,8 +671,9 @@ export function companyView(symbol: string): HTMLElement {
                   h('span', { class: 'label', text: group.title }),
                 ),
               ),
-              ...group.rows.map((row) =>
-                h(
+              ...group.rows.map((row) => {
+                const derivation = derivationOf(row)
+                return h(
                   'tr',
                   {
                     class: `data-row${row.emphasis ? ' is-emphasis' : ''}${row.indent ? ' is-indent' : ''}`,
@@ -559,11 +682,19 @@ export function companyView(symbol: string): HTMLElement {
                     'td',
                     { class: 'cell-line' },
                     h('span', { text: row.label }),
+                    derivation
+                      ? h('abbr', {
+                          class: 'calc-mark',
+                          text: 'ƒ',
+                          title: derivation,
+                          aria: { label: `Calculated: ${derivation}` },
+                        })
+                      : null,
                     row.teach ? teachButton(row.teach) : null,
                   ),
                   ...columns.map((period, index) => renderValue(row, period, index)),
-                ),
-              ),
+                )
+              }),
             ),
           ),
         ),
@@ -768,6 +899,13 @@ export function companyView(symbol: string): HTMLElement {
             'div',
             { class: 'section-label' },
             h('span', { class: 'label', text: `Earnings to cash — ${assessment.periodLabel}` }),
+            // Net income and operating cash flow are reported lines; free cash
+            // flow and all three ratios are ours. Saying so here covers the
+            // whole panel without putting a mark on every figure in it.
+            h('span', {
+              class: 'meta',
+              text: 'Net income and operating cash flow as reported; free cash flow and the ratios calculated from them',
+            }),
           ),
           h(
             'div',
@@ -816,10 +954,12 @@ export function companyView(symbol: string): HTMLElement {
               ),
               h('span', {
                 class: `num ${(assessment.bridge.accrualRatioPct ?? 0) > 5 ? 'down' : 'up'}`,
+                // fmtRatio so the minus is the typographic one used everywhere
+                // else on this screen, rather than a hyphen.
                 text:
                   assessment.bridge.accrualRatioPct === null
                     ? EMPTY
-                    : `${assessment.bridge.accrualRatioPct.toFixed(1)}%`,
+                    : `${fmtRatio(assessment.bridge.accrualRatioPct, { decimals: 1 })}%`,
               }),
             ),
           ),

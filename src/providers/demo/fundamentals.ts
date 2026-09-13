@@ -366,6 +366,16 @@ function linkCashFlows(periods: FinancialPeriod[]): void {
     p.changeInWorkingCapital = round(deltaWc, 0)
     p.operatingCashFlow = round(ocf, 0)
     p.freeCashFlow = round(ocf - Math.abs(p.capitalExpenditures ?? 0), 0)
+    // Even in synthetic data these three are arithmetic on the other lines
+    // rather than figures generated independently, and the interface says so —
+    // the reported/derived distinction does not disappear because the numbers
+    // are demo.
+    p.basis = {
+      ...p.basis,
+      changeInWorkingCapital: 'derived',
+      operatingCashFlow: 'derived',
+      freeCashFlow: 'derived',
+    }
   }
 }
 
@@ -425,6 +435,12 @@ function buildTtm(quarterly: readonly FinancialPeriod[]): FinancialPeriod | unde
     changeInWorkingCapital: round(sum('changeInWorkingCapital'), 0),
     dividendsPaid: round(sum('dividendsPaid'), 0),
     shareRepurchases: round(sum('shareRepurchases'), 0),
+    // Every line of a trailing period is arithmetic over the quarters behind it.
+    basis: Object.fromEntries(
+      (Object.keys(latest) as Array<keyof FinancialPeriod>)
+        .filter((key) => key !== 'period' && key !== 'provenance' && key !== 'basis')
+        .map((key) => [key, 'derived' as const]),
+    ),
     provenance: demoProvenance(
       `ttm:${latest.period.endDate}`,
       `${latest.period.endDate}T00:00:00.000Z`,

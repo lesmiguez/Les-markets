@@ -357,8 +357,26 @@ export interface FinancialPeriod {
   dividendsPaid?: number
   shareRepurchases?: number
 
+  /**
+   * Per-line: did the filer report this, or did we compute it?
+   *
+   * A statement is not uniformly one or the other. A filer may report gross
+   * profit or leave it to be inferred from revenue and cost of revenue; nobody
+   * reports free cash flow, because it is not a GAAP measure. Both end up in
+   * the same column, and a reader deciding whether to trust a figure needs to
+   * know which they are looking at.
+   *
+   * Absent where a provider does not distinguish — which is itself information.
+   */
+  basis?: Partial<Record<FinancialLine, LineBasis>>
+
   provenance: Provenance
 }
+
+/** A numeric line of a financial statement. */
+export type FinancialLine = Exclude<keyof FinancialPeriod, 'period' | 'provenance' | 'basis'>
+
+export type LineBasis = 'reported' | 'derived'
 
 export interface CompanyProfile {
   instrument: Instrument
