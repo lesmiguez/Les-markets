@@ -16,15 +16,19 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--surface);
+  /* Surface colour underneath, a barely-there sheen over it. The gradient is
+     not meant to be seen; it is meant to stop the panel reading as a flat fill
+     against a flat canvas. */
+  background-color: var(--surface);
+  background-image: var(--surface-sheen);
   border-radius: var(--r-xl);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-1), var(--highlight-top);
   overflow: hidden;
 }
 
 /* A panel that is the page's main subject sits a little higher. */
 .panel.is-elevated {
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-2), var(--highlight-top);
 }
 
 /* A panel that should read as part of the canvas rather than on it. */
@@ -32,6 +36,12 @@
   background: transparent;
   box-shadow: none;
   border-radius: 0;
+}
+
+/* A panel nested in another panel's body carries no chrome and no sheen. */
+.panel-sub,
+.panel.is-plain {
+  background-image: none;
 }
 
 .panel-head {
@@ -578,10 +588,30 @@ button.chip:hover {
   min-height: 140px;
 }
 
+/* An empty panel should look composed, not unfinished. Centred, with a real
+   measure on the explanation and one clear action — the same treatment a native
+   application gives a first-run screen. */
 .state-empty:not(.is-compact) {
   align-items: center;
   text-align: center;
-  padding: var(--s-18) var(--s-10);
+  padding: var(--s-20) var(--s-10);
+  gap: var(--s-5);
+}
+
+.state-empty:not(.is-compact) .state-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-snug);
+}
+
+.state-empty:not(.is-compact) .state-detail {
+  max-width: 46ch;
+  color: var(--text-tertiary);
+}
+
+.state-empty:not(.is-compact) .state-action {
+  margin-top: var(--s-6);
 }
 
 .state.is-compact {
@@ -664,7 +694,7 @@ button.chip:hover {
   height: 16px;
   padding: 0 5px;
   border-radius: var(--r-xs);
-  font-size: 9.5px;
+  font-size: var(--fs-2xs);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.045em;
   background: var(--fill-hover);
@@ -879,7 +909,7 @@ button.chip:hover {
 .claim-badge {
   grid-column: 1;
   justify-self: start;
-  font-size: 9.5px;
+  font-size: var(--fs-2xs);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.045em;
   text-transform: uppercase;
@@ -961,7 +991,7 @@ button.chip:hover {
   height: 15px;
   border-radius: var(--r-pill);
   background: var(--fill-hover);
-  font-size: 9.5px;
+  font-size: var(--fs-2xs);
   font-weight: var(--fw-bold);
   color: var(--text-quaternary);
   opacity: 0;

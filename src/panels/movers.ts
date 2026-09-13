@@ -21,8 +21,28 @@ const TABS: Array<{ id: MoverCategory; label: string }> = [
   { id: 'active', label: 'Most Active' },
 ]
 
-export function moversPanel(options: { area?: string; limit?: number } = {}): HTMLElement {
-  const category = signal<MoverCategory>('gainers')
+const TITLE: Record<MoverCategory, string> = {
+  gainers: 'Leading',
+  losers: 'Lagging',
+  active: 'Most active',
+}
+
+export interface MoversOptions {
+  area?: string
+  limit?: number
+  /**
+   * Lock the panel to one category and drop the tabs.
+   *
+   * On the home page one tabbed panel is right: the reader is glancing, and
+   * three lists would crowd the cockpit. On Market Pulse the question is
+   * explicitly "what is leading and what is lagging", and an answer that
+   * requires a click is not an answer.
+   */
+  fixed?: MoverCategory
+}
+
+export function moversPanel(options: MoversOptions = {}): HTMLElement {
+  const category = signal<MoverCategory>(options.fixed ?? 'gainers')
   const limit = options.limit ?? 8
 
   const resource = createResource((abort) => api.market.movers(category(), limit, abort), {
@@ -70,23 +90,27 @@ export function moversPanel(options: { area?: string; limit?: number } = {}): HT
 
   return panel(
     {
-      title: 'Top movers',
+      title: options.fixed ? TITLE[options.fixed] : 'Top movers',
       area: options.area ?? 'movers',
-      className: 'panel-movers',
+      className: `panel-movers${options.fixed ? ` is-${options.fixed}` : ''}`,
       flush: true,
-      actions: h(
-        'div',
-        { class: 'tabs is-compact', role: 'tablist' },
-        ...TABS.map((tab) =>
-          h('button', {
-            class: () => `tab${category() === tab.id ? ' is-selected' : ''}`,
-            attr: { type: 'button', role: 'tab' },
-            aria: { selected: () => String(category() === tab.id) },
-            text: tab.label,
-            on: { click: () => select(tab.id) },
+      ...(options.fixed
+        ? {}
+        : {
+            actions: h(
+              'div',
+              { class: 'tabs is-compact', role: 'tablist' },
+              ...TABS.map((tab) =>
+                h('button', {
+                  class: () => `tab${category() === tab.id ? ' is-selected' : ''}`,
+                  attr: { type: 'button', role: 'tab' },
+                  aria: { selected: () => String(category() === tab.id) },
+                  text: tab.label,
+                  on: { click: () => select(tab.id) },
+                }),
+              ),
+            ),
           }),
-        ),
-      ),
     },
     () => {
       const state = resource.state()

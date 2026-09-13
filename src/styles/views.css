@@ -43,16 +43,24 @@
 /* -----------------------------------------------------------------------------
    Market strip
 
-   Compact elevated tiles rather than a bordered band. Each tile is a small
-   floating surface; the tint that carries direction is a thin wash behind the
-   sparkline only, so a row of nine does not become a block of colour.
+   One continuous ribbon of instrumentation, not nine cards in a row.
+
+   Nine separate elevated tiles read as nine independent widgets that happen to
+   be adjacent; a single sheet of material divided by hairlines reads as one
+   instrument with nine readings, which is what it is. Each cell stays
+   independently hoverable and clickable — the grouping is visual, not
+   behavioural.
    -------------------------------------------------------------------------- */
 
 .market-strip {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
-  gap: var(--s-5);
-  padding: var(--s-9) var(--page-pad) var(--s-3);
+  margin: var(--s-9) var(--page-pad) var(--s-2);
+  background-color: var(--surface);
+  background-image: var(--surface-sheen);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-1), var(--highlight-top);
+  overflow: hidden;
   flex: none;
   position: relative;
 }
@@ -66,20 +74,25 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
-  padding: var(--s-6) var(--s-7) var(--s-5);
-  background: var(--surface);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
+  padding: var(--s-6) var(--s-7) 0;
   min-width: 0;
   overflow: hidden;
-  transition:
-    box-shadow var(--t-fast) var(--ease-out),
-    transform var(--t-fast) var(--ease-out);
+  transition: background var(--t-fast) var(--ease-out);
+}
+
+/* Internal hairlines only — never an outline around the ribbon's own edge. */
+.strip-tile + .strip-tile::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--s-6);
+  bottom: var(--s-6);
+  width: var(--hairline);
+  background: var(--separator-faint);
 }
 
 .strip-tile.is-link:hover {
-  box-shadow: var(--shadow-2);
-  transform: translateY(-1px);
+  background: var(--fill-hover);
 }
 
 .strip-head {
@@ -100,9 +113,9 @@
   min-width: 0;
 }
 
-/* The level and the move stack. Side by side they collide the moment nine
-   tiles have to share a 1366px workspace, and a figure clipped by a tile edge
-   is worse than a figure one line lower. */
+/* The level leads. Side by side with the move they collide the moment nine
+   readings have to share a 1366px workspace, and a figure clipped by a cell
+   edge is worse than a figure one line lower. */
 .strip-figures {
   display: flex;
   flex-direction: column;
@@ -111,10 +124,11 @@
 }
 
 .strip-last {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-xl);
   font-weight: var(--fw-semibold);
   color: var(--text-primary);
   letter-spacing: var(--track-snug);
+  font-variant-numeric: tabular-nums;
 }
 
 .strip-change {
@@ -130,13 +144,13 @@
   color: var(--text-tertiary);
 }
 
+/* The sparkline sits on the floor of the ribbon and runs edge to edge, so the
+   nine of them read as one continuous band of shape beneath the figures. */
 .strip-spark {
   display: flex;
   align-items: flex-end;
-  height: 24px;
-  margin: 0 calc(var(--s-7) * -1) calc(var(--s-5) * -1);
-  padding: 0 var(--s-3) 0;
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  height: 26px;
+  margin: auto calc(var(--s-7) * -1) 0;
 }
 
 .strip-tile.is-up .strip-spark {
@@ -153,12 +167,13 @@
 
 .strip-tile.is-skeleton {
   gap: var(--s-5);
+  padding-bottom: var(--s-6);
 }
 
 .strip-stale {
   position: absolute;
-  right: var(--page-pad);
-  top: var(--s-3);
+  right: var(--s-7);
+  top: var(--s-4);
   font-size: var(--fs-2xs);
   font-weight: var(--fw-semibold);
   color: var(--warn);
@@ -176,7 +191,7 @@
   grid-template-columns: repeat(20, minmax(0, 1fr));
   grid-template-areas:
     'read read read read read read read read read read read read read read heat heat heat heat heat heat'
-    'chart chart chart chart chart chart chart chart chart chart chart chart chart movers movers movers news news news news'
+    'chart chart chart chart chart chart chart chart chart chart chart chart movers movers movers movers news news news news'
     'macro macro macro macro macro macro macro macro indices indices indices indices portfolio portfolio portfolio portfolio company company company company';
   align-items: stretch;
 }
@@ -202,9 +217,14 @@
 .panel-movers {
   grid-area: movers;
 }
+/* The news list scrolls rather than being clipped: a headline cut in half by a
+   panel edge reads as a fault, not as "there is more below". */
 .panel-news {
   grid-area: news;
-  max-height: 420px;
+}
+
+.panel-news .panel-body {
+  overflow-y: auto;
 }
 .panel-curve {
   grid-area: macro;
@@ -223,44 +243,112 @@
    Treated as an editorial surface rather than a dashboard widget: a larger
    radius, a higher elevation, more air, and a display-weight headline.
 
-   The only "imagery" is an atmospheric tint in the top corner — an abstract
-   wash, no stock photography, nothing representational, and nothing that
-   competes with the text. It exists to make this panel read as an editorial
-   surface at a glance rather than as another data module.
+   It opens with a masthead rather than the standard panel header: a tinted
+   band carrying the dateline, the headline and the index's own state, with the
+   briefing on clean white beneath it. That one move is what turns the panel
+   from a module into an edition.
+
+   The only imagery is the index's thirty-session path, drawn across the foot
+   of the masthead at very low contrast. Atmosphere that is literally the
+   subject — no stock photography, nothing representational, nothing borrowed.
    -------------------------------------------------------------------------- */
 
 .panel-read {
   position: relative;
   border-radius: var(--r-2xl);
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-2), var(--highlight-top);
   overflow: hidden;
   isolation: isolate;
 }
 
-.panel-read::before {
-  content: '';
-  position: absolute;
-  top: -85%;
-  right: -30%;
-  width: 90%;
-  aspect-ratio: 1;
-  /* Keyed to the accent so it follows the theme without a second palette. The
-     falloff runs all the way to the edge of the box: any earlier stop leaves a
-     visible arc, which reads as an artefact rather than as atmosphere. */
-  background: radial-gradient(
-    closest-side circle at 50% 50%,
-    color-mix(in srgb, var(--accent) 7%, transparent),
-    color-mix(in srgb, var(--accent) 3%, transparent) 42%,
-    transparent 100%
-  );
-  pointer-events: none;
-  z-index: -1;
+.read-layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
+
+/* --- Masthead ---------------------------------------------------------------- */
+
+.read-masthead {
+  position: relative;
+  padding: var(--s-10) var(--s-12) var(--s-11);
+  background:
+    linear-gradient(180deg, var(--accent-wash), transparent 78%),
+    linear-gradient(180deg, var(--canvas-deep) 0%, var(--surface) 100%);
+  border-bottom: var(--hairline) solid var(--separator-faint);
+  overflow: hidden;
+}
+
+.read-art {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6%;
+  height: 62%;
+  pointer-events: none;
+  opacity: 0.14;
+  /* Fades in from the left so it never sits under the kicker or the first
+     words of the headline. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 4%, #000 52%);
+  mask-image: linear-gradient(90deg, transparent 4%, #000 52%);
+}
+
+.read-art .spark {
+  width: 100%;
+  height: 100%;
+}
+
+.read-kicker {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-6);
+  margin-bottom: var(--s-6);
+  position: relative;
+}
+
+.read-kicker .eyebrow {
+  color: var(--accent);
+}
+
+.read-dateline {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.read-index {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-6);
+  margin-top: var(--s-7);
+  position: relative;
+}
+
+.read-index-name {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-tertiary);
+}
+
+.read-index-level {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.read-index-change {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Briefing ---------------------------------------------------------------- */
 
 .todays-read {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
   gap: var(--s-12);
+  padding: var(--s-11) var(--s-12) var(--s-12);
   min-height: 0;
 }
 
@@ -277,14 +365,14 @@
 }
 
 .read-headline {
+  position: relative;
   font-family: var(--font-display);
-  font-size: var(--fs-3xl);
+  font-size: var(--fs-4xl);
   font-weight: var(--fw-bold);
-  line-height: 1.14;
+  line-height: 1.08;
   letter-spacing: var(--track-tight);
   color: var(--text-primary);
-  max-width: 20ch;
-  margin-bottom: var(--s-9);
+  max-width: 22ch;
   text-wrap: balance;
 }
 
@@ -776,15 +864,119 @@
    Market Pulse
    -------------------------------------------------------------------------- */
 
+/* -----------------------------------------------------------------------------
+   Market Pulse
+
+   Recomposed around the question the page exists to answer. The heat map is
+   still the structural view of the market, but it no longer occupies two thirds
+   of the screen on its own: the leadership band answers "what is leading" before
+   any chart, the sector table sits beside the map at equal weight, and the three
+   mover lists run across the foot rather than hiding behind tabs.
+   -------------------------------------------------------------------------- */
+
+.panel-leadership {
+  margin: var(--s-6) var(--page-pad) 0;
+}
+
+.leadership {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(200px, 0.6fr);
+  gap: var(--s-12);
+  align-items: start;
+}
+
+.leadership-group {
+  min-width: 0;
+}
+
+.leadership-group .label {
+  display: block;
+  margin-bottom: var(--s-5);
+}
+
+.leadership-group.is-leaders .label {
+  color: var(--pos);
+}
+
+.leadership-group.is-laggards .label {
+  color: var(--neg);
+}
+
+.leadership-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.leadership-item {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-5);
+  padding: var(--s-3) 0;
+}
+
+.leadership-body {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-5);
+  min-width: 0;
+}
+
+.leadership-name {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+
+.leadership-weight {
+  flex: none;
+}
+
+.leadership-change {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.leadership-breadth {
+  padding-left: var(--s-12);
+  border-left: var(--hairline) solid var(--separator-faint);
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+
+.leadership-breadth .breadth {
+  width: 100%;
+}
+
 .pulse-grid {
   display: grid;
   gap: var(--grid-gap);
-  padding: var(--s-6) var(--page-pad) var(--s-12);
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  padding: var(--s-7) var(--page-pad) var(--s-12);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-areas:
-    'heat sectors'
-    'heat gainers';
+    'heat heat sectors'
+    'gainers losers active';
   align-items: stretch;
+}
+
+.panel-movers.is-gainers {
+  grid-area: gainers;
+}
+.panel-movers.is-losers {
+  grid-area: losers;
+}
+.panel-movers.is-active {
+  grid-area: active;
+}
+
+/* The sector table shares its row with the heat map, so the per-sector laggards
+   have nowhere to go. The leadership band above already answers that question
+   at the page level. */
+.view-pulse .col-laggards {
+  display: none;
 }
 
 .panel-heat {
@@ -793,12 +985,15 @@
 .panel-sectors {
   grid-area: sectors;
 }
-.view-pulse .panel-movers {
-  grid-area: gainers;
-}
+/* Tall enough to be the structural view of the market, short enough that the
+   sector table beside it and the mover lists below it are all on screen at
+   once — which is the whole point of the recomposition. */
 .view-pulse .panel-heat {
-  min-height: 600px;
+  min-height: 460px;
 }
+
+/* No max-height: a list clipped mid-row looks like a rendering fault, and
+   eight rows is a deliberate length rather than an arbitrary one. */
 
 .breadth {
   display: flex;
@@ -877,9 +1072,11 @@
   gap: var(--s-5);
 }
 
+/* `auto-fit`, not `auto-fill`: a category with four series should spread across
+   the panel rather than huddle on the left with a third of the width empty. */
 .macro-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: var(--grid-gap);
 }
 
@@ -960,14 +1157,30 @@
 
 /* -----------------------------------------------------------------------------
    Company Intelligence
+
+   Identity, price, key statistics, the chart and the section tabs are one sheet
+   of material. Before this they were five stacked elements on the canvas, which
+   read as a page someone assembled rather than a header someone designed.
    -------------------------------------------------------------------------- */
 
+.company-header {
+  margin: var(--s-7) var(--page-pad) 0;
+  background-color: var(--surface);
+  background-image: var(--surface-sheen);
+  border-radius: var(--r-2xl) var(--r-2xl) 0 0;
+  box-shadow: var(--shadow-1), var(--highlight-top);
+  overflow: hidden;
+}
+
+/* Four columns on one line: who it is, what it is worth, what it is doing, and
+   the one action. Four items over two rows made the Follow button look stranded
+   and put a band of empty sheet above the chart. */
 .company-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: start;
   gap: var(--s-12);
-  padding: var(--s-11) var(--page-pad) var(--s-9);
+  padding: var(--s-11) var(--s-12) var(--s-8);
 }
 
 .company-identity {
@@ -1068,8 +1281,30 @@
   padding-bottom: var(--s-3);
 }
 
+/* The chart is inside the header sheet now, so it uses the sheet's own gutter
+   rather than the page gutter. */
+.company-header .chart-panel.is-bare .chart-stage {
+  margin: var(--s-4) var(--s-12) var(--s-7);
+}
+
+.company-header .chart-toolbar {
+  padding: var(--s-6) var(--s-12);
+}
+
+.company-header .tabs.is-underlined {
+  padding: 0 var(--s-12);
+  border-bottom: none;
+}
+
+/* The section below continues the header's sheet rather than floating free of
+   it: same width, same material, closed at the bottom. */
 .company-tabpanel {
-  padding: var(--s-11) var(--page-pad) var(--s-16);
+  margin: 0 var(--page-pad) var(--s-12);
+  padding: var(--s-11) var(--s-12) var(--s-14);
+  background: var(--surface);
+  border-radius: 0 0 var(--r-2xl) var(--r-2xl);
+  box-shadow: var(--shadow-1);
+  border-top: var(--hairline) solid var(--separator);
   min-height: 340px;
 }
 
@@ -1254,7 +1489,7 @@
 }
 
 .qoe-severity {
-  font-size: 9.5px;
+  font-size: var(--fs-2xs);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.045em;
   text-transform: uppercase;
@@ -2108,4 +2343,86 @@
   background: var(--surface-well);
   padding: 2px 6px;
   border-radius: var(--r-xs);
+}
+
+/* -----------------------------------------------------------------------------
+   Macro range context
+
+   Six columns, no boxes: name, level, one-month move, one-year move, position
+   within the full history, percentile. The range bar carries the answer to
+   "is that high?" — which is the question a level cannot answer alone.
+   -------------------------------------------------------------------------- */
+
+.range-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.range-row {
+  display: grid;
+  grid-template-columns:
+    minmax(120px, 1.1fr) minmax(72px, auto) minmax(64px, auto) minmax(64px, auto)
+    minmax(160px, 2fr) 44px;
+  align-items: center;
+  gap: var(--s-8);
+  padding: var(--s-6) var(--panel-pad-x);
+  border-bottom: var(--hairline) solid var(--separator-faint);
+  transition: background var(--t-instant) linear;
+}
+
+.range-row:last-child {
+  border-bottom: none;
+}
+
+.range-row:hover {
+  background: var(--fill-hover);
+}
+
+.range-row-name {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+
+.range-row-value {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-row-delta {
+  font-size: var(--fs-sm);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-row-track {
+  min-width: 0;
+}
+
+.range-row-rank {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* -----------------------------------------------------------------------------
+   Macro workspace rhythm
+
+   Three tiers down the page: the history chart is the subject, the series cards
+   are the current prints, the range table is context. Their panel treatments
+   differ so the hierarchy is felt rather than read.
+   -------------------------------------------------------------------------- */
+
+.panel-macro-history {
+  min-height: 440px;
+}
+
+.panel-macro-history .panel-body {
+  min-height: 0;
+}
+
+.panel-macro-ranges {
+  background-image: none;
 }

@@ -293,7 +293,20 @@ legible, which is the question the panel exists to answer.
 to mean market weight; a grid of equal tiles says a 3% sector matters as much
 as a 32% one. Colour intensity is `tanh`-clipped against a ±2.4% reference with
 a low ceiling: most sessions move sectors under 1%, and a scale that saturates
-there paints an ordinary day as a wall of colour carrying no information.
+there paints an ordinary day as a wall of colour carrying no information. A
+tile shows its full name, a conventional abbreviation, or nothing — never a
+fragment.
+
+**Multi-series time chart.** The macro workspace's instrument. Series keep
+their own dates and frequencies — nothing is resampled, because resampling
+invents observations that were never published — and the crosshair reports each
+series' most recent print at or before the hovered date, which is what the
+number would have been that day. Series sharing a unit and a comparable
+magnitude plot in native units; otherwise every series is rebased to 100 and
+the panel says so. It opens on the longest window every series actually covers,
+so a one-year daily series is never crushed into the right-hand fifth of a
+five-year chart. Colour here identifies a series and is drawn from a palette
+deliberately outside the green/red money vocabulary.
 
 Axis ticks come from the 1 / 2 / 2.5 / 5 / 10 family, so labels read `4.20`
 rather than `4.1873`. Time-tick granularity and label format are chosen from
@@ -315,15 +328,23 @@ density and precision a capital-markets tool needs. The default appearance is
 `src/styles/tokens.css` is the single source of truth. Components reference
 tokens; they never hard-code a colour, radius or duration.
 
-- **The canvas is not white.** `#f4f7fb` — a soft blue-grey ground that white
+- **Five layers, felt not seen.** Canvas → navigation material → primary
+  surface → secondary surface → floating. The reader should be able to tell
+  which layer anything is on without ever looking for a border.
+- **The canvas is not white.** `#eff3f9` — a soft blue-grey ground that white
   surfaces can sit on and read as surfaces. Pure white panels on a pure white
   page have nothing to lift away from.
-- **Layering is material, not chrome.** Panels are white surfaces with a
+- **Layering is material, not chrome.** Panels are white surfaces carrying a
   two-part shadow (a tight contact shadow plus a wide ambient one, both tinted
-  with the text hue) and **no border**. The sidebar and top bar are translucent
-  materials with a backdrop blur, with opaque fallbacks under `@supports`.
+  with the text hue), a one-pixel top highlight, a near-imperceptible vertical
+  sheen, and **no border**. The sidebar and top bar are translucent materials
+  with a backdrop blur and opaque `@supports` fallbacks, separated from the
+  workspace by a cast shadow rather than a rule.
 - **Lines are hairlines that divide.** 0.5px separators between rows and
   sections. If a border reads as a box, it is wrong.
+- **11px is the floor.** Nothing may be smaller, and 11px is reserved for chips
+  and superscripts that are never the thing you came to read. Axis labels,
+  timestamps and metadata start at 12.
 - **Colour is information.** A restrained system blue means actionable. Green
   and red mean direction of money and are deliberately quiet — they should
   communicate movement, not dominate the page. Amber means attention. Nothing
@@ -339,6 +360,25 @@ tokens; they never hard-code a colour, radius or duration.
   controls, 7–9px on small controls.
 - **Motion is fast and purposeful** — 70–260ms, and honours
   `prefers-reduced-motion`.
+
+### Composition
+
+Three rules decide layout, and they matter more than any single component:
+
+1. **Hierarchy is size, whitespace and typography — never more borders.** On
+   Home the eye should travel market state → Today's Read → market structure →
+   primary chart → movers and news → macro, portfolio and company. Panels that
+   are not equally important are not equally sized.
+2. **A page is composed, not filled.** Empty canvas is welcome when it is
+   deliberate. A screen that is 70% empty because a panel had nothing to put
+   there is a composition fault, and the answer is either to use the data
+   already present more intelligently (the Macro history chart, the Market
+   Pulse leadership band) or to state plainly what will populate it.
+3. **Nothing is ever shown truncated to a fragment.** A heat-map tile renders
+   its full name, a real abbreviation, or nothing at all; a table column wraps
+   or is dropped; a list scrolls rather than clipping mid-row. "Real …" and
+   "Ut…" carry less information than an empty tile with a tooltip, and they
+   make the application look broken.
 
 Appearance (light / dark / system) and density (compact / default /
 comfortable) are user settings applied as `data-theme` and `data-density` on

@@ -127,6 +127,67 @@ export function intensity(changePct: number, saturateAt: number): number {
   return Math.min(1, Math.abs(Math.tanh(changePct / saturateAt)))
 }
 
+/**
+ * Whether `text` fits in `px` of width at `fontPx`, allowing for the tile's
+ * horizontal padding.
+ *
+ * An estimate rather than a measurement: laying out a hidden node per tile to
+ * measure it would cost a layout pass for every block on every resize, and a
+ * conservative average advance width of 0.56em is close enough for a decision
+ * whose only two outcomes are "show it" and "don't".
+ */
+function fits(text: string, px: number, fontPx: number): boolean {
+  return text.length * fontPx * 0.56 <= px - 18
+}
+
+/**
+ * Conventional short forms for the eleven GICS sectors.
+ *
+ * Bare initials are not good enough here: Consumer Staples and Communication
+ * Services both reduce to "CS", and a heat map that labels two different tiles
+ * identically is worse than one that labels neither.
+ */
+const SECTOR_SHORT: Record<string, string> = {
+  'Information Technology': 'Tech',
+  'Consumer Discretionary': 'Cons. Disc.',
+  'Consumer Staples': 'Staples',
+  'Communication Services': 'Comms',
+  'Health Care': 'Health',
+  'Real Estate': 'Real Est.',
+  Financials: 'Fin.',
+  Industrials: 'Indust.',
+  Utilities: 'Util.',
+  Materials: 'Mat.',
+  Energy: 'Enrg.',
+}
+
+/** Initials for a multi-word name — "Basic Materials" becomes "BM". */
+function initials(label: string): string {
+  return label
+    .split(/[\s/&-]+/)
+    .filter((word) => word.length > 0 && /[A-Za-z]/.test(word[0] as string))
+    .map((word) => (word[0] as string).toUpperCase())
+    .join('')
+}
+
+/**
+ * The largest honest label for a tile of this width: the full name, else a real
+ * abbreviation, else nothing. Never a fragment.
+ */
+function labelFor(node: HeatMapNode, width: number): string | null {
+  if (fits(node.label, width, 12)) return node.label
+
+  // A ticker is already an abbreviation, and a shortened ticker is a lie.
+  if (/^[A-Z][A-Z.]{0,5}$/.test(node.key)) return null
+
+  const known = SECTOR_SHORT[node.label]
+  if (known !== undefined && fits(known, width, 12)) return known
+
+  const short = initials(node.label)
+  if (short.length >= 2 && fits(short, width, 12)) return short
+  return null
+}
+
 export function createHeatMap(options: HeatMapOptions = {}): {
   element: HTMLElement
   update: (root: HeatMapNode) => void
@@ -175,17 +236,20 @@ export function createHeatMap(options: HeatMapOptions = {}): {
 
     block.title = `${node.label}${node.sublabel ? ` — ${node.sublabel}` : ''}: ${fmtPct(node.changePct)}`
 
-    // Labels only where they will actually fit; a clipped label is worse than none.
-    const canLabel = rect.w > 46 && rect.h > 26
-    const canValue = rect.w > 56 && rect.h > 38
+    // A tile shows its full name, or a real abbreviation, or nothing at all.
+    // It never shows a fragment: "Real ..." and "Ut..." make the application
+    // look broken, and they carry less information than an empty tile plus a
+    // tooltip, which every tile has.
+    const label = labelFor(node, rect.w)
+    const canValue = rect.h > 38 && fits(fmtPct(node.changePct), rect.w, 12)
 
-    if (canLabel) {
+    if (label !== null && rect.h > 24) {
       const inner = document.createElement('span')
       inner.className = 'heat-block-body'
 
       const name = document.createElement('span')
-      name.className = 'heat-block-label truncate'
-      name.textContent = node.label
+      name.className = 'heat-block-label'
+      name.textContent = label
       inner.appendChild(name)
 
       if (canValue) {

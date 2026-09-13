@@ -46,9 +46,9 @@ const VIEWPORTS = [
 const ROUTES = [
   { name: 'home', path: '/', full: true },
   { name: 'pulse', path: '/pulse', full: true },
-  { name: 'macro-rates', path: '/macro/rates' },
-  { name: 'macro-inflation', path: '/macro/inflation' },
-  { name: 'company-cat', path: '/company/CAT' },
+  { name: 'macro-rates', path: '/macro/rates', full: true },
+  { name: 'macro-inflation', path: '/macro/inflation', full: true },
+  { name: 'company-cat', path: '/company/CAT', full: true },
   { name: 'company-landing', path: '/company' },
   { name: 'watchlists', path: '/watchlists' },
   { name: 'portfolio', path: '/portfolio' },

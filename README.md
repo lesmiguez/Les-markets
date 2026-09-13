@@ -43,7 +43,7 @@ not one, in production or in development. See
 | `npm run dev` | Build, serve, and rebuild on change |
 | `npm run build` | Production bundle into `dist/` |
 | `npm start` | Serve the built bundle and the API |
-| `npm test` | Run the test suite (309 tests) |
+| `npm test` | Run the test suite (328 tests) |
 | `npm run typecheck` | `tsc --noEmit` over `src/`, `server/` and `tests/` |
 | `npm run verify` | typecheck + test + build |
 | `npm run qa:screens` | Capture every screen at seven viewports into `qa/screens/` |
@@ -56,8 +56,8 @@ not one, in production or in development. See
 | Screen | State |
 | --- | --- |
 | **Home** | Market strip, Today's Read with ranked themes, heat map, primary chart, equity indices, movers, news, yield curve, portfolio exposure, company entry |
-| **Market Pulse** | Full-height heat map at three granularities, sector table with leaders and laggards, breadth |
-| **Macro** | Seven categories; Treasury par curve with 1D/1W/1M/1Y comparisons, spreads, and a catalogue of ~30 series |
+| **Market Pulse** | Leadership band (leading, lagging, breadth), heat map at three granularities, sector table, and the gainers / losers / most-active lists side by side |
+| **Macro** | Seven categories, each with a multi-series history chart, current prints, and where every series sits in its own range; Rates leads with the Treasury par curve and 1D/1W/1M/1Y comparisons |
 | **Company Intelligence** | Header, chart, snapshot, full financial statements (annual / quarterly / TTM), valuation, quality of earnings, filings, news |
 | **Watchlists** | Multiple persistent lists with price, valuation and thesis status |
 | **Portfolio** | Lots → positions, summary, allocation by sector / industry / company |
@@ -109,7 +109,7 @@ maintaining them is on whoever maintains this.
   transitive dependency that can change under it.
 - **No framework idioms in the visual system.** Nothing in the interface looks
   like a component library, because there is no component library.
-- **It starts instantly and stays small.** ~177 kB of JavaScript and ~80 kB of
+- **It starts instantly and stays small.** ~190 kB of JavaScript and ~103 kB of
   CSS, minified, for the whole application.
 
 The runtime that makes this practical is Node 22 (type stripping, test runner,

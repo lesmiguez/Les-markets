@@ -72,10 +72,16 @@
   flex-direction: column;
   min-height: 0;
   background: var(--material-sidebar-opaque);
-  border-right: var(--hairline) solid var(--separator);
   overflow: hidden;
   position: relative;
   z-index: var(--z-shell);
+  /* No border. The sidebar is separated from the workspace by a shadow cast
+     onto the canvas — the way a panel in a native window is — rather than by a
+     drawn line. The inset highlight on the right edge is the lit edge of the
+     material itself. */
+  box-shadow:
+    1px 0 0 rgb(16 24 40 / 0.05),
+    6px 0 18px -12px rgb(16 24 40 / 0.16);
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -86,52 +92,69 @@
   }
 }
 
+:root[data-theme='dark'] .sidebar {
+  box-shadow:
+    1px 0 0 rgb(255 255 255 / 0.05),
+    6px 0 18px -12px rgb(0 0 0 / 0.5);
+}
+
+/* -----------------------------------------------------------------------------
+   Brand
+
+   LES | Markets, not LES | MARKETS. The all-caps lockup read as an institution's
+   acronym; mixed case reads as a masthead, which is what this is. LES stays
+   capitalised because it is initials; "Markets" is a word and is set as one.
+
+   The two halves share a size and an optical baseline and differ only in
+   weight and colour, so the rule between them separates without dividing.
+   -------------------------------------------------------------------------- */
+
 .brand {
-  padding: var(--s-9) var(--s-9) var(--s-8);
+  padding: var(--s-10) var(--s-9) var(--s-8);
 }
 
 .brand-mark {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-3);
   border-radius: var(--r-md);
 }
 
 .brand-word {
   display: flex;
   align-items: baseline;
-  gap: var(--s-4);
+  gap: var(--s-5);
   white-space: nowrap;
 }
 
 .brand-les {
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 19px;
   font-weight: var(--fw-bold);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   color: var(--text-primary);
 }
 
 .brand-rule {
   width: var(--hairline);
   align-self: stretch;
-  margin: 3px 0;
+  margin: 4px 0 2px;
   background: var(--separator-strong);
   flex: none;
 }
 
 .brand-markets {
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 19px;
   font-weight: var(--fw-regular);
-  letter-spacing: 0.02em;
+  letter-spacing: -0.004em;
   color: var(--text-secondary);
 }
 
 .brand-tagline {
   font-size: var(--fs-2xs);
   font-weight: var(--fw-semibold);
-  letter-spacing: 0.11em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-quaternary);
   white-space: nowrap;
@@ -186,8 +209,11 @@
   color: var(--text-primary);
 }
 
+/* The selected row is a filled capsule, the way a native source list marks
+   selection — tone and a faint lit edge, never a bar or an outline. */
 .nav-item.is-active {
   background: var(--fill-selected);
+  box-shadow: var(--highlight-top);
   color: var(--accent);
   font-weight: var(--fw-medium);
 }
@@ -226,19 +252,26 @@
   transition: opacity var(--t-fast) var(--ease-out);
 }
 
+/* A phase badge says "this destination exists but is not built yet". That is
+   worth one glance and no more, so it carries no fill of its own and sits at
+   the quietest text tier — visible when you look for it, invisible when you
+   are navigating. */
 .nav-item-phase {
-  font-size: 9.5px;
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.03em;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.02em;
   color: var(--text-quaternary);
-  background: var(--fill-hover);
-  padding: 2px 5px;
-  border-radius: var(--r-xs);
+  opacity: 0.7;
+  transition: opacity var(--t-fast) var(--ease-out);
+}
+
+.nav-item:hover .nav-item-phase {
+  opacity: 1;
 }
 
 .nav-item.is-active .nav-item-phase {
   color: var(--accent);
-  background: rgb(11 107 214 / 0.12);
+  opacity: 0.75;
 }
 
 .nav-item:hover .nav-item-key,
@@ -301,7 +334,17 @@
   gap: var(--s-8);
   padding: 0 var(--s-9);
   background: var(--material-bar-opaque);
-  border-bottom: var(--hairline) solid var(--separator);
+  /* Like the sidebar: a cast shadow rather than a rule, so the bar reads as a
+     sheet of material floating over the scrolling canvas. */
+  box-shadow:
+    0 1px 0 rgb(16 24 40 / 0.045),
+    0 6px 16px -14px rgb(16 24 40 / 0.4);
+}
+
+:root[data-theme='dark'] .topbar {
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.05),
+    0 6px 16px -14px rgb(0 0 0 / 0.7);
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -327,18 +370,24 @@
   justify-self: center;
 }
 
+/* Spotlight, not a search box. A translucent well over the bar material, a
+   full-radius capsule, and on focus a raised white sheet with a soft halo —
+   the control lifts toward the reader rather than drawing a blue outline. */
 .command-field {
   display: flex;
   align-items: center;
   gap: var(--s-5);
-  height: 34px;
-  padding: 0 var(--s-4) 0 var(--s-6);
+  height: 36px;
+  padding: 0 var(--s-4) 0 var(--s-7);
   background: var(--surface-well);
   border-radius: var(--r-lg);
-  box-shadow: inset 0 0 0 var(--hairline) rgb(16 24 40 / 0.06);
+  box-shadow:
+    inset 0 0 0 var(--hairline) rgb(16 24 40 / 0.07),
+    inset 0 1px 2px rgb(16 24 40 / 0.035);
   transition:
     background var(--t-fast) var(--ease-out),
-    box-shadow var(--t-fast) var(--ease-out);
+    box-shadow var(--t-base) var(--ease-out),
+    transform var(--t-base) var(--ease-out);
 }
 
 .command-field:hover {
@@ -348,9 +397,13 @@
 .command.is-open .command-field,
 .command-field:focus-within {
   background: var(--surface);
+  box-shadow: var(--shadow-2), var(--highlight-top), var(--focus-ring);
+}
+
+:root[data-theme='dark'] .command-field {
   box-shadow:
-    inset 0 0 0 1px var(--accent),
-    var(--focus-ring);
+    inset 0 0 0 var(--hairline) rgb(255 255 255 / 0.07),
+    inset 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
 .command-icon {
@@ -403,7 +456,7 @@ kbd {
   z-index: var(--z-dropdown);
   background: var(--surface-raised);
   border-radius: var(--r-xl);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--shadow-popover), var(--highlight-top);
   overflow: hidden;
   max-height: 62vh;
   overflow-y: auto;
@@ -447,7 +500,7 @@ kbd {
 }
 
 .command-suggestion-kind {
-  font-size: 9.5px;
+  font-size: var(--fs-2xs);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.06em;
   color: var(--text-quaternary);
@@ -660,7 +713,7 @@ kbd {
 }
 
 .status-demo-badge {
-  font-size: 9.5px;
+  font-size: var(--fs-2xs);
   font-weight: var(--fw-bold);
   letter-spacing: 0.08em;
   color: var(--prov-demo);

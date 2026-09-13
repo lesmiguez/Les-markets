@@ -14,16 +14,19 @@
 import { h } from '../core/dom.ts'
 import { onCleanup, signal } from '../core/signal.ts'
 import { createResource } from '../core/async.ts'
-import { fmtCompact, fmtDate, fmtPrice } from '../core/format.ts'
+import { EMPTY, fmtCompact, fmtDate, fmtPrice } from '../core/format.ts'
 import type { Router } from '../core/router.ts'
 import type { MacroCategory, MacroSeries } from '../domain/types.ts'
 import { api } from '../providers/client.ts'
+import { extent, percentileRank } from '../calc/series.ts'
 import { sparkline } from '../charts/sparkline.ts'
 import { panel } from '../components/panel.ts'
 import { emptyState, errorState, skeletonRows } from '../components/states.ts'
 import { provenanceChip } from '../components/provenance.ts'
+import { rangeBar } from '../components/value.ts'
 import { hasTopic, teachButton } from '../components/teach.ts'
 import { yieldCurvePanel } from '../panels/curve.ts'
+import { macroHistoryPanel } from '../panels/macroHistory.ts'
 
 const CATEGORIES: Array<{ id: MacroCategory; label: string; blurb: string }> = [
   { id: 'rates', label: 'Rates', blurb: 'The curve, policy expectations and credit spreads.' },
@@ -129,6 +132,66 @@ function seriesCard(series: MacroSeries): HTMLElement {
   )
 }
 
+/**
+ * One row of range context.
+ *
+ * The question a level answers on its own is "what is it?". The question this
+ * row answers is "is that high?" — which is the one a reader actually has, and
+ * which the current print cannot answer without its own distribution behind it.
+ */
+function rangeRow(series: MacroSeries): HTMLElement | null {
+  const latest = series.latest
+  if (!latest) return null
+
+  const values = series.observations.map((o) => o.value)
+  const span = extent(values)
+  if (!span) return null
+
+  const rank = percentileRank(values, latest.value)
+
+  // A month and a year back, measured in observations rather than in days, so a
+  // quarterly series steps by quarters and a daily one by trading days.
+  const perYear: Record<string, number> = {
+    daily: 252,
+    weekly: 52,
+    monthly: 12,
+    quarterly: 4,
+    annual: 1,
+  }
+  const periods = perYear[series.meta.frequency] ?? 12
+  const back = (n: number): number | null => {
+    const index = values.length - 1 - n
+    return index >= 0 ? (values[index] as number) : null
+  }
+  const monthAgo = back(Math.max(1, Math.round(periods / 12)))
+  const yearAgo = back(periods)
+
+  const delta = (prior: number | null): HTMLElement =>
+    h('span', {
+      class: `range-row-delta num ${prior === null ? 'flat' : changeClass(series, latest.value - prior)}`,
+      text: prior === null ? EMPTY : formatChange(series, latest.value - prior),
+    })
+
+  return h(
+    'div',
+    { class: 'range-row' },
+    h('span', { class: 'range-row-name truncate', text: series.meta.shortName }),
+    h('span', { class: 'range-row-value num', text: formatValue(series, latest.value) }),
+    delta(monthAgo),
+    delta(yearAgo),
+    h(
+      'div',
+      { class: 'range-row-track' },
+      rangeBar(latest.value, span[0], span[1], { showLabels: true }),
+    ),
+    h('span', {
+      class: 'range-row-rank num meta',
+      title: 'Percentile of the current print within the history served.',
+      text: rank === null ? EMPTY : `${rank.toFixed(0)}th`,
+    }),
+  )
+}
+
 export function macroView(router: Router<unknown>): HTMLElement {
   const path = router.location().path
   const fromPath = path.split('/')[2] as MacroCategory | undefined
@@ -184,7 +247,14 @@ export function macroView(router: Router<unknown>): HTMLElement {
       ),
     ),
 
+    // Rates leads with the curve; every other category leads with its history.
     () => (category() === 'rates' ? yieldCurvePanel({ area: 'curve', full: true }) : null),
+
+    macroHistoryPanel({
+      series: () => resource.data() ?? [],
+      categoryLabel: () => active().label,
+      loading: () => resource.state().data === null && resource.state().status === 'loading',
+    }),
 
     panel({ title: () => `${active().label} series`, className: 'panel-macro-series' }, () => {
       const state = resource.state()
@@ -210,5 +280,28 @@ export function macroView(router: Router<unknown>): HTMLElement {
       }
       return h('div', { class: 'macro-grid' }, ...state.data.map(seriesCard))
     }),
+
+    panel(
+      {
+        eyebrow: 'Context',
+        title: 'Where each series sits in its own range',
+        meta: h('span', {
+          class: 'meta',
+          text: 'Position of the current print within the full history this provider serves, with the move over one month and one year.',
+        }),
+        className: 'panel-macro-ranges',
+        flush: true,
+      },
+      () => {
+        const state = resource.state()
+        if (state.data === null) return skeletonRows(5, { height: 26 })
+        if (state.data.length === 0) return null
+        return h(
+          'div',
+          { class: 'range-rows' },
+          ...state.data.map(rangeRow).filter((row): row is HTMLElement => row !== null),
+        )
+      },
+    ),
   )
 }

@@ -42,29 +42,36 @@ export function pulseView(router: Router<unknown>): HTMLElement {
         class: `cell-num num ${direction(sector.changePct)}`,
         text: fmtPct(sector.changePct),
       }),
+      // Two names, not four. The table now shares its row with the heat map,
+      // and the sector-level leading/lagging question is answered by the
+      // leadership band above rather than by this column.
       h(
         'td',
         { class: 'cell-constituents' },
-        ...(sector.leaders ?? []).map((leader) =>
-          h(
-            'a',
-            { class: 'constituent is-up', attr: { href: `/company/${leader.symbol}` } },
-            h('span', { class: 'ticker', text: leader.symbol }),
-            h('span', { class: 'num up', text: fmtPct(leader.changePct) }),
+        ...(sector.leaders ?? [])
+          .slice(0, 2)
+          .map((leader) =>
+            h(
+              'a',
+              { class: 'constituent is-up', attr: { href: `/company/${leader.symbol}` } },
+              h('span', { class: 'ticker', text: leader.symbol }),
+              h('span', { class: 'num up', text: fmtPct(leader.changePct) }),
+            ),
           ),
-        ),
       ),
       h(
         'td',
         { class: 'cell-constituents col-laggards' },
-        ...(sector.laggards ?? []).map((laggard) =>
-          h(
-            'a',
-            { class: 'constituent is-down', attr: { href: `/company/${laggard.symbol}` } },
-            h('span', { class: 'ticker', text: laggard.symbol }),
-            h('span', { class: 'num down', text: fmtPct(laggard.changePct) }),
+        ...(sector.laggards ?? [])
+          .slice(0, 2)
+          .map((laggard) =>
+            h(
+              'a',
+              { class: 'constituent is-down', attr: { href: `/company/${laggard.symbol}` } },
+              h('span', { class: 'ticker', text: laggard.symbol }),
+              h('span', { class: 'num down', text: fmtPct(laggard.changePct) }),
+            ),
           ),
-        ),
       ),
     )
 
@@ -105,10 +112,75 @@ export function pulseView(router: Router<unknown>): HTMLElement {
     )
   }
 
+  /**
+   * The leadership band.
+   *
+   * The page's opening answer, before any chart: which sectors are carrying the
+   * tape and which are dragging on it, with the index weight that says whether
+   * the move matters. Built entirely from the sector data the table below
+   * already uses — no new request, no new calculation.
+   */
+  const leadership = (): HTMLElement => {
+    const data = sectors.data()
+    if (!data || data.length === 0) {
+      return h('div', { class: 'leadership' }, skeletonRows(1, { height: 54, widths: [100] }))
+    }
+
+    const ranked = [...data].sort((a, b) => b.changePct - a.changePct)
+    const leaders = ranked.slice(0, 3)
+    const laggards = ranked.slice(-3).reverse()
+
+    const entry = (sector: SectorPerformance): HTMLElement =>
+      h(
+        'div',
+        { class: `leadership-item is-${direction(sector.changePct)}` },
+        h('span', { class: 'sector-swatch', data: { sector: sector.key } }),
+        h(
+          'div',
+          { class: 'leadership-body' },
+          h('span', { class: 'leadership-name truncate', text: sector.name }),
+          h('span', {
+            class: 'leadership-weight meta',
+            text: `${(sector.weight * 100).toFixed(1)}% of index`,
+          }),
+        ),
+        h('span', {
+          class: `leadership-change num ${direction(sector.changePct)}`,
+          text: fmtPct(sector.changePct),
+        }),
+      )
+
+    const group = (label: string, items: SectorPerformance[], kind: string): HTMLElement =>
+      h(
+        'div',
+        { class: `leadership-group is-${kind}` },
+        h('span', { class: 'label', text: label }),
+        h('div', { class: 'leadership-items' }, ...items.map(entry)),
+      )
+
+    return h(
+      'div',
+      { class: 'leadership' },
+      group('Leading', leaders, 'leaders'),
+      group('Lagging', laggards, 'laggards'),
+      h('div', { class: 'leadership-breadth' }, breadth()),
+    )
+  }
+
   return h(
     'div',
     { class: 'view view-pulse' },
     marketStrip(),
+
+    panel(
+      {
+        eyebrow: 'Market Pulse',
+        title: 'What is leading and what is lagging',
+        className: 'panel-leadership',
+      },
+      () => leadership(),
+    ),
+
     h(
       'div',
       { class: 'pulse-grid' },
@@ -119,7 +191,7 @@ export function pulseView(router: Router<unknown>): HTMLElement {
           title: 'Sector performance',
           area: 'sectors',
           className: 'panel-sectors',
-          meta: () => breadth(),
+          flush: true,
         },
         () => {
           const state = sectors.state()
@@ -160,7 +232,12 @@ export function pulseView(router: Router<unknown>): HTMLElement {
         },
       ),
 
-      moversPanel({ area: 'gainers', limit: 10 }),
+      // Three lists, not one tabbed list. "What is leading, lagging and
+      // changing" is a single question, and answering it should not require
+      // three clicks.
+      moversPanel({ area: 'gainers', limit: 8, fixed: 'gainers' }),
+      moversPanel({ area: 'losers', limit: 8, fixed: 'losers' }),
+      moversPanel({ area: 'active', limit: 8, fixed: 'active' }),
     ),
   )
 }

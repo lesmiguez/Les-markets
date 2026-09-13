@@ -32,23 +32,50 @@
      need something to sit *on*, and a white-on-white interface has no depth to
      work with. Panels are white and lift off that ground by a shadow so soft
      it reads as material rather than as an effect.
+
+     Five layers, and the user should feel all five without ever looking for a
+     border:
+       1  canvas            the ground everything sits on
+       2  navigation        a translucent material over the ground
+       3  primary surface   white panels, lifted by shadow
+       4  secondary surface tonal recesses inside a panel
+       5  floating          popovers and menus, well clear of everything
+     The canvas is deliberately a touch deeper than a white panel needs it to
+     be. That extra two per cent of tone is what makes layer 3 read as material
+     rather than as a rectangle drawn on paper.
      ------------------------------------------------------------------------ */
-  --canvas: #f4f7fb;
-  --canvas-deep: #eef2f8; /* behind grouped content, chart gutters */
+  --canvas: #eff3f9;
+  --canvas-deep: #e7ecf4; /* behind grouped content, chart gutters */
 
   --surface: #ffffff; /* panels, the primary reading surface */
   --surface-raised: #ffffff; /* popovers, menus, tooltips */
-  --surface-secondary: #fafbfd; /* nested surfaces, table headers */
-  --surface-well: #eef1f7; /* inputs, segmented tracks, wells */
-  --surface-sunken: #e9edf4; /* chart plot grounds, progress tracks */
+  --surface-secondary: #f7f9fc; /* nested surfaces, table headers */
+  --surface-well: #edf0f6; /* inputs, segmented tracks, wells */
+  --surface-sunken: #e6ebf3; /* chart plot grounds, progress tracks */
+
+  /* A near-imperceptible vertical sheen on large surfaces. At these values it
+     is not seen as a gradient; it is seen as the surface not being flat. */
+  --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 120px);
+  --surface-sheen-strong: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.92),
+    rgb(248 250 253 / 0.4) 45%,
+    rgb(244 247 252 / 0.55)
+  );
+
+  /* A one-pixel top highlight. On a white surface over a tinted canvas this is
+     what gives an edge its material quality rather than its outline. */
+  --highlight-top: inset 0 1px 0 rgb(255 255 255 / 0.9);
 
   /* Translucent materials. `backdrop-filter` is progressive enhancement —
      each falls back to an opaque colour below. */
-  --material-sidebar: rgb(247 249 253 / 0.78);
-  --material-sidebar-opaque: #f7f9fd;
-  --material-bar: rgb(255 255 255 / 0.72);
-  --material-bar-opaque: #fdfdfe;
+  --material-sidebar: rgb(246 249 253 / 0.72);
+  --material-sidebar-opaque: #f6f9fd;
+  --material-bar: rgb(252 253 255 / 0.68);
+  --material-bar-opaque: #fcfdff;
+  --material-control: rgb(255 255 255 / 0.66);
   --material-blur: saturate(180%) blur(20px);
+  --material-blur-light: saturate(160%) blur(12px);
 
   /* Interaction fills, layered over whatever is beneath */
   --fill-hover: rgb(16 24 40 / 0.035);
@@ -107,6 +134,21 @@
   --warn-soft: rgb(184 121 31 / 0.12);
 
   /* ---------------------------------------------------------------------------
+     Multi-series chart palette
+
+     Six hues that stay distinguishable at a 1.5px stroke and never read as
+     "good" or "bad" — a macro chart must not imply a direction it has not been
+     asked about. The accent blue leads, because the first series in a category
+     is its subject.
+     ------------------------------------------------------------------------ */
+  --ts-0: #0b6bd6;
+  --ts-1: #3f9a94;
+  --ts-2: #b07ab8;
+  --ts-3: #b5883c;
+  --ts-4: #5a7799;
+  --ts-5: #a06b63;
+
+  /* ---------------------------------------------------------------------------
      Data provenance — a muted signal language that does not compete
      ------------------------------------------------------------------------ */
   --prov-live: #0b8a50;
@@ -134,18 +176,22 @@
     ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono',
     monospace;
 
-  /* Scale. Larger and more generous than a terminal, but still dense enough
-     that a table of forty rows is useful. */
-  --fs-2xs: 10.5px; /* provenance chips, superscripts */
-  --fs-xs: 11.5px; /* captions, timestamps, axis labels */
-  --fs-sm: 12.5px; /* dense table cells, secondary copy */
-  --fs-base: 13.5px; /* body, most of the interface */
-  --fs-md: 15px; /* panel titles, emphasised values */
-  --fs-lg: 17px; /* sub-headlines, key figures */
-  --fs-xl: 20px; /* section heroes */
-  --fs-2xl: 26px; /* page titles, large figures */
-  --fs-3xl: 32px; /* hero figures */
-  --fs-4xl: 40px; /* editorial headline */
+  /* Scale.
+     The floor is the important number here. Secondary text must stay
+     secondary, but nothing in a financial application should require the
+     reader to lean in: 11px is the smallest size anything is allowed to be,
+     and it is reserved for chips and superscripts that are never the thing you
+     came to read. Axis labels, timestamps and metadata start at 12. */
+  --fs-2xs: 11px; /* provenance chips, superscripts — the floor */
+  --fs-xs: 12px; /* captions, timestamps, axis labels */
+  --fs-sm: 13px; /* dense table cells, secondary copy */
+  --fs-base: 14px; /* body, most of the interface */
+  --fs-md: 15.5px; /* panel titles, emphasised values */
+  --fs-lg: 18px; /* sub-headlines, key figures */
+  --fs-xl: 21px; /* section heroes */
+  --fs-2xl: 27px; /* page titles, large figures */
+  --fs-3xl: 34px; /* hero figures */
+  --fs-4xl: 42px; /* editorial headline */
 
   --lh-tight: 1.12;
   --lh-snug: 1.3;
@@ -203,23 +249,27 @@
      one for the lift. Tinted with the text hue rather than pure black, which
      is what stops a light interface looking grey and dirty.
      ------------------------------------------------------------------------ */
-  --shadow-0: 0 0 0 var(--hairline) rgb(16 24 40 / 0.05);
+  --shadow-0: 0 0 0 var(--hairline) rgb(16 24 40 / 0.055);
   --shadow-1:
-    0 1px 1px rgb(16 24 40 / 0.035), 0 1px 3px rgb(16 24 40 / 0.045),
-    0 0 0 var(--hairline) rgb(16 24 40 / 0.035);
-  --shadow-2:
-    0 1px 2px rgb(16 24 40 / 0.04), 0 4px 12px -2px rgb(16 24 40 / 0.07),
+    0 1px 1px rgb(16 24 40 / 0.04), 0 2px 5px -1px rgb(16 24 40 / 0.055),
     0 0 0 var(--hairline) rgb(16 24 40 / 0.04);
+  --shadow-2:
+    0 1px 2px rgb(16 24 40 / 0.045), 0 6px 16px -3px rgb(16 24 40 / 0.085),
+    0 0 0 var(--hairline) rgb(16 24 40 / 0.045);
   --shadow-3:
-    0 2px 4px rgb(16 24 40 / 0.04), 0 12px 28px -6px rgb(16 24 40 / 0.1),
+    0 2px 4px rgb(16 24 40 / 0.045), 0 16px 34px -8px rgb(16 24 40 / 0.12),
     0 0 0 var(--hairline) rgb(16 24 40 / 0.05);
   --shadow-popover:
-    0 8px 32px -4px rgb(16 24 40 / 0.16), 0 2px 8px rgb(16 24 40 / 0.06),
+    0 10px 40px -6px rgb(16 24 40 / 0.18), 0 3px 10px rgb(16 24 40 / 0.07),
     0 0 0 var(--hairline) rgb(16 24 40 / 0.08);
-  --shadow-control: 0 1px 2px rgb(16 24 40 / 0.07), 0 0 0 var(--hairline) rgb(16 24 40 / 0.06);
+  --shadow-control:
+    0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 var(--hairline) rgb(16 24 40 / 0.07), var(--highlight-top);
 
-  --focus-ring: 0 0 0 3px rgb(11 107 214 / 0.3);
-  --focus-ring-inset: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(11 107 214 / 0.22);
+  /* A soft halo rather than a hard browser outline: one ring, no second edge
+     inside it, and low enough in contrast that it reads as the control being
+     live rather than as an error state. */
+  --focus-ring: 0 0 0 3.5px rgb(11 107 214 / 0.2);
+  --focus-ring-inset: inset 0 0 0 1px rgb(11 107 214 / 0.55), 0 0 0 4px rgb(11 107 214 / 0.16);
 
   /* ---------------------------------------------------------------------------
      Motion — quick, eased out, never decorative
@@ -270,8 +320,10 @@
   --panel-head-h: 42px;
   --page-pad: var(--s-8);
   --grid-gap: var(--s-5);
-  --fs-base: 13px;
-  --fs-sm: 12px;
+  /* Compact tightens the rhythm, not the legibility floor: these stay at or
+     above what the default scale used before this pass. */
+  --fs-base: 13.5px;
+  --fs-sm: 12.5px;
 }
 
 :root[data-density='comfortable'] {
@@ -315,19 +367,31 @@
 /* The palette itself is defined once and applied by both selectors below. */
 @media (prefers-color-scheme: dark) {
   :root[data-theme='system'] {
-    --canvas: #0d1017;
-    --canvas-deep: #090b11;
+    --canvas: #0c0f15;
+    --canvas-deep: #080a0f;
 
-    --surface: #161a23;
-    --surface-raised: #1c212c;
-    --surface-secondary: #131721;
+    --surface: #171b25;
+    --surface-raised: #1e232f;
+    --surface-secondary: #141822;
     --surface-well: #0f131b;
     --surface-sunken: #0b0e14;
 
-    --material-sidebar: rgb(19 23 31 / 0.8);
+    /* On a dark ground the sheen and the top highlight do the work shadow
+       cannot: they are how an edge reads as lit rather than as drawn. */
+    --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0) 120px);
+    --surface-sheen-strong: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.05),
+      rgb(255 255 255 / 0.012) 45%,
+      rgb(255 255 255 / 0)
+    );
+    --highlight-top: inset 0 1px 0 rgb(255 255 255 / 0.055);
+
+    --material-sidebar: rgb(19 23 31 / 0.76);
     --material-sidebar-opaque: #131721;
-    --material-bar: rgb(19 23 31 / 0.76);
-    --material-bar-opaque: #131721;
+    --material-bar: rgb(20 24 33 / 0.72);
+    --material-bar-opaque: #141821;
+    --material-control: rgb(255 255 255 / 0.05);
 
     --fill-hover: rgb(255 255 255 / 0.045);
     --fill-active: rgb(255 255 255 / 0.075);
@@ -364,6 +428,13 @@
     --warn: #d9a13f;
     --warn-soft: rgb(217 161 63 / 0.16);
 
+    --ts-0: #408cf5;
+    --ts-1: #4ec3bb;
+    --ts-2: #c79ad0;
+    --ts-3: #d6a555;
+    --ts-4: #7fa3c9;
+    --ts-5: #c98d84;
+
     --prov-live: #35c07d;
     --prov-delayed: #d9a13f;
     --prov-eod: #64a8e8;
@@ -377,27 +448,41 @@
     --shadow-3: 0 8px 24px -6px rgb(0 0 0 / 0.5), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07);
     --shadow-popover:
       0 12px 36px -6px rgb(0 0 0 / 0.6), 0 0 0 var(--hairline) rgb(255 255 255 / 0.09);
-    --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07);
+    --shadow-control:
+      0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07),
+      var(--highlight-top);
 
-    --focus-ring: 0 0 0 3px rgb(64 140 245 / 0.4);
-    --focus-ring-inset: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(64 140 245 / 0.3);
+    --focus-ring: 0 0 0 3.5px rgb(64 140 245 / 0.32);
+    --focus-ring-inset: inset 0 0 0 1px rgb(64 140 245 / 0.7), 0 0 0 4px rgb(64 140 245 / 0.24);
   }
 }
 
 :root[data-theme='dark'] {
-  --canvas: #0d1017;
-  --canvas-deep: #090b11;
+  --canvas: #0c0f15;
+  --canvas-deep: #080a0f;
 
-  --surface: #161a23;
-  --surface-raised: #1c212c;
-  --surface-secondary: #131721;
+  --surface: #171b25;
+  --surface-raised: #1e232f;
+  --surface-secondary: #141822;
   --surface-well: #0f131b;
   --surface-sunken: #0b0e14;
 
-  --material-sidebar: rgb(19 23 31 / 0.8);
+  /* On a dark ground the sheen and the top highlight do the work shadow
+     cannot: they are how an edge reads as lit rather than as drawn. */
+  --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0) 120px);
+  --surface-sheen-strong: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.05),
+    rgb(255 255 255 / 0.012) 45%,
+    rgb(255 255 255 / 0)
+  );
+  --highlight-top: inset 0 1px 0 rgb(255 255 255 / 0.055);
+
+  --material-sidebar: rgb(19 23 31 / 0.76);
   --material-sidebar-opaque: #131721;
-  --material-bar: rgb(19 23 31 / 0.76);
-  --material-bar-opaque: #131721;
+  --material-bar: rgb(20 24 33 / 0.72);
+  --material-bar-opaque: #141821;
+  --material-control: rgb(255 255 255 / 0.05);
 
   --fill-hover: rgb(255 255 255 / 0.045);
   --fill-active: rgb(255 255 255 / 0.075);
@@ -434,6 +519,13 @@
   --warn: #d9a13f;
   --warn-soft: rgb(217 161 63 / 0.16);
 
+  --ts-0: #408cf5;
+  --ts-1: #4ec3bb;
+  --ts-2: #c79ad0;
+  --ts-3: #d6a555;
+  --ts-4: #7fa3c9;
+  --ts-5: #c98d84;
+
   --prov-live: #35c07d;
   --prov-delayed: #d9a13f;
   --prov-eod: #64a8e8;
@@ -447,10 +539,11 @@
   --shadow-3: 0 8px 24px -6px rgb(0 0 0 / 0.5), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07);
   --shadow-popover:
     0 12px 36px -6px rgb(0 0 0 / 0.6), 0 0 0 var(--hairline) rgb(255 255 255 / 0.09);
-  --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07);
+  --shadow-control:
+    0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 var(--hairline) rgb(255 255 255 / 0.07), var(--highlight-top);
 
-  --focus-ring: 0 0 0 3px rgb(64 140 245 / 0.4);
-  --focus-ring-inset: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(64 140 245 / 0.3);
+  --focus-ring: 0 0 0 3.5px rgb(64 140 245 / 0.32);
+  --focus-ring-inset: inset 0 0 0 1px rgb(64 140 245 / 0.7), 0 0 0 4px rgb(64 140 245 / 0.24);
 }
 
 /* Motion is never load-bearing here, so removing it costs nothing. */

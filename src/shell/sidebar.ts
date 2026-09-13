@@ -55,7 +55,7 @@ export function sidebar(router: Router<unknown>): HTMLElement {
           { class: 'brand-word' },
           h('span', { class: 'brand-les', text: 'LES' }),
           h('span', { class: 'brand-rule' }),
-          h('span', { class: 'brand-markets', text: 'MARKETS' }),
+          h('span', { class: 'brand-markets', text: 'Markets' }),
         ),
         h('span', { class: 'brand-tagline', text: 'Clarity. Context. Capital.' }),
       ),

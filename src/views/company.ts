@@ -166,6 +166,17 @@ export function companyView(symbol: string): HTMLElement {
         ),
       ),
 
+      h(
+        'div',
+        { class: 'company-keystats' },
+        stat('Market cap', h('span', { class: 'num', text: fmtCompact(quote?.marketCap) })),
+        stat(
+          'Enterprise value',
+          h('span', { class: 'num', text: fmtCompact(fundamentals.valuation.enterpriseValue) }),
+        ),
+        stat('Volume', h('span', { class: 'num', text: fmtVolume(quote?.volume) })),
+      ),
+
       quote
         ? h(
             'div',
@@ -189,17 +200,6 @@ export function companyView(symbol: string): HTMLElement {
             ),
           )
         : null,
-
-      h(
-        'div',
-        { class: 'company-keystats' },
-        stat('Market cap', h('span', { class: 'num', text: fmtCompact(quote?.marketCap) })),
-        stat(
-          'Enterprise value',
-          h('span', { class: 'num', text: fmtCompact(fundamentals.valuation.enterpriseValue) }),
-        ),
-        stat('Volume', h('span', { class: 'num', text: fmtVolume(quote?.volume) })),
-      ),
 
       h('div', { class: 'company-actions' }, followButton()),
     )
@@ -912,25 +912,34 @@ export function companyView(symbol: string): HTMLElement {
   return h(
     'div',
     { class: 'view view-company' },
-    () => header(),
 
+    // Identity, price, key statistics, the chart and the section tabs are one
+    // designed header on one sheet of material — not five controls that happen
+    // to be stacked. The tabs close the sheet; everything below them is the
+    // section the reader chose.
     h(
       'div',
-      { class: 'company-chart' },
-      chartPanel({ symbol: upper, title: upper, bare: true, defaultTimeframe: '1Y' }),
-    ),
+      { class: 'company-header' },
+      () => header(),
 
-    h(
-      'div',
-      { class: 'tabs is-underlined', role: 'tablist', aria: { label: 'Company sections' } },
-      ...TABS.map((item) =>
-        h('button', {
-          class: () => `tab${tab() === item.id ? ' is-selected' : ''}`,
-          attr: { type: 'button', role: 'tab' },
-          aria: { selected: () => String(tab() === item.id) },
-          text: item.label,
-          on: { click: () => tab.set(item.id) },
-        }),
+      h(
+        'div',
+        { class: 'company-chart' },
+        chartPanel({ symbol: upper, title: upper, bare: true, defaultTimeframe: '1Y' }),
+      ),
+
+      h(
+        'div',
+        { class: 'tabs is-underlined', role: 'tablist', aria: { label: 'Company sections' } },
+        ...TABS.map((item) =>
+          h('button', {
+            class: () => `tab${tab() === item.id ? ' is-selected' : ''}`,
+            attr: { type: 'button', role: 'tab' },
+            aria: { selected: () => String(tab() === item.id) },
+            text: item.label,
+            on: { click: () => tab.set(item.id) },
+          }),
+        ),
       ),
     ),
 

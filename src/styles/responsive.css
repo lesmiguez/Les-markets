@@ -160,8 +160,27 @@
     max-width: 24ch;
   }
 
+  /* The sector table cannot hold four columns in a third of a 1130px workspace.
+     The heat map and the table each take a full row; the mover lists stay three
+     across, which is the comparison they exist for. */
   .pulse-grid {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-areas:
+      'heat heat heat'
+      'sectors sectors sectors'
+      'gainers losers active';
+  }
+
+  .leadership {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s-10);
+  }
+
+  .leadership-breadth {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    padding-top: var(--s-8);
+    border-left: none;
+    border-top: var(--hairline) solid var(--separator-faint);
   }
 
   .settings-grid,
@@ -177,15 +196,11 @@
     grid-template-columns: minmax(170px, 220px) 88px minmax(0, 1fr);
   }
 
-  /* Leaders and laggards will not both fit beside the weights at this width.
-     Leaders is the more useful of the two at a glance, the sector's own page
-     has the full picture, and the whole table still scrolls if needed. */
-  .col-laggards {
-    display: none;
-  }
-
-  .cell-constituents .constituent:nth-child(n + 2) {
-    display: none;
+  /* On Market Pulse the sector table takes a full row at this width, so the
+     laggards column comes back — it is the space's best available use, and the
+     constituent cells wrap rather than clipping. */
+  .view-pulse .col-laggards {
+    display: table-cell;
   }
 }
 
@@ -242,7 +257,9 @@
     grid-template-areas:
       'heat'
       'sectors'
-      'gainers';
+      'gainers'
+      'losers'
+      'active';
   }
 
   .view-pulse .panel-heat {
@@ -511,8 +528,14 @@
     grid-column: 1 / -1;
   }
 
+  /* With the sparkline gone the cell needs its own floor back — the ribbon's
+     bottom padding was doing that job. */
   .strip-spark {
     display: none;
+  }
+
+  .strip-tile {
+    padding-bottom: var(--s-6);
   }
 
   .home-grid {
