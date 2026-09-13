@@ -9,7 +9,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import type { ProviderSlot } from '../src/providers/types.ts'
-import type { RegistryConfig, SlotMode } from '../src/providers/registry.ts'
+import type { RegistryConfig, SlotPreference } from '../src/providers/registry.ts'
 
 export interface ServerConfig {
   port: number
@@ -54,7 +54,7 @@ function readEnv(root: string): Record<string, string> {
   return { ...fromFile, ...(process.env as Record<string, string>) }
 }
 
-function slotMode(raw: string | undefined): SlotMode {
+function slotMode(raw: string | undefined): SlotPreference {
   const value = (raw ?? 'auto').toLowerCase()
   return value === 'live' || value === 'demo' ? value : 'auto'
 }
@@ -67,7 +67,7 @@ function num(raw: string | undefined, fallback: number): number {
 export function loadConfig(root: string): ServerConfig {
   const env = readEnv(root)
 
-  const modes: Record<ProviderSlot, SlotMode> = {
+  const modes: Record<ProviderSlot, SlotPreference> = {
     market: slotMode(env['LES_PROVIDER_MARKET']),
     fundamentals: slotMode(env['LES_PROVIDER_FUNDAMENTALS']),
     macro: slotMode(env['LES_PROVIDER_MACRO']),

@@ -30,11 +30,13 @@ import type {
   Quote,
   RateSpread,
   SectorPerformance,
+  SlotMode,
   Timeframe,
   YieldCurveSet,
 } from '../domain/types.ts'
 
-export type ProviderMode = 'live' | 'demo' | 'degraded'
+/** Re-exported so views never re-declare the slot vocabulary. */
+export type ProviderMode = SlotMode
 
 export interface SlotStatusView {
   slot: string
@@ -46,6 +48,8 @@ export interface SlotStatusView {
   attribution?: string
   delayMinutes?: number
   lastError?: { message: string; at: string }
+  /** For `stale`: when the observation being served was retrieved. */
+  servedFrom?: string
 }
 
 export interface SystemStatus {

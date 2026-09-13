@@ -20,7 +20,6 @@ import { createHash, randomUUID } from 'node:crypto'
 import { loadConfig, secretsPresent } from './env.ts'
 import { TtlCache } from './cache.ts'
 import { ProviderRegistry } from '../src/providers/registry.ts'
-import { curveSpreads } from '../src/providers/demo/macro.ts'
 import type { ApiEnvelope, MoverCategory, Timeframe } from '../src/domain/types.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -247,7 +246,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     if (symbols.length === 0) return bad(res, 'symbols is required')
     await respond(res, `strip:${symbols.join(',')}`, config.cacheTtl.quotes, () =>
-      registry.execute('market', (p) => p.strip(symbols)),
+      registry.execute('market', `strip:${symbols.join(',')}`, (p) => p.strip(symbols)),
     )
     return true
   }
@@ -256,7 +255,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     if (symbols.length === 0) return bad(res, 'symbols is required')
     await respond(res, `quotes:${symbols.join(',')}`, config.cacheTtl.quotes, () =>
-      registry.execute('market', (p) => p.quotes(symbols)),
+      registry.execute('market', `quotes:${symbols.join(',')}`, (p) => p.quotes(symbols)),
     )
     return true
   }
@@ -271,7 +270,10 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       res,
       `series:${symbol}:${timeframe}`,
       timeframe === '1D' ? config.cacheTtl.quotes : config.cacheTtl.series,
-      () => registry.execute('market', (p) => p.series(symbol, timeframe)),
+      () =>
+        registry.execute('market', `series:${symbol}:${timeframe}`, (p) =>
+          p.series(symbol, timeframe),
+        ),
     )
     return true
   }
@@ -282,14 +284,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       return bad(res, 'category must be gainers, losers or active')
     const limit = cleanLimit(url.searchParams.get('limit'), 8, 50)
     await respond(res, `movers:${category}:${limit}`, config.cacheTtl.quotes, () =>
-      registry.execute('market', (p) => p.movers(category, limit)),
+      registry.execute('market', `movers:${category}:${limit}`, (p) => p.movers(category, limit)),
     )
     return true
   }
 
   if (pathname === '/api/market/sectors') {
     await respond(res, 'sectors', config.cacheTtl.quotes, () =>
-      registry.execute('market', (p) => p.sectors()),
+      registry.execute('market', 'sectors', (p) => p.sectors()),
     )
     return true
   }
@@ -300,13 +302,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       return bad(res, 'level must be sector, industry or constituent')
     }
     await respond(res, `heatmap:${level}`, config.cacheTtl.quotes, () =>
-      registry.execute('market', (p) => p.heatmap(level)),
+      registry.execute('market', `heatmap:${level}`, (p) => p.heatmap(level)),
     )
     return true
   }
 
   if (pathname === '/api/market/status') {
-    await respond(res, 'market-status', 30, () => registry.execute('market', (p) => p.status()))
+    await respond(res, 'market-status', 30, () =>
+      registry.execute('market', 'status', (p) => p.status()),
+    )
     return true
   }
 
@@ -314,7 +318,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     if (symbols.length === 0) return bad(res, 'symbols is required')
     await respond(res, `instruments:${symbols.join(',')}`, 3600, () =>
-      registry.execute('market', async (p) => {
+      registry.execute('market', `resolve:${symbols.join(',')}`, async (p) => {
         const resolved = await Promise.all(symbols.map((s) => p.resolve(s)))
         return resolved.filter((i): i is NonNullable<typeof i> => i !== null)
       }),
@@ -332,7 +336,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       return true
     }
     await respond(res, `search:${query.toLowerCase()}`, 60, () =>
-      registry.execute('market', (p) => p.search(query)),
+      registry.execute('market', `search:${query}`, (p) => p.search(query)),
     )
     return true
   }
@@ -345,12 +349,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
 
     if (companyMatch[2] === 'fundamentals') {
       await respond(res, `fundamentals:${symbol}`, config.cacheTtl.series, () =>
-        registry.execute('fundamentals', (p) => p.fundamentals(symbol)),
+        registry.execute('fundamentals', `fundamentals:${symbol}`, (p) => p.fundamentals(symbol)),
       )
     } else {
       const limit = cleanLimit(url.searchParams.get('limit'), 20, 100)
       await respond(res, `filings:${symbol}:${limit}`, config.cacheTtl.filings, () =>
-        registry.execute('filings', (p) => p.filings(symbol, { limit })),
+        registry.execute('filings', `filings:${symbol}:${limit}`, (p) =>
+          p.filings(symbol, { limit }),
+        ),
       )
     }
     return true
@@ -360,7 +366,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/macro/catalogue') {
     const category = url.searchParams.get('category') ?? undefined
     await respond(res, `macro-catalogue:${category ?? 'all'}`, config.cacheTtl.macro, () =>
-      registry.execute('macro', (p) => p.catalogue(category as never)),
+      registry.execute('macro', `catalogue:${category}`, (p) => p.catalogue(category as never)),
     )
     return true
   }
@@ -369,17 +375,17 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const id = (url.searchParams.get('id') ?? '').trim()
     if (!/^[A-Za-z0-9_.\-]{1,24}$/.test(id)) return bad(res, 'id is required')
     await respond(res, `macro-series:${id}`, config.cacheTtl.macro, () =>
-      registry.execute('macro', (p) => p.series(id)),
+      registry.execute('macro', `series:${id}`, (p) => p.series(id)),
     )
     return true
   }
 
   if (pathname === '/api/macro/curve') {
     await respond(res, 'macro-curve', config.cacheTtl.macro, async () => {
-      const envelope = await registry.execute('macro', (p) => p.yieldCurve())
-      // Spreads are computed here, deterministically, from the curve we served.
-      const spreads = curveSpreads(envelope.data.current, envelope.data.comparisons['1D'])
-      return { ...envelope, data: { ...envelope.data, spreads } }
+      // Spreads come from whichever provider served the curve, computed from
+      // the legs it served. Recomputing them here would risk the spread and its
+      // own legs disagreeing after a degradation.
+      return registry.execute('macro', 'yieldCurve', (p) => p.yieldCurve())
     })
     return true
   }
@@ -389,7 +395,9 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const limit = cleanLimit(url.searchParams.get('limit'), 12, 60)
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     await respond(res, `news:${limit}:${symbols.join(',')}`, config.cacheTtl.news, () =>
-      registry.execute('news', (p) => p.latest({ limit, ...(symbols.length ? { symbols } : {}) })),
+      registry.execute('news', `news:${limit}:${symbols.join(',')}`, (p) =>
+        p.latest({ limit, ...(symbols.length ? { symbols } : {}) }),
+      ),
     )
     return true
   }
@@ -398,7 +406,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/ai/narrative') {
     await respond(res, 'narrative', 120, async () => {
       const context = await buildNarrativeContext()
-      return registry.execute('ai', (p) => p.narrative(context))
+      return registry.execute('ai', 'narrative', (p) => p.narrative(context))
     })
     return true
   }
@@ -416,12 +424,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const narrativeEnvelope = await cache
       .wrap('narrative', 120, async () => {
         const context = await buildNarrativeContext()
-        return registry.execute('ai', (p) => p.narrative(context))
+        return registry.execute('ai', 'narrative', (p) => p.narrative(context))
       })
       .then((r) => r.value)
       .catch(() => null)
 
-    const envelope = await registry.execute('ai', (p) =>
+    const envelope = await registry.execute('ai', `ask:${question}`, (p) =>
       p.ask(question, {
         asOf: new Date().toISOString(),
         ...(typeof body.route === 'string' ? { route: body.route.slice(0, 120) } : {}),

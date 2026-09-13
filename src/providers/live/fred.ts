@@ -24,6 +24,7 @@ import type {
   YieldCurve,
   YieldCurveSet,
 } from '../../domain/types.ts'
+import { TENOR_YEARS } from '../../domain/types.ts'
 import type { Provenance } from '../../domain/provenance.ts'
 import {
   ProviderError,
@@ -388,27 +389,28 @@ export const FRED_CATALOGUE: readonly FredSeriesConfig[] = [
 
 const CONFIG_BY_ID = new Map(FRED_CATALOGUE.map((c) => [c.id, c]))
 
-/** Constant-maturity series that make up the par curve. */
-const CURVE_SERIES: Record<TreasuryTenor, string> = {
+/**
+ * Constant-maturity series that make up the par curve.
+ *
+ * Deliberately partial. FRED carries a DGS series for most CMT tenors but not
+ * for the 1.5-month, 2-month or 4-month bills, so this fallback path serves a
+ * curve with eleven points rather than inventing three. Treasury itself is the
+ * primary source precisely because it publishes all of them; this map exists
+ * only for the case where the Treasury file is unreachable and a FRED key is
+ * present.
+ */
+const CURVE_SERIES: Partial<Record<TreasuryTenor, string>> = {
   '1M': 'DGS1MO',
   '3M': 'DGS3MO',
   '6M': 'DGS6MO',
   '1Y': 'DGS1',
   '2Y': 'DGS2',
+  '3Y': 'DGS3',
   '5Y': 'DGS5',
+  '7Y': 'DGS7',
   '10Y': 'DGS10',
+  '20Y': 'DGS20',
   '30Y': 'DGS30',
-}
-
-const TENOR_YEARS: Record<TreasuryTenor, number> = {
-  '1M': 1 / 12,
-  '3M': 0.25,
-  '6M': 0.5,
-  '1Y': 1,
-  '2Y': 2,
-  '5Y': 5,
-  '10Y': 10,
-  '30Y': 30,
 }
 
 interface FredObservationResponse {
@@ -514,12 +516,13 @@ export class FredMacroProvider implements MacroDataProvider {
   async yieldCurve(
     comparisons: readonly CurveComparison[] = ['1D', '1W', '1M', '1Y'],
   ): Promise<YieldCurveSet> {
-    const tenors = Object.keys(CURVE_SERIES) as TreasuryTenor[]
+    const pairs = Object.entries(CURVE_SERIES) as Array<[TreasuryTenor, string]>
+    const tenors = pairs.map(([tenor]) => tenor)
     // A year of daily observations covers every comparison window.
     const series = await Promise.all(
-      tenors.map(async (tenor) => ({
+      pairs.map(async ([tenor, seriesId]) => ({
         tenor,
-        observations: await this.observations(CURVE_SERIES[tenor], 400),
+        observations: await this.observations(seriesId, 400),
       })),
     )
 

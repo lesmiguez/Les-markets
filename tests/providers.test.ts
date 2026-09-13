@@ -24,6 +24,7 @@ import { demoFundamentalsProvider } from '../src/providers/demo/fundamentals.ts'
 import { demoNewsProvider } from '../src/providers/demo/news.ts'
 import { demoFilingsProvider } from '../src/providers/demo/filings.ts'
 import { demoAIProvider } from '../src/providers/demo/narrative.ts'
+import { TREASURY_TENORS } from '../src/domain/types.ts'
 import { ProviderRegistry, type RegistryConfig } from '../src/providers/registry.ts'
 import { ProviderError } from '../src/providers/types.ts'
 import { getWorld, resetWorld } from '../src/providers/demo/world.ts'
@@ -309,7 +310,9 @@ describe('demo macro provider', () => {
 
   test('the curve is ordered by maturity and plausibly shaped', async () => {
     const curve = await demoMacroProvider.yieldCurve(['1D', '1W', '1M', '1Y'])
-    assert.equal(curve.current.points.length, 8)
+    // Every official Treasury tenor, so the demo engine exercises the same
+    // layout the live feed will rather than a shorter one that always fits.
+    assert.equal(curve.current.points.length, TREASURY_TENORS.length)
     for (let i = 1; i < curve.current.points.length; i++) {
       assert.ok(
         (curve.current.points[i] as { years: number }).years >
@@ -325,6 +328,10 @@ describe('demo macro provider', () => {
     for (const key of ['1D', '1W', '1M', '1Y'] as const) {
       assert.ok(curve.comparisons[key], `${key} comparison missing`)
     }
+
+    // Spreads travel with the curve that produced them, and are calculations.
+    assert.ok(curve.spreads?.length)
+    assert.ok(curve.spreads?.every((s) => s.provenance.quality === 'calculated'))
   })
 })
 
@@ -601,15 +608,17 @@ describe('the narrative engine', () => {
 })
 
 describe('provider registry', () => {
+  const ALL_AUTO = {
+    market: 'auto',
+    fundamentals: 'auto',
+    macro: 'auto',
+    news: 'auto',
+    filings: 'auto',
+    ai: 'auto',
+  } as const
+
   const config = (overrides: Partial<RegistryConfig> = {}): RegistryConfig => ({
-    modes: {
-      market: 'auto',
-      fundamentals: 'auto',
-      macro: 'auto',
-      news: 'auto',
-      filings: 'auto',
-      ai: 'auto',
-    },
+    modes: { ...ALL_AUTO },
     treasuryEnabled: false,
     ...overrides,
   })
@@ -617,7 +626,7 @@ describe('provider registry', () => {
   test('falls back to demo when nothing is configured, and says why', () => {
     const registry = new ProviderRegistry(config())
     for (const slot of registry.status()) {
-      assert.equal(slot.mode, 'demo')
+      assert.equal(slot.mode, 'unconfigured')
       assert.ok(
         slot.reason && slot.reason.length > 0,
         `${slot.slot} must explain why it is not live`,
@@ -651,18 +660,29 @@ describe('provider registry', () => {
     assert.ok(market?.reason?.includes('no adapter'))
   })
 
-  test('execute labels demo responses as demo', async () => {
+  test('an unconfigured slot is reported as unconfigured, not as a choice', async () => {
+    // No equity vendor ships enabled, and that is a missing credential rather
+    // than a preference. The two states carry different remedies.
     const registry = new ProviderRegistry(config())
-    const envelope = await registry.execute('market', (p) => p.quotes(['CAT']))
-    assert.equal(envelope.meta.mode, 'demo')
+    const envelope = await registry.execute('market', 'quotes:CAT', (p) => p.quotes(['CAT']))
+    assert.equal(envelope.meta.mode, 'unconfigured')
     assert.equal(envelope.data.length, 1)
+    assert.equal(registry.status().find((s) => s.slot === 'market')?.mode, 'unconfigured')
+  })
+
+  test('a slot pinned to demo is reported as demo', async () => {
+    const registry = new ProviderRegistry(
+      config({ modes: { ...ALL_AUTO, market: 'demo' as const } }),
+    )
+    const envelope = await registry.execute('market', 'quotes:CAT', (p) => p.quotes(['CAT']))
+    assert.equal(envelope.meta.mode, 'demo')
   })
 
   test('a live provider failure degrades visibly rather than silently', async () => {
     const registry = new ProviderRegistry(config({ fredApiKey: 'test-key' }))
     assert.equal(registry.status().find((s) => s.slot === 'macro')?.mode, 'live')
 
-    const envelope = await registry.execute('macro', async (provider) => {
+    const envelope = await registry.execute('macro', 'yieldCurve', async (provider) => {
       if (provider.identity.id === 'demo') return provider.yieldCurve()
       throw new ProviderError({
         code: 'test',
@@ -687,13 +707,13 @@ describe('provider registry', () => {
 
   test('a recovered provider returns to live', async () => {
     const registry = new ProviderRegistry(config({ fredApiKey: 'test-key' }))
-    await registry.execute('macro', async (provider) => {
+    await registry.execute('macro', 'yieldCurve', async (provider) => {
       if (provider.identity.id === 'demo') return provider.yieldCurve()
       throw new Error('down')
     })
     assert.equal(registry.status().find((s) => s.slot === 'macro')?.mode, 'degraded')
 
-    await registry.execute('macro', async () => ({
+    await registry.execute('macro', 'yieldCurve', async () => ({
       current: {
         date: '',
         points: [],

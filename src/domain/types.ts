@@ -188,8 +188,51 @@ export interface MacroSeries {
   provenance: Provenance
 }
 
-export const TREASURY_TENORS = ['1M', '3M', '6M', '1Y', '2Y', '5Y', '10Y', '30Y'] as const
+/**
+ * The constant-maturity tenors the U.S. Treasury publishes on the daily par
+ * yield curve, in maturity order.
+ *
+ * This is the official column set, not a chosen subset: a curve that silently
+ * omits the 3-year or the 20-year is a different curve. Treasury has added
+ * columns over time (the 4-month in 2022, the 1.5-month in 2024) and does not
+ * publish every column on every date, so a point is emitted only where the
+ * source actually carries a value for that date. Nothing here is interpolated.
+ */
+export const TREASURY_TENORS = [
+  '1M',
+  '1.5M',
+  '2M',
+  '3M',
+  '4M',
+  '6M',
+  '1Y',
+  '2Y',
+  '3Y',
+  '5Y',
+  '7Y',
+  '10Y',
+  '20Y',
+  '30Y',
+] as const
 export type TreasuryTenor = (typeof TREASURY_TENORS)[number]
+
+/** Years to maturity, used for the square-root spacing on the curve axis. */
+export const TENOR_YEARS: Record<TreasuryTenor, number> = {
+  '1M': 1 / 12,
+  '1.5M': 1.5 / 12,
+  '2M': 2 / 12,
+  '3M': 0.25,
+  '4M': 4 / 12,
+  '6M': 0.5,
+  '1Y': 1,
+  '2Y': 2,
+  '3Y': 3,
+  '5Y': 5,
+  '7Y': 7,
+  '10Y': 10,
+  '20Y': 20,
+  '30Y': 30,
+}
 
 export interface YieldCurvePoint {
   tenor: TreasuryTenor
@@ -209,14 +252,26 @@ export type CurveComparison = '1D' | '1W' | '1M' | '1Y'
 export interface YieldCurveSet {
   current: YieldCurve
   comparisons: Partial<Record<CurveComparison, YieldCurve>>
+  /**
+   * Spreads between published tenors.
+   *
+   * Computed by whichever provider served the curve, from the legs it served,
+   * so the spread and its legs can never disagree. Always `calculated`
+   * provenance — a spread is arithmetic on two reported yields, never itself a
+   * reported figure.
+   */
+  spreads?: RateSpread[]
 }
 
 export interface RateSpread {
   key: string
   label: string
+  /** In the same units as the legs: percentage points, not basis points. */
   value: number
+  /** Change against the prior observation, where one is available. */
   change: number
   description: string
+  provenance: Provenance
 }
 
 // -----------------------------------------------------------------------------
@@ -512,13 +567,42 @@ export interface TeachTopic {
 // -----------------------------------------------------------------------------
 
 /** Envelope returned by every /api route so the client can surface degradation. */
+/**
+ * What a provider slot is doing right now.
+ *
+ * Distinct from `DataQuality`, which describes a *value* ("this figure is an
+ * end-of-day settled price"). This describes the *slot* ("the macro provider is
+ * configured and answering"). Both are needed: a live provider can serve an
+ * end-of-day number, and a stale slot can be serving a figure that was live
+ * when it was retrieved.
+ *
+ *   live          a configured provider answered this request
+ *   stale         a configured provider failed; the last known good observation
+ *                 is being served, and is labelled as such
+ *   degraded      a configured provider failed and there is nothing cached, so
+ *                 the demo engine answered — always said out loud
+ *   demo          pinned to the demo engine by configuration
+ *   unconfigured  a real provider could serve this, but no credential or
+ *                 vendor is configured
+ *
+ * `demo` and `unconfigured` both mean synthetic data, and the interface says so
+ * either way. They are separate because the remedy differs: one is a setting to
+ * change, the other is a key to add.
+ */
+export type SlotMode = 'live' | 'stale' | 'degraded' | 'demo' | 'unconfigured'
+
 export interface ApiEnvelope<T> {
   data: T
   meta: {
     provider: string
-    mode: 'live' | 'demo' | 'degraded'
-    /** Present when a live provider failed and demo data was substituted. */
+    mode: SlotMode
+    /** Present when a live provider failed — what failed, and what it costs. */
     degradedReason?: string
+    /**
+     * For `stale`: when the served observation was originally retrieved, so the
+     * interface can say how old it is rather than implying it is current.
+     */
+    servedFrom?: string
     generatedAt: string
     cached?: boolean
   }

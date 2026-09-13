@@ -2015,9 +2015,18 @@
   background: var(--warn-soft);
 }
 
-.provider-mode.is-demo {
+.provider-mode.is-demo,
+.provider-mode.is-unconfigured {
   color: var(--prov-demo);
   background: rgb(113 89 184 / 0.1);
+}
+
+/* Stale is a real observation that has aged — amber like degraded, but the
+   Settings row beside it says the difference, and `isDemo` is false so the
+   synthetic-data warning does not claim it. */
+.provider-mode.is-stale {
+  color: var(--warn);
+  background: var(--warn-soft);
 }
 
 .provider-detail {

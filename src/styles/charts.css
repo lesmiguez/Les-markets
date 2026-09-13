@@ -370,9 +370,12 @@
 }
 
 /* Tenor readout: generous, unboxed, separated by hairlines only. */
+/* Fourteen official tenors, not eight. `auto-fit` rather than a fixed count
+   because Treasury does not publish every column on every date — the readout
+   must lay out correctly whether the file carried eleven tenors or fourteen. */
 .curve-tenors {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
 }
 
 .curve-tenor {

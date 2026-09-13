@@ -83,7 +83,7 @@ describe('envelopes', () => {
       assert.equal(status, 200, `${route} returned ${status}`)
       assert.ok(body.data !== undefined, `${route} has no data`)
       assert.ok(
-        ['live', 'demo', 'degraded'].includes(body.meta?.mode),
+        ['live', 'stale', 'degraded', 'demo', 'unconfigured'].includes(body.meta?.mode),
         `${route} has no provider mode`,
       )
       assert.ok(body.meta.provider, `${route} does not name its provider`)

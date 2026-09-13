@@ -139,7 +139,28 @@ export function createCurveChart(): CurveChart {
     }
 
     // --- Tenor axis -----------------------------------------------------------
-    for (const tick of tenorX) {
+    //
+    // Every tenor gets a gridline and a marker, because every tenor is an
+    // observation. Not every tenor gets a *label*: the square-root axis packs
+    // the bills into the first few per cent of the width, and at the full
+    // fourteen-tenor set "1M 1.5M 2M 3M 4M" overlaps into an unreadable smear.
+    // Labels are therefore thinned left to right on a minimum spacing, with the
+    // last tenor always kept so the axis reads end to end.
+    const MIN_LABEL_GAP = 30
+    const labelled = new Set<number>()
+    let lastLabelX = Number.NEGATIVE_INFINITY
+    tenorX.forEach((tick, index) => {
+      const isLast = index === tenorX.length - 1
+      if (!isLast && tick.px - lastLabelX < MIN_LABEL_GAP) return
+      // Keeping the last label can crowd the one before it; drop that instead.
+      if (isLast && tick.px - lastLabelX < MIN_LABEL_GAP) {
+        labelled.delete(tenorX.length - 2)
+      }
+      labelled.add(index)
+      lastLabelX = tick.px
+    })
+
+    tenorX.forEach((tick, index) => {
       const px = Math.round(tick.px) + 0.5
       gridLayer.appendChild(
         el('line', {
@@ -150,6 +171,8 @@ export function createCurveChart(): CurveChart {
           class: 'chart-gridline is-vertical',
         }),
       )
+      if (!labelled.has(index)) return
+
       const text = el('text', {
         x: px,
         y: plot.y + plot.h + 13,
@@ -158,7 +181,7 @@ export function createCurveChart(): CurveChart {
       })
       text.textContent = tick.tenor
       axisLayer.appendChild(text)
-    }
+    })
 
     // --- Curves ---------------------------------------------------------------
     curveLayer.replaceChildren()

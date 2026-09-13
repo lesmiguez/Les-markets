@@ -18,8 +18,10 @@ import type {
   YieldCurveSet,
   TreasuryTenor,
 } from '../../domain/types.ts'
+import { TENOR_YEARS, TREASURY_TENORS } from '../../domain/types.ts'
 import { demoProvenance } from '../../domain/provenance.ts'
 import type { HealthReport, MacroDataProvider, ProviderIdentity } from '../types.ts'
+import { computeSpreads } from '../live/treasury.ts'
 import { rng, round } from './random.ts'
 import { getWorld } from './world.ts'
 
@@ -623,36 +625,36 @@ const CATALOGUE_BY_ID = new Map(CATALOGUE.map((s) => [s.id, s]))
 // Yield curve
 // -----------------------------------------------------------------------------
 
-const TENOR_YEARS: Record<TreasuryTenor, number> = {
-  '1M': 1 / 12,
-  '3M': 0.25,
-  '6M': 0.5,
-  '1Y': 1,
-  '2Y': 2,
-  '5Y': 5,
-  '10Y': 10,
-  '30Y': 30,
-}
-
 /**
  * Base curve shape: a front end still above the belly, with the long end
  * steepening — a curve normalising out of inversion. Chosen because it makes
  * the spread panel show something worth reading rather than a flat line.
+ *
+ * Every official tenor is generated, so the demo engine exercises exactly the
+ * same rendering path the live Treasury feed will. A demo curve with eight
+ * points and a live one with fourteen would let a layout fault hide until the
+ * day the key was added.
  */
 const BASE_CURVE: Record<TreasuryTenor, number> = {
   '1M': 4.55,
+  '1.5M': 4.53,
+  '2M': 4.51,
   '3M': 4.48,
+  '4M': 4.43,
   '6M': 4.35,
   '1Y': 4.16,
   '2Y': 3.92,
+  '3Y': 3.86,
   '5Y': 3.88,
+  '7Y': 4.02,
   '10Y': 4.18,
+  '20Y': 4.46,
   '30Y': 4.42,
 }
 
 function buildCurve(date: Date, shiftBps: number, twistBps: number): YieldCurve {
   const r = rng(`curve:${date.toISOString().slice(0, 10)}`)
-  const points: YieldCurvePoint[] = (Object.keys(BASE_CURVE) as TreasuryTenor[]).map((tenor) => {
+  const points: YieldCurvePoint[] = TREASURY_TENORS.map((tenor) => {
     const years = TENOR_YEARS[tenor]
     // A twist pivots the curve around the 2-year point.
     const twist = (Math.log(years) - Math.log(2)) * (twistBps / 100) * 0.28
@@ -718,7 +720,9 @@ export class DemoMacroProvider implements MacroDataProvider {
       built[key] = buildCurve(date, offset.shift, offset.twist)
     }
 
-    return { current, comparisons: built }
+    // The same spread computation the live adapter uses, so the demo engine
+    // exercises the real derivation chain rather than a parallel one.
+    return { current, comparisons: built, spreads: computeSpreads(current, built['1D']) }
   }
 
   // ---------------------------------------------------------------------------
@@ -857,55 +861,6 @@ function observationDates(frequency: SeriesSeed['frequency'], count: number): st
     }
   }
   return dates
-}
-
-/** Spread definitions computed from the curve rather than generated separately. */
-export function curveSpreads(
-  curve: YieldCurve,
-  prior?: YieldCurve,
-): Array<{
-  key: string
-  label: string
-  value: number
-  change: number
-  description: string
-}> {
-  const at = (c: YieldCurve, tenor: TreasuryTenor): number =>
-    c.points.find((p) => p.tenor === tenor)?.yield ?? 0
-
-  const spread = (a: TreasuryTenor, b: TreasuryTenor): { value: number; change: number } => {
-    const value = round(at(curve, a) - at(curve, b), 3)
-    const priorValue = prior ? round(at(prior, a) - at(prior, b), 3) : value
-    return { value, change: round(value - priorValue, 3) }
-  }
-
-  const twosTens = spread('10Y', '2Y')
-  const tensThrees = spread('10Y', '3M')
-  const thirtyTens = spread('30Y', '10Y')
-
-  return [
-    {
-      key: '2s10s',
-      label: '2s10s',
-      ...twosTens,
-      description:
-        'The 10-year less the 2-year. Negative means the market expects policy to be eased; the re-steepening out of inversion has historically coincided with the onset of slowdowns rather than preceding them.',
-    },
-    {
-      key: '10y3m',
-      label: '10Y − 3M',
-      ...tensThrees,
-      description:
-        'The 10-year less 3-month bills. The Federal Reserve’s own research favours this measure over 2s10s as a recession indicator.',
-    },
-    {
-      key: '30y10y',
-      label: '30Y − 10Y',
-      ...thirtyTens,
-      description:
-        'The long end of the curve. Steepening here is usually read as term premium — compensation for duration and issuance risk — rather than as a growth signal.',
-    },
-  ]
 }
 
 export const demoMacroProvider = new DemoMacroProvider()

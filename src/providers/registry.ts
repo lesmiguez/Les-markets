@@ -11,8 +11,9 @@
  * `live` and `demo` and the UI treats it as a warning state.
  */
 
-import type { ApiEnvelope } from '../domain/types.ts'
+import type { ApiEnvelope, SlotMode } from '../domain/types.ts'
 import { ProviderError, type Provider, type ProviderSet, type ProviderSlot } from './types.ts'
+import { LastKnownGoodStore } from './lastKnownGood.ts'
 import { demoMarketProvider } from './demo/market.ts'
 import { demoMacroProvider } from './demo/macro.ts'
 import { demoFundamentalsProvider } from './demo/fundamentals.ts'
@@ -23,10 +24,11 @@ import { FredMacroProvider } from './live/fred.ts'
 import { TreasuryCurveProvider } from './live/treasury.ts'
 import { EdgarFilingsProvider } from './live/edgar.ts'
 
-export type SlotMode = 'auto' | 'live' | 'demo'
+/** What configuration asks of a slot, as opposed to what it ends up doing. */
+export type SlotPreference = 'auto' | 'live' | 'demo'
 
 export interface RegistryConfig {
-  modes: Record<ProviderSlot, SlotMode>
+  modes: Record<ProviderSlot, SlotPreference>
   fredApiKey?: string
   treasuryEnabled: boolean
   secUserAgent?: string
@@ -40,13 +42,16 @@ export interface SlotStatus {
   slot: ProviderSlot
   providerId: string
   providerName: string
-  mode: 'live' | 'demo' | 'degraded'
+  mode: SlotMode
+  /** True when what this slot is serving is synthetic. */
   isDemo: boolean
   /** Why this slot is not live, when it is not. */
   reason?: string
   attribution?: string
   delayMinutes?: number
   lastError?: { message: string; at: string }
+  /** For `stale`: when the observation being served was retrieved. */
+  servedFrom?: string
 }
 
 const DEMO: ProviderSet = {
@@ -62,7 +67,9 @@ export class ProviderRegistry {
   private readonly live: Partial<ProviderSet> = {}
   private readonly reasons = new Map<ProviderSlot, string>()
   private readonly errors = new Map<ProviderSlot, { message: string; at: string }>()
-  private readonly degraded = new Set<ProviderSlot>()
+  /** Slots currently serving something other than a fresh live answer. */
+  private readonly state = new Map<ProviderSlot, 'stale' | 'degraded'>()
+  private readonly retained = new LastKnownGoodStore()
 
   private readonly config: RegistryConfig
 
@@ -86,36 +93,61 @@ export class ProviderRegistry {
   }
 
   /**
-   * Run a provider call, falling back to the demo engine when a live provider
-   * fails. The returned envelope states which happened.
+   * Run a provider call.
+   *
+   * The order of preference on failure is the whole point of this method:
+   *
+   *   1. the live provider's answer                      → `live`
+   *   2. the last real observation we retained for it    → `stale`
+   *   3. the demo engine, said out loud                  → `degraded`
+   *
+   * Step 2 is what stops a network blip from replacing a real Treasury curve
+   * with a synthetic one. A six-hour-old real yield labelled "retrieved at
+   * 09:14" is useful; a fabricated current yield is not, however plausible.
+   *
+   * `key` identifies the request, not just the slot, so that a failed lookup of
+   * one company does not serve another company's retained financials.
    */
   async execute<S extends ProviderSlot, T>(
     slot: S,
+    key: string,
     call: (provider: ProviderSet[S]) => Promise<T>,
     fallback?: (provider: ProviderSet[S]) => Promise<T>,
   ): Promise<ApiEnvelope<T>> {
     const liveProvider = this.live[slot] as ProviderSet[S] | undefined
     const generatedAt = new Date().toISOString()
+    const cacheKey = `${slot}::${key}`
 
     if (liveProvider) {
+      const providerName = (liveProvider as Provider).identity.name
       try {
         const data = await call(liveProvider)
-        this.degraded.delete(slot)
+        this.retained.remember(cacheKey, data, providerName)
+        this.state.delete(slot)
         this.errors.delete(slot)
-        return {
-          data,
-          meta: {
-            provider: (liveProvider as Provider).identity.name,
-            mode: 'live',
-            generatedAt,
-          },
-        }
+        return { data, meta: { provider: providerName, mode: 'live', generatedAt } }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        this.errors.set(slot, { message, at: generatedAt })
-        this.degraded.add(slot)
         const impact = err instanceof ProviderError ? err.impact : undefined
+        const reason = impact ? `${message} ${impact}` : message
+        this.errors.set(slot, { message, at: generatedAt })
 
+        const retained = this.retained.recall<T>(cacheKey)
+        if (retained) {
+          this.state.set(slot, 'stale')
+          return {
+            data: retained.value,
+            meta: {
+              provider: retained.provider,
+              mode: 'stale',
+              degradedReason: reason,
+              servedFrom: retained.retrievedAt,
+              generatedAt,
+            },
+          }
+        }
+
+        this.state.set(slot, 'degraded')
         const demoProvider = DEMO[slot] as ProviderSet[S]
         const data = await (fallback ?? call)(demoProvider)
         return {
@@ -123,7 +155,7 @@ export class ProviderRegistry {
           meta: {
             provider: (demoProvider as Provider).identity.name,
             mode: 'degraded',
-            degradedReason: impact ? `${message} ${impact}` : message,
+            degradedReason: reason,
             generatedAt,
           },
         }
@@ -136,7 +168,7 @@ export class ProviderRegistry {
       data,
       meta: {
         provider: (demoProvider as Provider).identity.name,
-        mode: 'demo',
+        mode: this.config.modes[slot] === 'demo' ? 'demo' : 'unconfigured',
         ...(this.reasons.has(slot) ? { degradedReason: this.reasons.get(slot) } : {}),
         generatedAt,
       },
@@ -149,11 +181,12 @@ export class ProviderRegistry {
     return slots.map((slot) => {
       const liveProvider = this.live[slot] as Provider | undefined
       const active = (liveProvider ?? (DEMO[slot] as Provider)).identity
-      const mode: SlotStatus['mode'] = liveProvider
-        ? this.degraded.has(slot)
-          ? 'degraded'
-          : 'live'
-        : 'demo'
+      const mode: SlotMode = liveProvider
+        ? (this.state.get(slot) ?? 'live')
+        : this.config.modes[slot] === 'demo'
+          ? 'demo'
+          : 'unconfigured'
+
       const reason = this.reasons.get(slot)
       const lastError = this.errors.get(slot)
       return {
@@ -161,7 +194,8 @@ export class ProviderRegistry {
         providerId: active.id,
         providerName: mode === 'degraded' ? (DEMO[slot] as Provider).identity.name : active.name,
         mode,
-        isDemo: mode !== 'live',
+        // `stale` serves a real observation that has aged; it is not synthetic.
+        isDemo: mode === 'demo' || mode === 'unconfigured' || mode === 'degraded',
         ...(reason ? { reason } : {}),
         ...(active.attribution ? { attribution: active.attribution } : {}),
         ...(active.delayMinutes !== undefined ? { delayMinutes: active.delayMinutes } : {}),
@@ -170,9 +204,14 @@ export class ProviderRegistry {
     })
   }
 
-  /** True when every slot is serving real data. */
+  /** True when every slot is serving a fresh live answer. */
   get allLive(): boolean {
     return this.status().every((s) => s.mode === 'live')
+  }
+
+  /** Forget retained observations — used by the cache-clear endpoint. */
+  forgetRetained(prefix?: string): void {
+    this.retained.forget(prefix)
   }
 
   // ---------------------------------------------------------------------------
@@ -182,11 +221,10 @@ export class ProviderRegistry {
   }
 
   private skip(slot: ProviderSlot, reason: string): void {
-    if (this.config.modes[slot] === 'demo') {
-      this.reasons.set(slot, 'Pinned to the demo engine by configuration.')
-    } else {
-      this.reasons.set(slot, reason)
-    }
+    this.reasons.set(
+      slot,
+      this.config.modes[slot] === 'demo' ? 'Pinned to the demo engine by configuration.' : reason,
+    )
   }
 
   private resolveMacro(): void {

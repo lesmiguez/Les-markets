@@ -691,10 +691,12 @@ kbd {
 .status-dot.is-live {
   background: var(--prov-live);
 }
-.status-dot.is-degraded {
+.status-dot.is-degraded,
+.status-dot.is-stale {
   background: var(--warn);
 }
-.status-dot.is-demo {
+.status-dot.is-demo,
+.status-dot.is-unconfigured {
   background: var(--prov-demo);
 }
 .status-dot.is-error {

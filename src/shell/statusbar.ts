@@ -12,7 +12,7 @@ import { fmtAge } from '../core/format.ts'
 import { now } from '../core/clock.ts'
 import type { Resource } from '../core/async.ts'
 import type { SystemStatus } from '../providers/client.ts'
-import { transportProblem } from '../providers/client.ts'
+import { transportProblem, type ProviderMode } from '../providers/client.ts'
 
 const SLOT_LABEL: Record<string, string> = {
   market: 'Market',
@@ -21,6 +21,21 @@ const SLOT_LABEL: Record<string, string> = {
   news: 'News',
   filings: 'Filings',
   ai: 'AI',
+}
+
+/**
+ * The word each slot state gets in the bar.
+ *
+ * "unconfigured" is spelled "demo" here because that is what the reader is
+ * looking at; the distinction between "no key" and "pinned to demo" matters on
+ * the Settings page, where it comes with the remedy, not in a status strip.
+ */
+const MODE_LABEL: Record<ProviderMode, string> = {
+  live: 'live',
+  stale: 'stale',
+  degraded: 'degraded',
+  demo: 'demo',
+  unconfigured: 'demo',
 }
 
 export function statusBar(system: Resource<SystemStatus>): HTMLElement {
@@ -63,10 +78,7 @@ export function statusBar(system: Resource<SystemStatus>): HTMLElement {
             },
             h('span', { class: `status-dot is-${slot.mode}` }),
             h('span', { class: 'status-slot-label', text: SLOT_LABEL[slot.slot] ?? slot.slot }),
-            h('span', {
-              class: 'status-slot-mode',
-              text: slot.mode === 'live' ? 'live' : slot.mode === 'degraded' ? 'degraded' : 'demo',
-            }),
+            h('span', { class: 'status-slot-mode', text: MODE_LABEL[slot.mode] }),
           ),
         ),
       )
@@ -77,8 +89,11 @@ export function statusBar(system: Resource<SystemStatus>): HTMLElement {
     () => {
       const status = system.data()
       if (!status) return null
-      if (!status.anyDemo) return null
-      const demoCount = status.slots.filter((s) => s.mode !== 'live').length
+      // Only slots actually serving synthetic data are counted. A `stale` slot
+      // is serving a real observation that has aged, and calling that "demo"
+      // would be the exact misstatement this bar exists to prevent.
+      const synthetic = status.slots.filter((s) => s.isDemo)
+      if (synthetic.length === 0) return null
       return h(
         'div',
         {
@@ -89,7 +104,7 @@ export function statusBar(system: Resource<SystemStatus>): HTMLElement {
         h('span', { class: 'status-demo-badge', text: 'DEMO DATA' }),
         h('span', {
           class: 'status-text',
-          text: `${demoCount} of ${status.slots.length} providers are serving synthetic data`,
+          text: `${synthetic.length} of ${status.slots.length} providers are serving synthetic data`,
         }),
       )
     },
