@@ -8,6 +8,9 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { fmtMacroChange, fmtMacroValue } from '../src/domain/macroFormat.ts'
+import type { MacroSeriesMeta } from '../src/domain/types.ts'
+
 import {
   direction,
   EMPTY,
@@ -185,4 +188,69 @@ describe('range position', () => {
 test('titleCase keeps short tokens upright', () => {
   assert.equal(titleCase('INFORMATION TECHNOLOGY'), 'Information Technology')
   assert.equal(titleCase('oil & gas'), 'Oil & Gas')
+})
+
+/**
+ * Macro value formatting.
+ *
+ * The rule being defended: the same declared units produce the same figure
+ * whatever served them. The demo engine declares "USD trillions" and FRED
+ * declares "Trillions of dollars"; a reader switching providers must not see
+ * 6.60 become $6.60T for the same number and conclude one of them is lying.
+ */
+describe('macro formatting is a property of the series, not the provider', () => {
+  const meta = (over: Partial<MacroSeriesMeta>): MacroSeriesMeta => ({
+    id: 'X',
+    name: 'X',
+    shortName: 'X',
+    category: 'liquidity',
+    units: 'Percent',
+    unitKind: 'percent',
+    frequency: 'monthly',
+    polarity: 'neutral',
+    description: '',
+    ...over,
+  })
+
+  test('both spellings of trillions render identically', () => {
+    const demo = meta({ units: 'USD trillions', unitKind: 'level' })
+    const live = meta({ units: 'Trillions of dollars', unitKind: 'level' })
+    assert.equal(fmtMacroValue(demo, 6.6), '$6.60T')
+    assert.equal(fmtMacroValue(live, 6.6), fmtMacroValue(demo, 6.6))
+  })
+
+  test('billions are labelled billions, not silently promoted', () => {
+    const reserves = meta({ units: 'Billions of dollars', unitKind: 'level' })
+    assert.equal(fmtMacroValue(reserves, 3240), '$3,240.0B')
+    assert.equal(fmtMacroValue(reserves, 98.4), '$98.40B')
+  })
+
+  test('a deficit keeps its minus outside the currency symbol', () => {
+    const deficit = meta({ units: 'USD billions, monthly', unitKind: 'level' })
+    assert.equal(fmtMacroValue(deficit, -243.2), '−$243.2B')
+  })
+
+  test('a level in neither scale is left as a plain figure', () => {
+    assert.equal(
+      fmtMacroValue(meta({ units: 'Dollars per barrel', unitKind: 'level' }), 78.42),
+      '78.42',
+    )
+  })
+
+  test('a rate is shown to the precision its frequency supports', () => {
+    assert.equal(fmtMacroValue(meta({ frequency: 'daily' }), 4.183), '4.18%')
+    assert.equal(fmtMacroValue(meta({ frequency: 'monthly' }), 4.183), '4.2%')
+  })
+
+  test('a change in a rate is stated in percentage points', () => {
+    assert.equal(fmtMacroChange(meta({}), 0.3), '+0.30pp')
+    assert.equal(fmtMacroChange(meta({}), -0.3), '−0.30pp')
+    assert.equal(fmtMacroChange(meta({}), null), '—')
+  })
+
+  test('counts are published in thousands and read back as whole people', () => {
+    const payrolls = meta({ units: 'Thousands of persons', unitKind: 'count' })
+    assert.equal(fmtMacroValue(payrolls, 150), '150K')
+    assert.equal(fmtMacroChange(payrolls, -42), '−42K')
+  })
 })

@@ -2,24 +2,33 @@
  * FRED macro adapter (Federal Reserve Bank of St. Louis).
  *
  * FRED is the right primary source for US macro: authoritative, free, stable
- * identifiers, and it redistributes the underlying BLS/BEA/Census releases
- * with consistent vintaging. A key is required but costs nothing.
+ * identifiers, and it redistributes the underlying BLS/BEA/Census releases with
+ * consistent vintaging. A key is required but costs nothing.
  *
- * Two things this adapter does that a naive one would not:
+ * This file knows how to *talk to* FRED. It does not know which series LES |
+ * Markets uses — that lives in `fredRegistry.ts`, and nothing here may name a
+ * series identifier. The separation is the point: an adapter that carries its
+ * own catalogue is an adapter that can quietly disagree with the data
+ * dictionary, and a reader who checks the dictionary would be checking the
+ * wrong thing.
  *
- *  - Year-over-year transformation happens here, not in the UI. FRED serves
- *    CPI as an index level; "CPI was 2.7%" is a transformation of that level,
- *    and doing it in the adapter keeps the units honest end to end.
- *  - The yield curve is assembled from the constant-maturity series rather
- *    than requested as a curve, because FRED has no curve endpoint.
+ * Two behaviours worth knowing about:
+ *
+ *  - Transformations happen here, not in the UI. FRED serves CPI as an index
+ *    level; "CPI was 2.7%" is a transformation of that level, and doing it in
+ *    the adapter keeps the declared units honest end to end. A transformed
+ *    series is marked `calculated`, with the formula attached.
+ *  - The yield curve is assembled from the constant-maturity series rather than
+ *    requested as a curve, because FRED has no curve endpoint. This is the
+ *    fallback path; the Treasury publishes the curve itself and is preferred.
  */
 
 import type {
   CurveComparison,
   MacroCategory,
+  MacroFrequency,
   MacroObservation,
   MacroSeries,
-  MacroSeriesMeta,
   TreasuryTenor,
   YieldCurve,
   YieldCurveSet,
@@ -33,6 +42,19 @@ import {
   type ProviderIdentity,
 } from '../types.ts'
 import { fetchJson } from './http.ts'
+import { computeSpreads } from './treasury.ts'
+import {
+  FRED_CURVE_SERIES,
+  FRED_SERIES,
+  describeTransform,
+  fredSeries,
+  fredSeriesFor,
+  fredSeriesUrl,
+  isCalculated,
+  macroMeta,
+  type FredSeriesEntry,
+  type Transform,
+} from './fredRegistry.ts'
 
 const BASE = 'https://api.stlouisfed.org/fred'
 
@@ -44,373 +66,26 @@ const IDENTITY: ProviderIdentity = {
   termsUrl: 'https://fred.stlouisfed.org/legal/',
 }
 
-/** How a FRED series should be transformed before display. */
-type Transform =
-  | 'level'
-  | 'yoy_pct'
-  | 'mom_pct'
-  | 'monthly_change'
-  | 'scale_trillions'
-  | 'scale_thousands'
-
-interface FredSeriesConfig extends Omit<MacroSeriesMeta, 'sourceId'> {
-  sourceId: string
-  transform: Transform
-}
+const DAY_MS = 86_400_000
+const YEAR_MS = 365 * DAY_MS
 
 /**
- * The catalogue mirrors the demo catalogue one-for-one so switching providers
- * does not change what the Macro page offers.
+ * How far from "twelve months ago" an observation may sit and still count as
+ * the year-ago comparison.
  *
- * IMPORTANT: identifiers should be verified against FRED before enabling live
- * mode — see docs/DATA_PROVIDERS.md. A wrong identifier fails loudly (404),
- * which is the desired behaviour; it never silently serves the wrong series.
+ * Frequency-dependent, and the dependency matters. With a single loose
+ * tolerance, a monthly series whose twelve-months-back observation is missing
+ * silently matches the eleven-month one instead — and an eleven-month change
+ * displayed as year-over-year is wrong by exactly the amount nobody would
+ * notice. Each window is narrower than half the gap between observations, so
+ * the neighbouring period can never be mistaken for the right one.
  */
-export const FRED_CATALOGUE: readonly FredSeriesConfig[] = [
-  {
-    id: 'FEDFUNDS',
-    sourceId: 'FEDFUNDS',
-    name: 'Effective Federal Funds Rate',
-    shortName: 'Fed Funds',
-    category: 'rates',
-    units: 'Percent',
-    unitKind: 'percent',
-    frequency: 'monthly',
-    polarity: 'neutral',
-    transform: 'level',
-    description: 'The overnight rate the Federal Reserve targets.',
-  },
-  {
-    id: 'SOFR',
-    sourceId: 'SOFR',
-    name: 'Secured Overnight Financing Rate',
-    shortName: 'SOFR',
-    category: 'rates',
-    units: 'Percent',
-    unitKind: 'percent',
-    frequency: 'daily',
-    polarity: 'neutral',
-    transform: 'level',
-    description: 'Overnight Treasury-collateralised borrowing cost.',
-  },
-  {
-    id: 'DGS10',
-    sourceId: 'DGS10',
-    name: '10-Year Treasury Constant Maturity Rate',
-    shortName: '10Y Treasury',
-    category: 'rates',
-    units: 'Percent',
-    unitKind: 'percent',
-    frequency: 'daily',
-    polarity: 'neutral',
-    transform: 'level',
-    description: 'Par yield on the 10-year Treasury note.',
-  },
-  {
-    id: 'DGS2',
-    sourceId: 'DGS2',
-    name: '2-Year Treasury Constant Maturity Rate',
-    shortName: '2Y Treasury',
-    category: 'rates',
-    units: 'Percent',
-    unitKind: 'percent',
-    frequency: 'daily',
-    polarity: 'neutral',
-    transform: 'level',
-    description: 'Par yield on the 2-year Treasury note.',
-  },
-  {
-    id: 'BAMLH0A0HYM2',
-    sourceId: 'BAMLH0A0HYM2',
-    name: 'ICE BofA US High Yield Option-Adjusted Spread',
-    shortName: 'HY Spread',
-    category: 'rates',
-    units: 'Percent',
-    unitKind: 'percent',
-    frequency: 'daily',
-    polarity: 'negative',
-    transform: 'level',
-    description: 'High-yield corporate spread over Treasuries.',
-  },
-
-  {
-    id: 'CPIAUCSL',
-    sourceId: 'CPIAUCSL',
-    name: 'Consumer Price Index, All Urban Consumers',
-    shortName: 'CPI',
-    category: 'inflation',
-    units: 'Percent change YoY',
-    unitKind: 'percent',
-    frequency: 'monthly',
-    polarity: 'negative',
-    transform: 'yoy_pct',
-    description: 'Headline consumer price inflation.',
-  },
-  {
-    id: 'CPILFESL',
-    sourceId: 'CPILFESL',
-    name: 'CPI Less Food and Energy',
-    shortName: 'Core CPI',
-    category: 'inflation',
-    units: 'Percent change YoY',
-    unitKind: 'percent',
-    frequency: 'monthly',
-    polarity: 'negative',
-    transform: 'yoy_pct',
-    description: 'Core consumer price inflation.',
-  },
-  {
-    id: 'PCEPI',
-    sourceId: 'PCEPI',
-    name: 'Personal Consumption Expenditures Price Index',
-    shortName: 'PCE',
-    category: 'inflation',
-    units: 'Percent change YoY',
-    unitKind: 'percent',
-    frequency: 'monthly',
-    polarity: 'negative',
-    transform: 'yoy_pct',
-    description: 'Headline PCE inflation.',
-  },
-  {
-    id: 'PCEPILFE',
-    sourceId: 'PCEPILFE',
-    name: 'PCE Excluding Food and Energy',
-    shortName: 'Core PCE',
-    category: 'inflation',
-    units: 'Percent change YoY',
-    unitKind: 'percent',
-    frequency: 'monthly',
-    polarity: 'negative',
-    transform: 'yoy_pct',
-    description: 'The FOMC’s preferred inflation measure.',
-  },
-
-  {
-    id: 'GDPC1',
-    sourceId: 'GDPC1',
-    name: 'Real Gross Domestic Product',
-    shortName: 'Real GDP',
-    category: 'growth',
-    units: 'Percent change YoY',
-    unitKind: 'percent',
-    frequency: 'quarterly',
-    polarity: 'positive',
-    transform: 'yoy_pct',
-    description: 'Inflation-adjusted output.',
-  },
-  {
-    id: 'INDPRO',
-    sourceId: 'INDPRO',
-    name: 'Industrial Production Index',
-    shortName: 'Industrial Production',
-    category: 'growth',
-    units: 'Index 2017=100',
-    unitKind: 'index',
-    frequency: 'monthly',
-    polarity: 'positive',
-    transform: 'level',
-    description: 'Manufacturing, mining and utilities output.',
-  },
-  {
-    id: 'RSAFS',
-    sourceId: 'RSAFS',
-    name: 'Advance Retail Sales',
-    shortName: 'Retail Sales',
-    category: 'growth',
-    units: 'Percent change MoM',
-    unitKind: 'percent',
-    frequency: 'monthly',
-    polarity: 'positive',
-    transform: 'mom_pct',
-    description: 'Retail and food-services sales.',
-  },
-  {
-    id: 'UMCSENT',
-    sourceId: 'UMCSENT',
-    name: 'University of Michigan Consumer Sentiment',
-    shortName: 'Consumer Sentiment',
-    category: 'growth',
-    units: 'Index 1966=100',
-    unitKind: 'index',
-    frequency: 'monthly',
-    polarity: 'positive',
-    transform: 'level',
-    description: 'Survey-based consumer sentiment.',
-  },
-  {
-    id: 'HOUST',
-    sourceId: 'HOUST',
-    name: 'Housing Starts',
-    shortName: 'Housing Starts',
-    category: 'growth',
-    units: 'Thousands, annualised',
-    unitKind: 'count',
-    frequency: 'monthly',
-    polarity: 'positive',
-    transform: 'level',
-    description: 'Annualised pace of new housing starts.',
-  },
-
-  {
-    id: 'UNRATE',
-    sourceId: 'UNRATE',
-    name: 'Unemployment Rate',
-    shortName: 'Unemployment',
-    category: 'labor',
-    units: 'Percent',
-    unitKind: 'percent',
-    frequency: 'monthly',
-    polarity: 'negative',
-    transform: 'level',
-    description: 'Share of the labour force seeking work.',
-  },
-  {
-    id: 'PAYEMS',
-    sourceId: 'PAYEMS',
-    name: 'Total Nonfarm Payrolls, Monthly Change',
-    shortName: 'Nonfarm Payrolls',
-    category: 'labor',
-    units: 'Thousands',
-    unitKind: 'count',
-    frequency: 'monthly',
-    polarity: 'positive',
-    transform: 'monthly_change',
-    description: 'Net change in payroll employment.',
-  },
-  {
-    id: 'CES0500000003',
-    sourceId: 'CES0500000003',
-    name: 'Average Hourly Earnings',
-    shortName: 'Avg Hourly Earnings',
-    category: 'labor',
-    units: 'Percent change YoY',
-    unitKind: 'percent',
-    frequency: 'monthly',
-    polarity: 'neutral',
-    transform: 'yoy_pct',
-    description: 'Wage growth, year over year.',
-  },
-  {
-    id: 'ICSA',
-    sourceId: 'ICSA',
-    name: 'Initial Jobless Claims',
-    shortName: 'Jobless Claims',
-    category: 'labor',
-    units: 'Thousands',
-    unitKind: 'count',
-    frequency: 'weekly',
-    polarity: 'negative',
-    transform: 'scale_thousands',
-    description: 'Weekly new unemployment insurance filings.',
-  },
-
-  {
-    id: 'DCOILWTICO',
-    sourceId: 'DCOILWTICO',
-    name: 'Crude Oil Prices: West Texas Intermediate',
-    shortName: 'WTI Crude',
-    category: 'commodities',
-    units: 'USD per barrel',
-    unitKind: 'level',
-    frequency: 'daily',
-    polarity: 'neutral',
-    transform: 'level',
-    description: 'WTI spot price.',
-  },
-  {
-    id: 'DHHNGSP',
-    sourceId: 'DHHNGSP',
-    name: 'Henry Hub Natural Gas Spot Price',
-    shortName: 'Natural Gas',
-    category: 'commodities',
-    units: 'USD per MMBtu',
-    unitKind: 'level',
-    frequency: 'daily',
-    polarity: 'neutral',
-    transform: 'level',
-    description: 'US benchmark natural gas price.',
-  },
-
-  {
-    id: 'DTWEXBGS',
-    sourceId: 'DTWEXBGS',
-    name: 'Nominal Broad U.S. Dollar Index',
-    shortName: 'Broad Dollar',
-    category: 'fx',
-    units: 'Index Jan 2006=100',
-    unitKind: 'index',
-    frequency: 'daily',
-    polarity: 'neutral',
-    transform: 'level',
-    description: 'Trade-weighted dollar.',
-  },
-
-  {
-    id: 'M2SL',
-    sourceId: 'M2SL',
-    name: 'M2 Money Stock',
-    shortName: 'M2',
-    category: 'liquidity',
-    units: 'USD trillions',
-    unitKind: 'level',
-    frequency: 'monthly',
-    polarity: 'neutral',
-    transform: 'scale_trillions',
-    description: 'Broad money supply.',
-  },
-  {
-    id: 'WALCL',
-    sourceId: 'WALCL',
-    name: 'Federal Reserve Total Assets',
-    shortName: 'Fed Balance Sheet',
-    category: 'liquidity',
-    units: 'USD trillions',
-    unitKind: 'level',
-    frequency: 'weekly',
-    polarity: 'neutral',
-    transform: 'scale_trillions',
-    description: 'Total Federal Reserve assets.',
-  },
-  {
-    id: 'GFDEBTN',
-    sourceId: 'GFDEBTN',
-    name: 'Federal Debt: Total Public Debt',
-    shortName: 'Federal Debt',
-    category: 'liquidity',
-    units: 'USD trillions',
-    unitKind: 'level',
-    frequency: 'quarterly',
-    polarity: 'neutral',
-    transform: 'scale_trillions',
-    description: 'Total public debt outstanding.',
-  },
-]
-
-const CONFIG_BY_ID = new Map(FRED_CATALOGUE.map((c) => [c.id, c]))
-
-/**
- * Constant-maturity series that make up the par curve.
- *
- * Deliberately partial. FRED carries a DGS series for most CMT tenors but not
- * for the 1.5-month, 2-month or 4-month bills, so this fallback path serves a
- * curve with eleven points rather than inventing three. Treasury itself is the
- * primary source precisely because it publishes all of them; this map exists
- * only for the case where the Treasury file is unreachable and a FRED key is
- * present.
- */
-const CURVE_SERIES: Partial<Record<TreasuryTenor, string>> = {
-  '1M': 'DGS1MO',
-  '3M': 'DGS3MO',
-  '6M': 'DGS6MO',
-  '1Y': 'DGS1',
-  '2Y': 'DGS2',
-  '3Y': 'DGS3',
-  '5Y': 'DGS5',
-  '7Y': 'DGS7',
-  '10Y': 'DGS10',
-  '20Y': 'DGS20',
-  '30Y': 'DGS30',
+const YOY_TOLERANCE_MS: Record<MacroFrequency, number> = {
+  daily: 10 * DAY_MS, // holidays and closures, but never another week
+  weekly: 10 * DAY_MS,
+  monthly: 20 * DAY_MS,
+  quarterly: 45 * DAY_MS,
+  annual: 120 * DAY_MS,
 }
 
 interface FredObservationResponse {
@@ -436,8 +111,11 @@ export class FredMacroProvider implements MacroDataProvider {
   }
 
   async health(): Promise<HealthReport> {
+    const probe = FRED_SERIES[0]
+    if (!probe)
+      return { ok: false, checkedAt: new Date().toISOString(), message: 'Empty registry.' }
     try {
-      await this.observations('DGS10', 2)
+      await this.observations(probe.seriesId, 2)
       return { ok: true, checkedAt: new Date().toISOString() }
     } catch (err) {
       return {
@@ -449,74 +127,51 @@ export class FredMacroProvider implements MacroDataProvider {
   }
 
   async catalogue(category?: MacroCategory): Promise<MacroSeries[]> {
-    const configs = category
-      ? FRED_CATALOGUE.filter((c) => c.category === category)
-      : FRED_CATALOGUE
-    // Fetch concurrently but bounded — FRED tolerates this comfortably.
-    const results = await Promise.allSettled(configs.map((c) => this.series(c.id)))
+    const entries = fredSeriesFor(category)
+    // Fetch concurrently but bounded — FRED tolerates this comfortably. A series
+    // that fails is omitted rather than filled in: a partial catalogue of real
+    // observations is worth more than a complete one with invented cells.
+    const results = await Promise.allSettled(entries.map((entry) => this.series(entry.id)))
     return results
       .filter((r): r is PromiseFulfilledResult<MacroSeries> => r.status === 'fulfilled')
       .map((r) => r.value)
   }
 
   async series(id: string): Promise<MacroSeries> {
-    const config = CONFIG_BY_ID.get(id)
-    if (!config) {
+    const entry = fredSeries(id)
+    if (!entry) {
       throw new ProviderError({
         code: 'unknown_series',
-        message: `${id} is not in the FRED catalogue.`,
+        message: `${id} is not in the FRED series registry.`,
         provider: IDENTITY.name,
         retryable: false,
       })
     }
 
-    const limit = observationLimit(config.frequency, config.transform)
-    const raw = await this.observations(config.sourceId, limit)
-    const observations = transform(raw, config.transform)
+    const raw = await this.observations(entry.seriesId, observationLimit(entry))
+    const observations = applyTransform(raw, entry.transform, entry.frequency)
 
     const latest = observations[observations.length - 1] ?? null
     const previous = observations[observations.length - 2] ?? null
-    const perYear: Record<string, number> = {
-      daily: 252,
-      weekly: 52,
-      monthly: 12,
-      quarterly: 4,
-      annual: 1,
-    }
-    const lag = perYear[config.frequency] ?? 12
-    const yearAgo = observations[observations.length - 1 - lag]
+    const yearAgo = latest
+      ? nearestTo(observations, Date.parse(latest.date) - YEAR_MS, entry.frequency)
+      : null
 
-    const provenance: Provenance = {
-      provider: IDENTITY.name,
-      source: config.sourceId,
-      sourceUrl: `https://fred.stlouisfed.org/series/${config.sourceId}`,
-      retrievedAt: new Date().toISOString(),
-      asOf: latest ? `${latest.date}T00:00:00.000Z` : new Date().toISOString(),
-      quality: config.transform === 'level' ? 'eod' : 'calculated',
-      ...(config.transform !== 'level'
-        ? {
-            formula: describeTransform(config.transform),
-            note: 'Transformed from the reported index level.',
-          }
-        : {}),
-    }
-
-    const { transform: _t, ...meta } = config
     return {
-      meta,
+      meta: macroMeta(entry),
       observations,
       latest,
       previous,
       change: latest && previous ? round(latest.value - previous.value, 3) : null,
       yoy: latest && yearAgo ? round(latest.value - yearAgo.value, 3) : null,
-      provenance,
+      provenance: seriesProvenance(entry, latest),
     }
   }
 
   async yieldCurve(
     comparisons: readonly CurveComparison[] = ['1D', '1W', '1M', '1Y'],
   ): Promise<YieldCurveSet> {
-    const pairs = Object.entries(CURVE_SERIES) as Array<[TreasuryTenor, string]>
+    const pairs = Object.entries(FRED_CURVE_SERIES) as Array<[TreasuryTenor, string]>
     const tenors = pairs.map(([tenor]) => tenor)
     // A year of daily observations covers every comparison window.
     const series = await Promise.all(
@@ -546,20 +201,24 @@ export class FredMacroProvider implements MacroDataProvider {
       })
     }
 
+    const retrievedAt = new Date().toISOString()
     const buildAt = (date: string): YieldCurve => {
       const values = byDate.get(date) ?? {}
       return {
         date,
+        // A tenor is emitted only where FRED carries a value for that date.
+        // Nothing is interpolated from its neighbours.
         points: tenors
           .filter((t) => values[t] !== undefined)
           .map((t) => ({ tenor: t, years: TENOR_YEARS[t], yield: values[t] as number })),
         provenance: {
           provider: IDENTITY.name,
-          source: Object.values(CURVE_SERIES).join(', '),
+          source: `Treasury constant maturity series via FRED: ${Object.values(FRED_CURVE_SERIES).join(', ')}`,
           sourceUrl: 'https://fred.stlouisfed.org/categories/115',
-          retrievedAt: new Date().toISOString(),
+          retrievedAt,
           asOf: `${date}T00:00:00.000Z`,
           quality: 'eod',
+          note: 'Fallback source. The Treasury publishes the par curve directly, including three bill tenors FRED does not carry.',
         },
       }
     }
@@ -575,7 +234,10 @@ export class FredMacroProvider implements MacroDataProvider {
       if (match) built[key] = buildAt(match)
     }
 
-    return { current: buildAt(latestDate), comparisons: built }
+    const current = buildAt(latestDate)
+    // Spreads use the same derivation as the Treasury and demo paths, so the
+    // number cannot change meaning when the source behind it does.
+    return { current, comparisons: built, spreads: computeSpreads(current, built['1D']) }
   }
 
   // ---------------------------------------------------------------------------
@@ -591,6 +253,9 @@ export class FredMacroProvider implements MacroDataProvider {
     const response = await fetchJson<FredObservationResponse>(url.toString(), {
       provider: IDENTITY.name,
       impact: 'This macro series is unavailable.',
+      // The key is a query parameter FRED requires; it must never reach a log or
+      // an error message that a reader could see.
+      redact: [this.apiKey],
     })
 
     return (
@@ -605,8 +270,49 @@ export class FredMacroProvider implements MacroDataProvider {
 }
 
 // -----------------------------------------------------------------------------
+// Pure helpers — exported so the transformation rules can be tested without a
+// network.
+// -----------------------------------------------------------------------------
 
-function observationLimit(frequency: MacroSeriesMeta['frequency'], t: Transform): number {
+/**
+ * Provenance for one series.
+ *
+ * The distinction that matters: a *scaled* value is the reported fact in
+ * different units and stays `eod`; a *derived* value — a year-over-year rate, a
+ * monthly change — is our arithmetic on top of the reported facts and is marked
+ * `calculated` with the formula attached. Both name the observation date FRED
+ * reported and the moment we retrieved it.
+ */
+export function seriesProvenance(
+  entry: FredSeriesEntry,
+  latest: MacroObservation | null,
+  retrievedAt: string = new Date().toISOString(),
+): Provenance {
+  const derived = isCalculated(entry)
+  return {
+    provider: IDENTITY.name,
+    source: `${entry.seriesId} — ${entry.name} (${entry.sourceAgency})`,
+    sourceUrl: fredSeriesUrl(entry),
+    retrievedAt,
+    asOf: latest ? `${latest.date}T00:00:00.000Z` : retrievedAt,
+    quality: derived ? 'calculated' : 'eod',
+    ...(derived ? { formula: describeTransform(entry) } : {}),
+    note:
+      (derived ? '' : entry.transform === 'level' ? '' : `${describeTransform(entry)} `) +
+      `${entry.sourceAgency} publishes this series${
+        entry.seasonalAdjustment === 'not applicable' ? '' : `, ${entry.seasonalAdjustment}`
+      }; expected ${entry.updateCadence}. Revisions: ${entry.revisionRisk}.`,
+  }
+}
+
+/**
+ * How much history to request.
+ *
+ * Enough to draw the card's sparkline and compute a year-over-year comparison.
+ * Year-over-year needs a full extra year before it can produce its first point,
+ * so it asks for one.
+ */
+export function observationLimit(entry: FredSeriesEntry): number {
   const base: Record<string, number> = {
     daily: 400,
     weekly: 160,
@@ -614,23 +320,30 @@ function observationLimit(frequency: MacroSeriesMeta['frequency'], t: Transform)
     quarterly: 40,
     annual: 25,
   }
-  const limit = base[frequency] ?? 90
-  // Year-over-year needs a full extra year of history to produce its first point.
-  return t === 'yoy_pct'
-    ? limit + (frequency === 'quarterly' ? 4 : frequency === 'monthly' ? 12 : 52)
-    : limit
+  const perYear: Record<string, number> = {
+    daily: 260,
+    weekly: 52,
+    monthly: 12,
+    quarterly: 4,
+    annual: 1,
+  }
+  const limit = base[entry.frequency] ?? 90
+  return entry.transform === 'yoy_pct' ? limit + (perYear[entry.frequency] ?? 12) : limit
 }
 
-function transform(observations: MacroObservation[], t: Transform): MacroObservation[] {
+export function applyTransform(
+  observations: readonly MacroObservation[],
+  t: Transform,
+  frequency: MacroFrequency,
+): MacroObservation[] {
   switch (t) {
     case 'level':
-      return observations
-    case 'scale_trillions':
-      // FRED reports these in millions.
+      return [...observations]
+    case 'scale_millions':
       return observations.map((o) => ({ date: o.date, value: round(o.value / 1_000_000, 3) }))
     case 'scale_thousands':
-      return observations.map((o) => ({ date: o.date, value: round(o.value / 1000, 1) }))
-    case 'monthly_change':
+      return observations.map((o) => ({ date: o.date, value: round(o.value / 1000, 3) }))
+    case 'period_change':
       return observations.slice(1).map((o, i) => ({
         date: o.date,
         value: round(o.value - (observations[i] as MacroObservation).value, 1),
@@ -647,23 +360,17 @@ function transform(observations: MacroObservation[], t: Transform): MacroObserva
       const out: MacroObservation[] = []
       for (let i = 0; i < observations.length; i++) {
         const current = observations[i] as MacroObservation
-        // Find the observation closest to twelve months earlier by date, which
-        // is more robust than assuming a fixed index offset.
-        const targetTime = Date.parse(current.date) - 365 * 86_400_000
-        let best: MacroObservation | null = null
-        let bestDelta = Infinity
-        for (let j = 0; j < i; j++) {
-          const candidate = observations[j] as MacroObservation
-          const delta = Math.abs(Date.parse(candidate.date) - targetTime)
-          if (delta < bestDelta) {
-            bestDelta = delta
-            best = candidate
-          }
-        }
-        if (best && best.value !== 0 && bestDelta < 45 * 86_400_000) {
+        // Match on date rather than index: a series with a missing month would
+        // otherwise silently compare against thirteen months ago.
+        const base = nearestTo(
+          observations.slice(0, i),
+          Date.parse(current.date) - YEAR_MS,
+          frequency,
+        )
+        if (base && base.value !== 0) {
           out.push({
             date: current.date,
-            value: round(((current.value - best.value) / best.value) * 100, 2),
+            value: round(((current.value - base.value) / base.value) * 100, 2),
           })
         }
       }
@@ -672,21 +379,26 @@ function transform(observations: MacroObservation[], t: Transform): MacroObserva
   }
 }
 
-function describeTransform(t: Transform): string {
-  switch (t) {
-    case 'yoy_pct':
-      return 'Year-over-year percentage change of the reported index'
-    case 'mom_pct':
-      return 'Month-over-month percentage change of the reported level'
-    case 'monthly_change':
-      return 'First difference of the reported level'
-    case 'scale_trillions':
-      return 'Reported millions converted to trillions'
-    case 'scale_thousands':
-      return 'Reported level converted to thousands'
-    case 'level':
-      return 'As reported'
+/**
+ * The observation closest to a target time, or null if none falls within the
+ * tolerance. Returning null is the point: an "a year ago" comparison drawn from
+ * eighteen months ago is worse than no comparison at all.
+ */
+function nearestTo(
+  observations: readonly MacroObservation[],
+  targetTime: number,
+  frequency: MacroFrequency,
+): MacroObservation | null {
+  let best: MacroObservation | null = null
+  let bestDelta = Infinity
+  for (const candidate of observations) {
+    const delta = Math.abs(Date.parse(candidate.date) - targetTime)
+    if (delta < bestDelta) {
+      bestDelta = delta
+      best = candidate
+    }
   }
+  return bestDelta <= YOY_TOLERANCE_MS[frequency] ? best : null
 }
 
 function round(value: number, decimals: number): number {

@@ -16,9 +16,27 @@ export interface FetchOptions {
   /** What the caller loses if this fails — surfaced to the user. */
   impact?: string
   signal?: AbortSignal
+  /**
+   * Secrets that must never appear in an error.
+   *
+   * Some providers take credentials as query parameters, so the URL itself is
+   * sensitive. Failure messages reach the browser as the degradation reason, so
+   * anything a failing request might echo back is scrubbed here rather than
+   * trusted not to contain the key.
+   */
+  redact?: readonly string[]
 }
 
 const DEFAULT_TIMEOUT = 12_000
+
+/** Replace any configured secret with a marker, wherever it appears. */
+export function scrub(text: string, secrets: readonly string[] = []): string {
+  let out = text
+  for (const secret of secrets) {
+    if (secret.length > 0) out = out.split(secret).join('«redacted»')
+  }
+  return out
+}
 
 /** Simple token-bucket limiter — SEC caps requests at 10/second. */
 export class RateLimiter {
@@ -123,12 +141,16 @@ export async function fetchJson<T>(url: string, options: FetchOptions): Promise<
     }
   }
 
+  const detail = lastError instanceof Error ? lastError.message : String(lastError)
   throw new ProviderError({
     code: 'network',
-    message: `${options.provider} is unreachable: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+    message: scrub(`${options.provider} is unreachable: ${detail}`, options.redact),
     provider: options.provider,
     impact: options.impact ?? 'This panel cannot be displayed.',
-    cause: lastError,
+    // The cause carries the original error, which for a credentialed request can
+    // hold the request URL. Where secrets are in play it is dropped rather than
+    // scrubbed, because there is no way to scrub an arbitrary object reliably.
+    ...(options.redact?.length ? {} : { cause: lastError }),
   })
 }
 

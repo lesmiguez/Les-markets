@@ -14,7 +14,8 @@
 import { h } from '../core/dom.ts'
 import { onCleanup, signal } from '../core/signal.ts'
 import { createResource } from '../core/async.ts'
-import { EMPTY, fmtCompact, fmtDate, fmtPrice } from '../core/format.ts'
+import { EMPTY, fmtDate } from '../core/format.ts'
+import { fmtMacroChange, fmtMacroValue } from '../domain/macroFormat.ts'
 import type { Router } from '../core/router.ts'
 import type { MacroCategory, MacroSeries } from '../domain/types.ts'
 import { api } from '../providers/client.ts'
@@ -42,21 +43,11 @@ const CATEGORIES: Array<{ id: MacroCategory; label: string; blurb: string }> = [
   },
 ]
 
-/** Format a macro value according to its declared unit kind. */
-function formatValue(series: MacroSeries, value: number): string {
-  switch (series.meta.unitKind) {
-    case 'percent':
-      return `${value.toFixed(series.meta.frequency === 'daily' ? 2 : 1)}%`
-    case 'count':
-      return fmtCompact(value * 1000, { decimals: 0 })
-    case 'level':
-      return series.meta.units.includes('trillion') ? `$${value.toFixed(2)}T` : fmtPrice(value)
-    case 'index':
-    case 'ratio':
-    default:
-      return fmtPrice(value, { decimals: 1 })
-  }
-}
+const formatValue = (series: MacroSeries, value: number): string =>
+  fmtMacroValue(series.meta, value)
+
+const formatChange = (series: MacroSeries, change: number | null): string =>
+  fmtMacroChange(series.meta, change)
 
 function changeClass(series: MacroSeries, change: number | null): string {
   if (change === null || Math.abs(change) < 1e-9) return 'flat'
@@ -64,16 +55,6 @@ function changeClass(series: MacroSeries, change: number | null): string {
   if (series.meta.polarity === 'neutral') return rising ? 'up' : 'down'
   const good = series.meta.polarity === 'positive' ? rising : !rising
   return good ? 'up' : 'down'
-}
-
-function formatChange(series: MacroSeries, change: number | null): string {
-  if (change === null) return '—'
-  const sign = change >= 0 ? '+' : '−'
-  const magnitude = Math.abs(change)
-  if (series.meta.unitKind === 'percent') return `${sign}${magnitude.toFixed(2)}pp`
-  if (series.meta.unitKind === 'count')
-    return `${sign}${fmtCompact(magnitude * 1000, { decimals: 0 })}`
-  return `${sign}${magnitude.toFixed(2)}`
 }
 
 function seriesCard(series: MacroSeries): HTMLElement {

@@ -106,7 +106,7 @@ export interface CurveRow {
  * change rather than a code change — and so the set displayed can never drift
  * from the set that is actually computable.
  */
-const SPREAD_DEFINITIONS: ReadonlyArray<{
+export const SPREAD_DEFINITIONS: ReadonlyArray<{
   key: string
   label: string
   long: TreasuryTenor

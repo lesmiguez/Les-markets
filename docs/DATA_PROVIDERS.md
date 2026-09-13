@@ -67,10 +67,18 @@ Two things the adapter does that a naive one would not:
   curve endpoint, and comparison dates resolve to the latest observation at or
   before the target — markets are closed on many calendar days.
 
-> **Verify the series identifiers before enabling live mode.** The catalogue in
-> `src/providers/live/fred.ts` records the identifier each series expects. A
-> wrong identifier fails loudly with a 404, which is the desired behaviour — it
-> never silently serves the wrong series — but it is better to check first.
+- **One registry names every series.** `src/providers/live/fredRegistry.ts` is
+  the only file in the codebase that may contain a FRED identifier, and a test
+  fails if one appears in the adapter or in a view. Each entry carries the
+  publishing agency, the release schedule, source and display units, seasonal
+  adjustment, revision risk, the transformation applied, and an argument for why
+  the series is in the product at all.
+
+> **`docs/DATA_DICTIONARY.md` documents every live public series**, and is
+> generated from that registry by `npm run docs`. A test fails if the two have
+> drifted, so a series cannot enter the product undocumented. A wrong identifier
+> fails loudly with a 404, which is the desired behaviour — it never silently
+> serves the wrong series — but the dictionary is where to check first.
 
 **Not available through FRED:** the ISM Manufacturing and Services PMIs are not
 redistributable and need a licensed source. They are in the demo catalogue and
