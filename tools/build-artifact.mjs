@@ -128,6 +128,7 @@ export async function buildArtifact({ minify = true, quiet = false } = {}) {
   // by this entry point, but an assertion is cheaper than the assumption.
   assertNoSecrets(js.toString('utf8'), 'app.js')
   assertNoSecrets(html, 'index.html')
+  assertNoImporter(js.toString('utf8'), 'app.js')
 
   const result = {
     jsBytes: js.length,
@@ -178,6 +179,45 @@ export function assertNoSecrets(text, label) {
       throw new Error(
         `${label} contains "${needle}" (${what}). An artifact is a public page; ` +
           'the live adapters must not be reachable from src/artifact/main.ts.',
+      )
+    }
+  }
+}
+
+/**
+ * Refuse to emit a bundle that can read someone's positions export.
+ *
+ * The Artifact is a page anyone with the link can open. A public page that can
+ * parse a brokerage file is a public page that can be handed one, and no amount
+ * of interface copy makes that safe — so the guarantee is that the parser is
+ * **not in the bundle**, which is achieved by `AppCapabilities`: only the entry
+ * point that wants the importer imports it.
+ *
+ * That guarantee is easy to break by accident and invisible when broken. It was
+ * broken once already, by a store method reaching for a helper that happened to
+ * live in the import adapter and dragging the whole CSV layer along with it. A
+ * test caught it only after the fact, because a test reads the *previous*
+ * build. So the build asserts it, where it cannot be stale.
+ *
+ * What this looks for is the machinery of reading a file: the parser class, the
+ * format profile, the column names it matches on. Not a ticker — `FDRXX` is a
+ * public symbol in a recognition list that the Portfolio legitimately needs in
+ * order to know a money-market fund when it sees one.
+ */
+export function assertNoImporter(text, label) {
+  const forbidden = [
+    ['FileImportSource', 'the file-import adapter'],
+    ['fidelity-positions-csv', 'the Fidelity format profile'],
+    ['account number', "a positions export's column names"],
+    ['parseDelimited', 'the delimited-file parser'],
+  ]
+  for (const [needle, what] of forbidden) {
+    if (text.toLowerCase().includes(needle.toLowerCase())) {
+      throw new Error(
+        `${label} contains "${needle}" (${what}). The Artifact is a public page and ` +
+          "must not be able to ingest anyone's positions export. Account import is an " +
+          'injected capability — see src/shell/capabilities.ts — so nothing reachable from ' +
+          'src/artifact/main.ts may import src/accounts/importSource.ts, csv.ts or formats.ts.',
       )
     }
   }

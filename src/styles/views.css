@@ -2617,18 +2617,139 @@
   flex: 1 1 100%;
 }
 
-.import-pending,
-.import-duplicate {
+.import-pending {
   margin: 0 0 var(--s-8);
   font-size: var(--fs-sm);
   color: var(--text-tertiary);
 }
 
 .import-duplicate {
-  padding: var(--s-5) var(--s-6);
-  border-radius: var(--r-sm);
+  display: grid;
+  gap: var(--s-4);
+  justify-items: start;
+  margin: 0 0 var(--s-8);
+  padding: var(--s-7);
+  border-radius: var(--r-md);
   background: var(--warn-soft);
   color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.import-duplicate p {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.import-duplicate-title {
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.import-duplicate-opt {
+  margin-top: var(--s-1);
+  color: var(--text-tertiary);
+}
+
+.import-duplicate-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-5) var(--s-7);
+  padding-top: var(--s-5);
+  border-top: var(--hairline) solid var(--separator);
+  width: 100%;
+}
+
+.import-duplicate-actions {
+  display: flex;
+  gap: var(--s-3);
+  margin-left: auto;
+}
+
+.alloc-note {
+  margin: var(--s-7) 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  max-width: 62ch;
+}
+
+.account-actions {
+  display: flex;
+  gap: var(--s-2);
+  justify-self: end;
+}
+
+.account-type {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.account-edited {
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.03em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--r-xs);
+  padding: 0 var(--s-2);
+}
+
+.account-edit {
+  margin-top: var(--s-7);
+  padding: var(--s-7);
+  border-radius: var(--r-md);
+  background: var(--surface-secondary);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+}
+
+.account-edit-intro {
+  margin: 0 0 var(--s-7);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  max-width: 68ch;
+}
+
+.account-edit-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-7) var(--s-9);
+}
+
+.account-field {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.account-select {
+  height: 30px;
+  min-width: 11rem;
+  max-width: 100%;
+  padding: 0 var(--s-5);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-control);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-family: inherit;
+}
+
+.account-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+  margin-top: var(--s-8);
+}
+
+.account-edit-note {
+  margin: var(--s-6) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  max-width: 68ch;
 }
 
 .import-actions {
@@ -2858,15 +2979,21 @@
   gap: var(--s-4);
 }
 
+/* Under the ticker, not in a trailing column that scrolls out of sight. */
 .cell-attribution {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
+  gap: var(--s-2);
+  margin-top: var(--s-2);
   white-space: nowrap;
 }
 
+.data-table.is-positions .cell-symbol {
+  min-width: 16rem;
+}
+
 .cell-account {
-  max-width: 18ch;
+  max-width: 24ch;
   font-size: var(--fs-sm);
   color: var(--text-tertiary);
 }
@@ -2960,8 +3087,36 @@
     gap: var(--s-1);
   }
 
+  /* Four columns of account metadata do not fit a phone. Stack them, and let
+     the actions sit on their own line rather than crushing the name. */
   .account-row {
-    grid-template-columns: 1fr auto;
-    gap: var(--s-4);
+    grid-template-columns: 1fr;
+    gap: var(--s-3);
+  }
+
+  .account-actions {
+    justify-self: start;
+  }
+
+  .account-edit-fields {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .account-select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .import-duplicate-actions {
+    margin-left: 0;
+  }
+
+  .import-format-row {
+    gap: var(--s-5) var(--s-8);
+  }
+
+  .import-counts {
+    gap: var(--s-5) var(--s-8);
   }
 }

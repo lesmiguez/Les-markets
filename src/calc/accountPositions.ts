@@ -27,7 +27,7 @@
 
 import type { HoldingProvenance, HoldingClass, NormalizedHolding } from '../accounts/types.ts'
 import type { Instrument, Quote } from '../domain/types.ts'
-import { needsPricing } from '../accounts/classify.ts'
+import { collidesWithMarketReference, needsPricing } from '../accounts/classify.ts'
 
 /**
  * Where a position's value came from.
@@ -129,7 +129,12 @@ export function buildAccountPositions(inputs: AccountPositionInputs): AccountPos
       accountName: account?.name ?? holding.accountId,
       accountMask: account?.maskedNumber ?? '····',
       ...(holding.symbol ? { symbol: holding.symbol } : {}),
-      name: instrument?.name ?? holding.description,
+      // The institution's own description wins over the instrument registry's
+      // name. It is the more authoritative statement about *this row*: the
+      // registry knows `CL` as WTI crude, and the row in front of us says
+      // COLGATE PALMOLIVE CO, which is what the owner holds and what their
+      // statement calls it.
+      name: holding.description || instrument?.name || (holding.symbol ?? 'Unnamed holding'),
       holdingClass: holding.holdingClass,
       ...(holding.quantity !== undefined ? { quantity: holding.quantity } : {}),
       ...(cost !== undefined ? { costBasis: cost } : {}),
@@ -186,6 +191,16 @@ function valueOf(
 
   if (quote && holding.quantity !== undefined && needsPricing(holding.holdingClass)) {
     return { value: quote.last * holding.quantity, basis: 'calculated' }
+  }
+
+  // A ticker that means something else in the market-data registry is never
+  // priced from it. See `collidesWithMarketReference`.
+  if (collidesWithMarketReference(holding.symbol) && reportedValue !== undefined) {
+    return {
+      value: reportedValue,
+      basis: 'reported',
+      note: `${holding.symbol} names both a listed company and a market reference LES Markets tracks, so it is not priced automatically — the value shown is the institution's.`,
+    }
   }
 
   if (reportedValue === undefined) {
@@ -282,8 +297,78 @@ export function pricingSymbols(holdings: readonly NormalizedHolding[]): string[]
   return [
     ...new Set(
       holdings
-        .filter((h) => h.symbol !== undefined && needsPricing(h.holdingClass))
+        .filter(
+          (h) =>
+            h.symbol !== undefined &&
+            needsPricing(h.holdingClass) &&
+            !collidesWithMarketReference(h.symbol),
+        )
         .map((h) => (h.symbol as string).toUpperCase()),
     ),
   ]
+}
+
+// -----------------------------------------------------------------------------
+// Allocation
+// -----------------------------------------------------------------------------
+
+/**
+ * How a book can be sliced.
+ *
+ * `assetClass` exists because the other three are close to useless for an
+ * imported portfolio. A book of index funds has no sector data at all, and a
+ * sector view of it reads "100% Unclassified" — which teaches the reader that
+ * the panel is broken rather than that the data is absent.
+ */
+export type AllocationBasis = 'assetClass' | 'sector' | 'industry' | 'holding'
+
+/** Slice names for the asset-class view. */
+export const CLASS_SLICE: Partial<Record<HoldingClass, string>> = {
+  equity: 'Individual equities',
+  etf: 'ETFs',
+  mutual_fund: 'Mutual funds',
+  money_market: 'Money market',
+  cash: 'Cash',
+  unclassified: 'Unresolved',
+}
+
+/** The one slice every fund and ETF lands in under a sector or industry view. */
+export const FUND_SLICE = 'Funds (no look-through)'
+
+/**
+ * Whether we know what a holding is made of.
+ *
+ * True only for a single company. A fund or an ETF is a wrapper around holdings
+ * LES Markets has no look-through data for, and splitting one across sectors
+ * would mean inventing the split — a 60%-technology reading that came from
+ * nowhere is worse than an honest "not available".
+ */
+export const hasLookThrough = (holdingClass: HoldingClass): boolean => holdingClass === 'equity'
+
+/** The minimum a row needs to be bucketed. */
+export interface AllocatableRow {
+  holdingClass: HoldingClass
+  symbol?: string
+  name: string
+  sector?: string
+  industry?: string
+}
+
+/** Which slice a row belongs to, under a given basis. */
+export function allocationBucket(basis: AllocationBasis, row: AllocatableRow): string {
+  if (basis === 'assetClass') return CLASS_SLICE[row.holdingClass] ?? 'Other'
+  if (basis === 'holding') return row.symbol ?? row.name
+  if (row.holdingClass === 'cash') return 'Cash'
+  if (!hasLookThrough(row.holdingClass)) return FUND_SLICE
+  return (basis === 'sector' ? row.sector : row.industry) ?? 'Unclassified'
+}
+
+/** Share of a book held through funds, as a fraction of valued positions. */
+export function fundShare(rows: readonly (AllocatableRow & { value?: number })[]): number {
+  const total = rows.reduce((a, r) => a + (r.value ?? 0), 0)
+  if (total <= 0) return 0
+  const funds = rows
+    .filter((r) => !hasLookThrough(r.holdingClass) && r.holdingClass !== 'cash')
+    .reduce((a, r) => a + (r.value ?? 0), 0)
+  return funds / total
 }

@@ -26,16 +26,25 @@ import { createResource } from '../core/async.ts'
 import { direction, fmtMoney, fmtMoneyCompact, fmtPct, fmtPrice } from '../core/format.ts'
 import { allocate, buildPositions } from '../calc/portfolio.ts'
 import {
+  allocationBucket,
   buildAccountPositions,
+  fundShare,
   pricingSymbols,
   type AccountPosition,
+  type AllocationBasis,
   type ValueBasis,
 } from '../calc/accountPositions.ts'
 import { markConsistency, observationNote, subLabel } from '../components/instrument.ts'
 import { importAge, ownershipChip } from '../components/ownership.ts'
 import { provenanceChip } from '../components/provenance.ts'
 import type { AllocationSlice, Instrument, Position, Quote } from '../domain/types.ts'
-import type { HoldingProvenance } from '../accounts/types.ts'
+import type {
+  AccountType,
+  HoldingClass,
+  HoldingProvenance,
+  TaxTreatment,
+} from '../accounts/types.ts'
+import { classifyHolding, identify } from '../accounts/classify.ts'
 import { api } from '../providers/client.ts'
 import { store } from '../persistence/store.ts'
 import { panel, segmented } from '../components/panel.ts'
@@ -43,7 +52,7 @@ import { emptyState, errorState, skeletonRows } from '../components/states.ts'
 import { icon } from '../shell/icons.ts'
 import type { AppCapabilities } from '../shell/capabilities.ts'
 
-type AllocationView = 'sector' | 'industry' | 'company'
+type AllocationView = AllocationBasis
 
 /** `all`, `manual`, or an account id. */
 type Scope = string
@@ -75,6 +84,8 @@ interface Row {
   gainLoss?: number
   gainLossPct?: number
   weight: number
+  /** What kind of thing this is. Drives the asset-class allocation. */
+  holdingClass: HoldingClass
   /** Absent for a hand-entered lot, which has no institution behind it. */
   ownership?: HoldingProvenance
   quote?: Quote
@@ -83,7 +94,7 @@ interface Row {
   industry?: string
 }
 
-const KIND_LABEL: Record<string, string> = {
+const KIND_LABEL: Partial<Record<HoldingClass, string>> = {
   equity: 'Equity',
   etf: 'ETF',
   mutual_fund: 'Fund',
@@ -95,7 +106,11 @@ const KIND_LABEL: Record<string, string> = {
 export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
   const canImport = capabilities.accountImport !== undefined
   const adding = signal(false)
-  const allocationView = signal<AllocationView>('sector')
+  // Sector is the right default for a book of individual companies and the
+  // wrong one for a book of funds, where it reads 100% unclassified and teaches
+  // the reader that the panel is broken. So the default follows the data.
+  const allocationView = signal<AllocationView>('assetClass')
+  let basisChosen = false
   const scope = signal<Scope>(ALL)
   const draft = { symbol: '', shares: '', cost: '' }
 
@@ -167,6 +182,7 @@ export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
     ...(p.gainLoss !== undefined ? { gainLoss: p.gainLoss } : {}),
     ...(p.gainLossPct !== undefined ? { gainLossPct: p.gainLossPct } : {}),
     weight: 0,
+    holdingClass: p.holdingClass,
     ownership: p.ownership,
     ...(p.priceNote ? { priceNote: p.priceNote } : {}),
     ...(p.sector ? { sector: p.sector } : {}),
@@ -190,6 +206,9 @@ export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
     gainLoss: p.gainLoss,
     gainLossPct: p.gainLossPct,
     weight: p.weight,
+    // A hand-entered lot carries no class, so it is classified from its symbol
+    // by the same rules an import uses. One ladder, not two.
+    holdingClass: classifyHolding(identify({ symbol: p.symbol }), p.name).holdingClass,
     ...(quote ? { quote } : {}),
     ...(p.sector ? { sector: p.sector } : {}),
     ...(p.industry ? { industry: p.industry } : {}),
@@ -317,7 +336,6 @@ export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
             h('th', { class: 'label is-num', text: 'Day' }),
             h('th', { class: 'label is-num', text: 'Gain / loss' }),
             h('th', { class: 'label is-num', text: 'Weight' }),
-            h('th', { class: 'label', text: 'Ownership · Price' }),
           ),
         ),
         h('tbody', {}, ...rows.map(positionRow)),
@@ -338,12 +356,32 @@ export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
           : h('span', { class: 'ticker is-none', text: '—' }),
         h('span', {
           class: 'ticker-sub truncate',
-          text: r.symbol ? subLabel(r.symbol, r.name) : r.name,
+          // An imported row uses the institution's own description. The registry
+          // knows `CL` as WTI crude spot, and this row is Colgate-Palmolive.
+          text: r.ownership ? r.name : r.symbol ? subLabel(r.symbol, r.name) : r.name,
         }),
         (() => {
           const note = r.quote ? observationNote(r.quote) : null
           return note ? h('span', { class: 'ticker-asof', text: note }) : null
         })(),
+        // Both attributions live here rather than in a trailing column: that
+        // column sat past the table's scroll edge at every viewport, so the
+        // price provenance — the thing the pair exists to show — was never on
+        // screen beside the number it describes.
+        h(
+          'span',
+          { class: 'cell-attribution' },
+          r.ownership
+            ? ownershipChip(r.ownership, { compact: true })
+            : h('span', { class: 'own-chip own-manual is-compact', text: 'BY HAND' }),
+          r.quote
+            ? provenanceChip(r.quote.provenance, { compact: true })
+            : h('span', {
+                class: 'prov-chip is-compact is-unavailable',
+                attr: { title: r.priceNote ?? '' },
+                text: 'NO MARK',
+              }),
+        ),
       ),
       scope() === ALL ? h('td', { class: 'cell-account truncate', text: r.accountLabel }) : null,
       h('td', {
@@ -391,25 +429,17 @@ export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
             : `${fmtMoney(r.gainLoss, { signed: true, decimals: 0 })}  ${fmtPct(r.gainLossPct ?? 0)}`,
       }),
       h('td', { class: 'cell-num num', text: `${r.weight.toFixed(1)}%` }),
-      h(
-        'td',
-        { class: 'cell-attribution' },
-        r.ownership
-          ? ownershipChip(r.ownership, { compact: true })
-          : h('span', { class: 'own-chip own-manual is-compact', text: 'ENTERED BY HAND' }),
-        r.quote
-          ? provenanceChip(r.quote.provenance, { compact: true })
-          : h('span', {
-              class: 'prov-chip is-compact is-unavailable',
-              attr: { title: r.priceNote ?? '' },
-              text: 'UNAVAILABLE',
-            }),
-      ),
     )
 
   const allocationPanel = (rows: Row[]): HTMLElement => {
+    // Once the reader picks a basis it is theirs; until then, offer sector only
+    // when there is sector data to show.
+    if (!basisChosen && rows.some((r) => r.sector) && allocationView() === 'assetClass') {
+      allocationView.set('sector')
+    }
+    const view = allocationView()
     const asPositions: Position[] = rows.map((r) => ({
-      symbol: r.symbol ?? r.name,
+      symbol: allocationBucket(view, r),
       name: r.name,
       shares: r.quantity ?? 0,
       costBasis: 0,
@@ -420,16 +450,14 @@ export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
       dayChange: r.dayChange ?? 0,
       dayChangePct: 0,
       weight: r.weight,
-      ...(r.sector ? { sector: r.sector } : {}),
-      ...(r.industry ? { industry: r.industry } : {}),
     }))
 
-    const keyOf: Record<AllocationView, (p: Position) => string> = {
-      sector: (p) => p.sector ?? 'Unclassified',
-      industry: (p) => p.industry ?? 'Unclassified',
-      company: (p) => p.symbol,
-    }
-    const slices = allocate(asPositions, keyOf[allocationView()], keyOf[allocationView()])
+    const slices = allocate(
+      asPositions,
+      (p) => p.symbol,
+      (p) => p.symbol,
+    )
+    const funds = fundShare(rows)
 
     const row = (slice: AllocationSlice): HTMLElement =>
       h(
@@ -454,16 +482,34 @@ export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
         title: 'Allocation',
         className: 'panel-allocation',
         actions: segmented<AllocationView>(
-          ['sector', 'industry', 'company'],
+          ['assetClass', 'sector', 'industry', 'holding'],
           () => allocationView(),
-          (v) => allocationView.set(v),
+          (v) => {
+            basisChosen = true
+            allocationView.set(v)
+          },
           {
-            labels: { sector: 'Sector', industry: 'Industry', company: 'Company' },
+            labels: {
+              assetClass: 'Asset class',
+              sector: 'Sector',
+              industry: 'Industry',
+              holding: 'Holding',
+            },
             ariaLabel: 'Allocation basis',
           },
         ),
       },
       h('div', { class: 'alloc-rows' }, ...slices.map(row)),
+      // Said once, where the number it qualifies is on screen.
+      (view === 'sector' || view === 'industry') && funds > 0
+        ? h('p', {
+            class: 'alloc-note',
+            text:
+              `${(funds * 100).toFixed(0)}% of this book is held through funds and ETFs. ` +
+              'LES Markets has no look-through data for what they hold, so they are one slice rather ' +
+              'than spread across sectors — a split we cannot see would be a split we invented.',
+          })
+        : null,
     )
   }
 
@@ -701,11 +747,147 @@ export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
  * exactly what will be destroyed, then the removal — and it never touches
  * watchlists, research or hand-entered lots.
  */
+const ACCOUNT_TYPES: ReadonlyArray<{ value: AccountType; label: string }> = [
+  { value: 'unknown', label: 'Unknown' },
+  { value: 'brokerage', label: 'Brokerage' },
+  { value: 'ira', label: 'Traditional IRA' },
+  { value: 'roth_ira', label: 'Roth IRA' },
+  { value: 'rollover_ira', label: 'Rollover IRA' },
+  { value: 'sep_ira', label: 'SEP IRA' },
+  { value: 'simple_ira', label: 'SIMPLE IRA' },
+  { value: '401k', label: '401(k)' },
+  { value: '403b', label: '403(b)' },
+  { value: 'hsa', label: 'HSA' },
+  { value: 'cash_management', label: 'Cash management' },
+  { value: 'trust', label: 'Trust' },
+  { value: 'custodial', label: 'Custodial' },
+  { value: 'other', label: 'Other' },
+]
+
+const TAX_TREATMENTS: ReadonlyArray<{ value: TaxTreatment; label: string }> = [
+  { value: 'unknown', label: 'Unknown' },
+  { value: 'taxable', label: 'Taxable' },
+  { value: 'tax_deferred', label: 'Tax-deferred' },
+  { value: 'tax_free', label: 'Tax-free' },
+  { value: 'tax_advantaged', label: 'Tax-advantaged' },
+]
+
+const labelFor = <T extends string>(
+  options: ReadonlyArray<{ value: T; label: string }>,
+  value: T,
+): string => options.find((o) => o.value === value)?.label ?? value
+
 function accountsPanel(): HTMLElement | null {
   const snapshots = store.snapshots()
   if (snapshots.length === 0) return null
 
   const confirming = signal<string | null>(null)
+  const editing = signal<string | null>(null)
+  const draft = signal<{ type: AccountType; taxTreatment: TaxTreatment } | null>(null)
+
+  const startEdit = (id: string): void => {
+    const account = store.accounts().find((a) => a.id === id)
+    if (!account) return
+    draft.set({ type: account.type, taxTreatment: account.taxTreatment })
+    confirming.set(null)
+    editing.set(id)
+  }
+
+  const select = <T extends string>(
+    label: string,
+    options: ReadonlyArray<{ value: T; label: string }>,
+    current: T,
+    onChange: (value: T) => void,
+  ): HTMLElement =>
+    h(
+      'label',
+      { class: 'account-field' },
+      h('span', { class: 'label', text: label }),
+      h(
+        'select',
+        {
+          class: 'account-select',
+          on: { change: (ev: Event) => onChange((ev.target as HTMLSelectElement).value as T) },
+        },
+        ...options.map((option) =>
+          h('option', {
+            attr: { value: option.value, ...(option.value === current ? { selected: '' } : {}) },
+            text: option.label,
+          }),
+        ),
+      ),
+    )
+
+  /**
+   * Correcting what the import could only guess at.
+   *
+   * A positions export states the account's *name* and nothing else about it,
+   * so the type and tax treatment are inferred here — and where the name implies
+   * nothing, they stay `Unknown` rather than being guessed. This is where the
+   * owner, who knows, says so. It changes the wrapper and never the holdings.
+   */
+  const editor = (id: string): HTMLElement | null => {
+    const account = store.accounts().find((a) => a.id === id)
+    const current = draft()
+    if (!account || !current) return null
+
+    return h(
+      'div',
+      { class: 'account-edit' },
+      h('p', {
+        class: 'account-edit-intro',
+        text: `${account.name} ${account.maskedNumber}. The export does not state how this account is registered or taxed — set it here. Holdings are not affected.`,
+      }),
+      h(
+        'div',
+        { class: 'account-edit-fields' },
+        select('Account type', ACCOUNT_TYPES, current.type, (type) =>
+          draft.set({ ...current, type }),
+        ),
+        select('Tax treatment', TAX_TREATMENTS, current.taxTreatment, (taxTreatment) =>
+          draft.set({ ...current, taxTreatment }),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'account-edit-actions' },
+        h('button', {
+          class: 'btn btn-primary btn-sm',
+          attr: { type: 'button' },
+          text: 'Save',
+          on: {
+            click: () => {
+              store.updateAccountMetadata(id, current)
+              editing.set(null)
+            },
+          },
+        }),
+        h('button', {
+          class: 'btn btn-ghost btn-sm',
+          attr: { type: 'button' },
+          text: 'Cancel',
+          on: { click: () => editing.set(null) },
+        }),
+        account.metadataSource === 'manual'
+          ? h('button', {
+              class: 'btn btn-ghost btn-sm',
+              attr: { type: 'button' },
+              text: 'Use what the import inferred',
+              on: {
+                click: () => {
+                  store.resetAccountMetadata(id)
+                  editing.set(null)
+                },
+              },
+            })
+          : null,
+      ),
+      h('p', {
+        class: 'account-edit-note',
+        text: 'A correction you make here survives the next import — re-importing refreshes the holdings and leaves this alone.',
+      }),
+    )
+  }
 
   return panel(
     {
@@ -729,17 +911,52 @@ function accountsPanel(): HTMLElement | null {
             h('span', { class: 'account-name truncate', text: account.name }),
             h('span', { class: 'account-mask num', text: account.maskedNumber }),
           ),
-          h('span', { class: 'account-type meta', text: account.type.replace(/_/g, ' ') }),
-          h('span', { class: 'account-tax meta', text: account.taxTreatment.replace(/_/g, ' ') }),
-          h('button', {
-            class: 'btn btn-ghost btn-sm',
-            attr: { type: 'button' },
-            text: 'Remove',
-            on: { click: () => confirming.set(confirming() === account.id ? null : account.id) },
+          h(
+            'span',
+            { class: 'account-type meta' },
+            h('span', { text: labelFor(ACCOUNT_TYPES, account.type) }),
+            account.metadataSource === 'manual'
+              ? h('span', {
+                  class: 'account-edited',
+                  attr: { title: 'Set by you, not inferred from the export.' },
+                  text: 'edited',
+                })
+              : null,
+          ),
+          h('span', {
+            class: 'account-tax meta',
+            text: labelFor(TAX_TREATMENTS, account.taxTreatment),
           }),
+          h(
+            'span',
+            { class: 'account-actions' },
+            h('button', {
+              class: 'btn btn-ghost btn-sm',
+              attr: { type: 'button' },
+              text: 'Edit',
+              on: {
+                click: () => (editing() === account.id ? editing.set(null) : startEdit(account.id)),
+              },
+            }),
+            h('button', {
+              class: 'btn btn-ghost btn-sm',
+              attr: { type: 'button' },
+              text: 'Remove',
+              on: {
+                click: () => {
+                  editing.set(null)
+                  confirming.set(confirming() === account.id ? null : account.id)
+                },
+              },
+            }),
+          ),
         ),
       ),
     ),
+    () => {
+      const id = editing()
+      return id ? editor(id) : null
+    },
     () => {
       const id = confirming()
       if (!id) return null

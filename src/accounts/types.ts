@@ -139,6 +139,21 @@ export interface InvestmentAccount {
   type: AccountType
   taxTreatment: TaxTreatment
   currency: string
+  /**
+   * Whether the type and tax treatment were inferred or set by the owner.
+   *
+   * A positions export states the account's *name* and nothing else about it.
+   * "Individual - TOD" is a registration that happens to imply a taxable
+   * brokerage account; plenty of names imply nothing at all, and those stay
+   * `unknown` rather than being guessed at — the tax treatment of a retirement
+   * account is exactly the thing not to be confidently wrong about.
+   *
+   * So the owner can correct it, and this field is how that correction survives
+   * the next import: `acceptSnapshot` re-infers metadata for an `inferred`
+   * account and leaves a `manual` one alone. Without it, every re-import would
+   * silently undo the fix.
+   */
+  metadataSource?: 'inferred' | 'manual'
 }
 
 export interface AccountBalance {

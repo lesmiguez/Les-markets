@@ -17,6 +17,7 @@ import {
   KNOWN_ETFS,
   MONEY_MARKET_FUNDS,
 } from '../src/accounts/classify.ts'
+import { FUND_SLICE } from '../src/calc/accountPositions.ts'
 import { SNAPSHOT_HISTORY } from '../src/persistence/schema.ts'
 
 const columnTable = (profile: FormatProfile): string => {
@@ -291,6 +292,14 @@ export lists things a person can own, and a spot commodity assessment is not one
 of them, so for held positions the registry's answer is set aside whenever its
 class is an index, a rate, a currency, a commodity or a volatility measure.
 
+**And such a holding is not priced at all.** Classification is only half of it:
+\`routeFor('CL')\` still answers "WTI, via FRED", and thirty shares of a
+household-products company marked at the price of a barrel of oil is a
+confidently wrong number — worse than no number. So a colliding ticker is never
+sent for pricing. The holding keeps the institution's value, labelled as theirs,
+and the interface says why. Resolving the ambiguity properly needs security
+reference data this application does not have.
+
 ---
 
 ## 5. Money and percentages
@@ -449,6 +458,53 @@ Where a value could not be computed independently, the position shows the
 institution's figure marked *as reported*, and the summary states how much of the
 total that accounts for. "Total value" should never read as "we checked all of
 this" when part of it is somebody else's number.
+
+### Allocation
+
+Four bases: **asset class**, **sector**, **industry** and **holding**.
+
+Asset class is the one that exists for imported books. A portfolio of index
+funds has no sector data at all, and a sector view of it reads *100%
+Unclassified* — which teaches the reader that the panel is broken rather than
+that the data is absent. So the default follows the data: asset class unless
+something on screen actually carries a sector.
+
+Under the sector and industry views, **every fund and ETF is one slice**:
+\`${FUND_SLICE}\`. LES Markets has no look-through data for what a fund holds,
+and splitting one across sectors would mean inventing the split — an invented
+60%-technology reading is worse than an honest "not available". Only a single
+company carries a sector; one with no sector data says *Unclassified* rather
+than borrowing a neighbour's. The panel states what share of the book this
+covers, so the slice is never mistaken for a real sector.
+
+The fourth basis is called **holding**, not "company": an ETF is not a company.
+
+### Correcting an account
+
+A positions export states an account's *name* and nothing else about it. The
+type and tax treatment are inferred from that name, and where the name implies
+nothing they stay **Unknown** rather than being guessed — the tax treatment of a
+retirement account is exactly the thing not to be confidently wrong about.
+
+So both can be set by hand, from the Imported accounts panel. Two rules:
+
+- **Holdings are never touched.** Changing an account from Unknown to Roth IRA
+  says something about the wrapper, not about what is inside it.
+- **The correction survives the next import.** An edited account is marked
+  \`manual\`, and a re-import refreshes everything the file actually states while
+  leaving the type and tax treatment alone. Without that, the fix would come
+  undone on the next export, silently. It can be put back to what the import
+  inferred at any time.
+
+### Importing the same file twice
+
+An export whose content digest matches one already stored cannot be accepted
+through the normal action: the primary button reads **Already imported** and is
+disabled. The common way to import the same file twice is by accident — it is
+still in Downloads, and the button is where the muscle memory is.
+
+Storing a second identical snapshot is still possible, behind a separate
+control and a confirmation, because occasionally it is what someone means.
 
 ---
 

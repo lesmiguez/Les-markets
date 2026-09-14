@@ -69,6 +69,9 @@ const KIND_LABEL: Record<HoldingClass, string> = {
 export function importAccountView(onDone?: () => void): HTMLElement {
   const stage = signal<Stage>({ kind: 'choose' })
   const expanded = signal<string | null>(null)
+  // A second, deliberate step before a duplicate can be stored at all. Reset
+  // whenever a new file is previewed, so intent never carries over.
+  const duplicateIntent = signal(false)
 
   const read = (file: File): void => {
     const reader = new FileReader()
@@ -84,6 +87,7 @@ export function importAccountView(onDone?: () => void): HTMLElement {
           text: String(reader.result ?? ''),
           filename: file.name,
         })
+        duplicateIntent.set(false)
         stage.set({ kind: 'preview', preview, filename: file.name })
       } catch (err) {
         stage.set({
@@ -372,6 +376,44 @@ export function importAccountView(onDone?: () => void): HTMLElement {
     const names = new Map(preview.snapshot.accounts.map((a) => [a.id, a.name]))
     const duplicate = store.priorImportOf(preview.snapshot.contentDigest)
 
+    const commit = (allowDuplicate: boolean): void => {
+      const result = store.acceptImport(preview.snapshot, { allowDuplicate })
+      if (!result.accepted) return
+      stage.set({
+        kind: 'accepted',
+        accounts: preview.summary.accounts,
+        holdings: preview.summary.holdings,
+      })
+      onDone?.()
+    }
+
+    /**
+     * Accept, unless this file is already stored.
+     *
+     * The common way to import the same export twice is by accident — the file
+     * is still in Downloads, and the button is where the muscle memory is. So a
+     * duplicate disables the primary action outright rather than letting it
+     * through with a warning beside it; storing a second identical snapshot is
+     * still possible, but only through the separate, deliberate control below.
+     */
+    const acceptButton = (): HTMLElement =>
+      duplicate
+        ? h('button', {
+            class: 'btn btn-primary btn-sm',
+            attr: {
+              type: 'button',
+              disabled: '',
+              title: `Already imported on ${fmtDate(duplicate.importedAt)}.`,
+            },
+            text: 'Already imported',
+          })
+        : h('button', {
+            class: 'btn btn-primary btn-sm',
+            attr: { type: 'button' },
+            text: 'Accept import',
+            on: { click: () => commit(false) },
+          })
+
     return h(
       'div',
       { class: 'import-body' },
@@ -386,42 +428,64 @@ export function importAccountView(onDone?: () => void): HTMLElement {
             h('button', {
               class: 'btn btn-ghost btn-sm',
               attr: { type: 'button' },
-              text: 'Cancel',
+              text: duplicate ? 'Done' : 'Cancel',
               on: { click: () => stage.set({ kind: 'choose' }) },
             }),
-            h('button', {
-              class: 'btn btn-primary btn-sm',
-              attr: { type: 'button' },
-              text: 'Accept import',
-              on: {
-                click: () => {
-                  const result = store.acceptImport(preview.snapshot, {
-                    allowDuplicate: duplicate !== undefined,
-                  })
-                  if (!result.accepted) return
-                  stage.set({
-                    kind: 'accepted',
-                    accounts: preview.summary.accounts,
-                    holdings: preview.summary.holdings,
-                  })
-                  onDone?.()
-                },
-              },
-            }),
+            acceptButton(),
           ),
         },
         formatBanner(preview, filename),
         counts(preview),
         duplicate
-          ? h('p', {
-              class: 'import-duplicate',
-              text: `This file matches an import already stored from ${fmtDate(duplicate.importedAt)}. Accepting it again will add a second, identical snapshot.`,
-            })
+          ? h(
+              'div',
+              { class: 'import-duplicate' },
+              h('p', {
+                class: 'import-duplicate-title',
+                text: `Already imported on ${fmtDate(duplicate.importedAt)}.`,
+              }),
+              h('p', {
+                text: 'This file is identical to a snapshot already stored — same accounts, same holdings, same quantities and values. Nothing here would change. Export a fresh file from your institution to pick up any trades since.',
+              }),
+              () =>
+                duplicateIntent()
+                  ? h(
+                      'div',
+                      { class: 'import-duplicate-confirm' },
+                      h('span', {
+                        text: 'Store a second, identical snapshot? It will use one of the four import slots kept for this institution.',
+                      }),
+                      h(
+                        'span',
+                        { class: 'import-duplicate-actions' },
+                        h('button', {
+                          class: 'btn btn-ghost btn-sm',
+                          attr: { type: 'button' },
+                          text: 'No',
+                          on: { click: () => duplicateIntent.set(false) },
+                        }),
+                        h('button', {
+                          class: 'btn btn-subtle btn-sm',
+                          attr: { type: 'button' },
+                          text: 'Store the duplicate',
+                          on: { click: () => commit(true) },
+                        }),
+                      ),
+                    )
+                  : h('button', {
+                      class: 'btn btn-ghost btn-sm import-duplicate-opt',
+                      attr: { type: 'button' },
+                      text: 'Import it again anyway',
+                      on: { click: () => duplicateIntent.set(true) },
+                    }),
+            )
           : null,
-        h('p', {
-          class: 'import-pending',
-          text: 'Nothing has been saved yet. Accepting stores the holdings above and discards the file.',
-        }),
+        duplicate
+          ? null
+          : h('p', {
+              class: 'import-pending',
+              text: 'Nothing has been saved yet. Accepting stores the holdings above and discards the file.',
+            }),
         h(
           'div',
           { class: 'table-scroll' },

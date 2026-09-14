@@ -8,7 +8,13 @@
 
 import { signal, type ReadSignal } from '../core/signal.ts'
 import type { Lot, ThesisStatus, Watchlist, WatchlistEntry } from '../domain/types.ts'
-import type { AccountSnapshot, InvestmentAccount } from '../accounts/types.ts'
+import type {
+  AccountSnapshot,
+  AccountType,
+  InvestmentAccount,
+  TaxTreatment,
+} from '../accounts/types.ts'
+import { inferAccountType } from '../accounts/accountType.ts'
 import { createAdapter, type StorageAdapter } from './adapter.ts'
 import {
   acceptSnapshot,
@@ -289,6 +295,50 @@ export class AppStore {
     }
     this.mutate((s) => ({ ...s, accounts: result.accounts }))
     return { accepted: true }
+  }
+
+  /**
+   * Correct an imported account's type and tax treatment.
+   *
+   * The only part of an imported account the owner can edit, and deliberately
+   * so: the name, the masked number and every holding are facts the institution
+   * stated, while the type and tax treatment were *inferred here* from the
+   * account's name and are the one thing this application could have got wrong.
+   *
+   * **Holdings are never touched.** Changing an account from `unknown` to
+   * `roth_ira` says something about the wrapper, not about what is inside it.
+   *
+   * The edit is marked `manual`, which is what makes it survive the next import
+   * — see `withManualMetadata` in `./accounts.ts`.
+   */
+  updateAccountMetadata(
+    id: string,
+    patch: { type?: AccountType; taxTreatment?: TaxTreatment },
+  ): void {
+    this.mutate((s) => ({
+      ...s,
+      accounts: {
+        ...s.accounts,
+        accounts: s.accounts.accounts.map((a) =>
+          a.id === id ? { ...a, ...patch, metadataSource: 'manual' as const } : a,
+        ),
+      },
+    }))
+  }
+
+  /** Put an account's metadata back to what the import inferred. */
+  resetAccountMetadata(id: string): void {
+    this.mutate((s) => ({
+      ...s,
+      accounts: {
+        ...s.accounts,
+        accounts: s.accounts.accounts.map((a) => {
+          if (a.id !== id) return a
+          const inferred = inferAccountType(a.name)
+          return { ...a, ...inferred, metadataSource: 'inferred' as const }
+        }),
+      },
+    }))
   }
 
   /** What removing this would destroy — the text a confirmation should show. */

@@ -37,6 +37,7 @@ import {
   cleanSymbol,
   identify,
   describesEtf,
+  collidesWithMarketReference,
   isCashMarker,
   isKnownEtf,
   isMoneyMarketFund,
@@ -64,9 +65,13 @@ import {
   MOCK_WRONG_FORMAT,
 } from '../src/accounts/fixtures.ts'
 import {
+  allocationBucket,
   buildAccountPositions,
+  fundShare,
   pricingSymbols,
   summariseAccountBook,
+  CLASS_SLICE,
+  FUND_SLICE,
 } from '../src/calc/accountPositions.ts'
 import { ownershipLabel, ownershipDetail } from '../src/components/ownership.ts'
 import { maskAccountNumber, accountIdFor } from '../src/accounts/types.ts'
@@ -485,6 +490,37 @@ describe('the core position is not assumed to be cash', () => {
       classifyHolding(identify({ symbol: 'CORE' }), 'CORE MOLDING').holdingClass,
       'equity',
     )
+  })
+
+  test('FDRXX survives the whole pipeline as a fund, unpriced and un-invented', () => {
+    // One end-to-end assertion of the rule, because it is spread across four
+    // modules and each of them could break it alone.
+    const holding = preview().snapshot.holdings.find((h) => h.symbol === 'FDRXX')
+    assert.ok(holding)
+    assert.equal(holding.holdingClass, 'money_market')
+    assert.notEqual(holding.holdingClass, 'cash')
+    assert.equal(holding.quantity, undefined, 'no quantity was invented')
+    assert.equal(holding.reported.price, undefined, 'no $1.00 NAV was assumed')
+    assert.equal(holding.reported.value, 14114.07)
+
+    // It does not become a cash balance on the account either.
+    const balances = preview().snapshot.balances
+    const inThatAccount = balances.find((b) => b.accountId === holding.accountId)
+    assert.notEqual(inThatAccount?.reportedCash, 14114.07)
+
+    // Priced with no mark available: the institution's figure, labelled.
+    const positions = buildAccountPositions({
+      holdings: [holding],
+      accounts: new Map([[holding.accountId, { name: 'Individual', maskedNumber: '····0001' }]]),
+      quotes: new Map(),
+    })
+    assert.equal(positions[0]?.valueBasis, 'reported')
+    assert.equal(positions[0]?.value, 14114.07)
+    assert.equal(positions[0]?.quantity, undefined)
+    assert.equal(positions[0]?.dayChange, undefined, 'no day change from a mark we never struck')
+
+    // And it is still routed for pricing, so a NAV provider that covers it wins.
+    assert.ok(pricingSymbols([holding]).includes('FDRXX'))
   })
 
   test('a money-market fund is priced; cash is not', () => {
@@ -1288,10 +1324,31 @@ describe('imported holdings become positions without becoming lots', () => {
 
   test('only priceable symbols are sent to a provider', () => {
     // Cash and an unidentified security are never asked about. `FCASH` looks
-    // exactly like a ticker and would reach the equity API as a stock.
+    // exactly like a ticker and would reach the equity API as a stock. Neither
+    // is `CL`, whose ticker the market-data registry knows as WTI crude spot —
+    // asking for it would mark Colgate-Palmolive at the price of a barrel of oil.
     const symbols = pricingSymbols(preview().snapshot.holdings)
-    assert.deepEqual(symbols.sort(), ['CL', 'FDRXX', 'FXAIX', 'FZROX', 'IVV', 'NVDA', 'QQQM'])
+    assert.deepEqual(symbols.sort(), ['FDRXX', 'FXAIX', 'FZROX', 'IVV', 'NVDA', 'QQQM'])
     assert.equal(symbols.includes('FCASH'), false)
+    assert.equal(symbols.includes('CL'), false)
+  })
+
+  test('a ticker that collides with a market reference is never priced from it', () => {
+    // The bug this closes: classification correctly said "Colgate", but pricing
+    // still routed `CL` to the WTI series, producing a $1,922 mark against the
+    // institution's $3,642 and a 51% loss that never happened.
+    assert.equal(collidesWithMarketReference('CL'), true)
+    assert.equal(collidesWithMarketReference('COMP'), true)
+    assert.equal(collidesWithMarketReference('AAPL'), false)
+    assert.equal(collidesWithMarketReference(undefined), false)
+
+    const cl = built().find((p) => p.symbol === 'CL')
+    assert.ok(cl)
+    assert.equal(cl.valueBasis, 'reported')
+    assert.equal(cl.value, 3642, "the institution's value, not a barrel of oil")
+    assert.match(cl.priceNote ?? '', /market reference/)
+    // And it is shown by the name the institution gave it.
+    assert.equal(cl.name, 'COLGATE PALMOLIVE CO')
   })
 
   test('an independent mark is used where one exists', () => {
@@ -1388,6 +1445,187 @@ describe('imported holdings become positions without becoming lots', () => {
       ownershipLabel({ source: MOCK_SOURCE, institution: 'Fidelity', importedAt: at }),
       /SYNTHETIC/,
     )
+  })
+})
+
+// -----------------------------------------------------------------------------
+// Allocation
+// -----------------------------------------------------------------------------
+
+describe('allocation says what it knows and no more', () => {
+  const row = (holdingClass: string, over: Record<string, unknown> = {}) =>
+    ({ holdingClass, name: 'A thing', ...over }) as Parameters<typeof allocationBucket>[1]
+
+  test('asset class is a real answer for a book of funds', () => {
+    // The defect this fixes: a portfolio of index funds has no sector data, so
+    // the sector view read "100% Unclassified" and taught the reader that the
+    // panel was broken rather than that the data was absent.
+    assert.equal(allocationBucket('assetClass', row('etf')), 'ETFs')
+    assert.equal(allocationBucket('assetClass', row('mutual_fund')), 'Mutual funds')
+    assert.equal(allocationBucket('assetClass', row('money_market')), 'Money market')
+    assert.equal(allocationBucket('assetClass', row('cash')), 'Cash')
+    assert.equal(allocationBucket('assetClass', row('equity')), 'Individual equities')
+    assert.equal(allocationBucket('assetClass', row('unclassified')), 'Unresolved')
+  })
+
+  test('a money-market fund is its own slice, not lumped in with cash', () => {
+    assert.notEqual(CLASS_SLICE.money_market, CLASS_SLICE.cash)
+  })
+
+  test('a fund is never spread across sectors it might hold', () => {
+    // We have no look-through data. Splitting a fund across sectors would mean
+    // inventing the split, and an invented 60%-technology reading is worse than
+    // an honest "not available".
+    for (const cls of ['etf', 'mutual_fund', 'money_market']) {
+      assert.equal(allocationBucket('sector', row(cls)), FUND_SLICE, cls)
+      assert.equal(allocationBucket('industry', row(cls)), FUND_SLICE, cls)
+      // Even when a sector somehow came back for it.
+      assert.equal(allocationBucket('sector', row(cls, { sector: 'Technology' })), FUND_SLICE, cls)
+    }
+  })
+
+  test('only a single company carries a sector', () => {
+    assert.equal(
+      allocationBucket('sector', row('equity', { sector: 'Health Care' })),
+      'Health Care',
+    )
+    assert.equal(allocationBucket('sector', row('equity')), 'Unclassified')
+  })
+
+  test('cash is cash under every basis that has an opinion', () => {
+    assert.equal(allocationBucket('sector', row('cash')), 'Cash')
+    assert.equal(allocationBucket('industry', row('cash')), 'Cash')
+  })
+
+  test('the holding basis keys by position, not by company', () => {
+    // An ETF is not a company; calling the view "Company" would have been wrong.
+    assert.equal(allocationBucket('holding', row('etf', { symbol: 'IVV' })), 'IVV')
+    assert.equal(allocationBucket('holding', row('unclassified')), 'A thing')
+  })
+
+  test('the fund share is measured so the note can state it', () => {
+    const rows = [
+      row('etf', { value: 60 }),
+      row('equity', { value: 30, sector: 'Energy' }),
+      row('cash', { value: 10 }),
+    ] as Array<Parameters<typeof fundShare>[0][number]>
+    assert.equal(Math.round(fundShare(rows) * 100), 60)
+    assert.equal(fundShare([]), 0)
+  })
+
+  test('the imported fixture allocates to asset classes rather than one grey blob', () => {
+    const { snapshot } = preview()
+    const buckets = new Set(
+      snapshot.holdings.map((holding) =>
+        allocationBucket('assetClass', {
+          holdingClass: holding.holdingClass,
+          name: holding.description,
+          ...(holding.symbol ? { symbol: holding.symbol } : {}),
+        }),
+      ),
+    )
+    assert.ok(buckets.has('ETFs'))
+    assert.ok(buckets.has('Mutual funds'))
+    assert.ok(buckets.has('Money market'))
+    assert.ok(buckets.has('Cash'))
+    assert.ok(buckets.has('Individual equities'))
+    assert.equal(buckets.size, 6, 'five real classes plus the one unresolved row')
+  })
+})
+
+// -----------------------------------------------------------------------------
+// Account metadata
+// -----------------------------------------------------------------------------
+
+describe('account type and tax treatment can be corrected by hand', () => {
+  const seeded = async () => {
+    const store = new AppStore(new MemoryAdapter())
+    await store.load()
+    store.acceptImport(preview().snapshot)
+    return store
+  }
+
+  test('what the export does not state stays unknown rather than guessed', () => {
+    // A registration label says how an account is titled, not how it is taxed.
+    assert.deepEqual(inferAccountType('Brokerage Account Z'), {
+      type: 'brokerage',
+      taxTreatment: 'taxable',
+    })
+    assert.deepEqual(inferAccountType('The Smith Family Account'), {
+      type: 'unknown',
+      taxTreatment: 'unknown',
+    })
+  })
+
+  test('an imported account is marked as inferred', async () => {
+    const store = await seeded()
+    for (const account of store.accounts()) {
+      assert.equal(account.metadataSource, 'inferred', account.name)
+    }
+  })
+
+  test('an edit changes the wrapper and nothing inside it', async () => {
+    const store = await seeded()
+    const id = store.accounts()[0]?.id as string
+    const before = store.currentHoldings()
+
+    store.updateAccountMetadata(id, { type: 'hsa', taxTreatment: 'tax_advantaged' })
+
+    const after = store.accounts().find((a) => a.id === id)
+    assert.equal(after?.type, 'hsa')
+    assert.equal(after?.taxTreatment, 'tax_advantaged')
+    assert.equal(after?.metadataSource, 'manual')
+    // Holdings, names and masked numbers are untouched.
+    assert.deepEqual(store.currentHoldings(), before)
+    assert.equal(after?.name, 'Individual - TOD')
+    assert.equal(after?.maskedNumber, '····0001')
+  })
+
+  test('a correction survives the next import', async () => {
+    // Otherwise the fix comes undone on the next export, silently, which is the
+    // worst of both.
+    const store = await seeded()
+    const id = store.accounts()[0]?.id as string
+    store.updateAccountMetadata(id, { type: 'trust', taxTreatment: 'unknown' })
+
+    const later = { ...preview().snapshot, id: 'later', contentDigest: 'later' }
+    assert.equal(store.acceptImport(later).accepted, true)
+
+    const after = store.accounts().find((a) => a.id === id)
+    assert.equal(after?.type, 'trust', 'the correction outlived the re-import')
+    assert.equal(after?.metadataSource, 'manual')
+    // And the second account, never edited, is still refreshed from the file.
+    const other = store.accounts().find((a) => a.id !== id)
+    assert.equal(other?.metadataSource, 'inferred')
+    assert.equal(other?.type, 'roth_ira')
+  })
+
+  test('a correction can be put back to what the import inferred', async () => {
+    const store = await seeded()
+    const id = store.accounts()[0]?.id as string
+    store.updateAccountMetadata(id, { type: 'hsa', taxTreatment: 'tax_advantaged' })
+    store.resetAccountMetadata(id)
+
+    const after = store.accounts().find((a) => a.id === id)
+    assert.equal(after?.type, 'brokerage')
+    assert.equal(after?.taxTreatment, 'taxable')
+    assert.equal(after?.metadataSource, 'inferred')
+  })
+
+  test('an edit is durable', async () => {
+    const adapter = new MemoryAdapter()
+    const store = new AppStore(adapter)
+    await store.load()
+    store.acceptImport(preview().snapshot)
+    const id = store.accounts()[0]?.id as string
+    store.updateAccountMetadata(id, { type: 'ira', taxTreatment: 'tax_deferred' })
+    await store.flush()
+
+    const reopened = new AppStore(adapter)
+    await reopened.load()
+    const after = reopened.accounts().find((a) => a.id === id)
+    assert.equal(after?.type, 'ira')
+    assert.equal(after?.metadataSource, 'manual')
   })
 })
 
@@ -1518,6 +1756,29 @@ describe('accepting an import', () => {
     assert.equal(again.accepted, false)
     assert.equal(again.duplicateOf, snapshot.id)
     assert.equal(again.accounts.snapshots.length, 1)
+  })
+
+  test('the ordinary accept path cannot store a duplicate, even by mistake', () => {
+    // The common way to import the same export twice is by accident: the file
+    // is still in Downloads and the button is where the muscle memory is. So
+    // the default refuses, and the caller is told what it duplicates.
+    const first = acceptSnapshot(emptyAccounts(), snapshotOf())
+    const again = acceptSnapshot(first.accounts, snapshotOf({ id: 'second' }))
+    assert.equal(again.accepted, false)
+    assert.equal(again.accounts.snapshots.length, 1)
+    assert.ok(again.duplicateOf)
+  })
+
+  test('the store refuses a duplicate through acceptImport too', async () => {
+    const store = new AppStore(new MemoryAdapter())
+    await store.load()
+    const { snapshot } = preview()
+    assert.equal(store.acceptImport(snapshot).accepted, true)
+
+    const second = store.acceptImport({ ...snapshot, id: 'again' })
+    assert.equal(second.accepted, false)
+    assert.equal(second.duplicateOf, snapshot.id)
+    assert.equal(store.snapshots().length, 1, 'nothing was written')
   })
 
   test('a duplicate can be accepted deliberately', () => {
@@ -1828,15 +2089,34 @@ describe('nothing personal, and no import path, reaches a built bundle', () => {
     if (!existsSync('artifact/app.js')) return
 
     const bundle = readFileSync('artifact/app.js', 'utf8')
+    // The machinery of reading a file — not a ticker. `FDRXX` is a public
+    // symbol in a recognition list the Portfolio needs in order to know a
+    // money-market fund when it sees one, and its presence says nothing about
+    // whether the page can ingest anything.
     for (const marker of [
       'fidelity-positions-csv',
       'FileImportSource',
+      'parseDelimited',
       'Portfolio_Positions',
       'Account number',
-      'FDRXX',
     ]) {
       assert.ok(!bundle.includes(marker), `the Artifact bundle contains "${marker}"`)
     }
+  })
+
+  test('the build refuses to emit an artifact that can read a positions export', async () => {
+    // Asserted at build time as well as here, because a test reads the
+    // *previous* build: when a store method once dragged the CSV layer into the
+    // bundle, this suite passed and the bundle was wrong.
+    // @ts-expect-error — the build pipeline is plain .mjs with no declarations.
+    const { assertNoImporter } = await import('../tools/build-artifact.mjs')
+    const guard = assertNoImporter as (text: string, label: string) => void
+
+    for (const needle of ['FileImportSource', 'fidelity-positions-csv', 'parseDelimited']) {
+      assert.throws(() => guard(`const x = "${needle}"`, 'test'), /public page/)
+    }
+    // And it does not flag a ticker the Portfolio legitimately carries.
+    guard('const MONEY_MARKET = ["FDRXX","SPAXX"]', 'test')
   })
 
   test('the canonical build does carry it, so the test above means something', async () => {

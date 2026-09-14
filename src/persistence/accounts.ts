@@ -81,8 +81,14 @@ export function acceptSnapshot(
   // Accounts are upserted rather than replaced. An export covering only one
   // account must not remove the others: absence from a file is not evidence
   // that an account was closed.
+  //
+  // A correction the owner made by hand outlives the import that preceded it.
+  // Re-importing refreshes everything the file actually states — the name, the
+  // masked number — and leaves the type and tax treatment alone where they were
+  // set deliberately. Otherwise the fix would come undone on the next export,
+  // silently, which is the worst of both.
   const accounts = snapshot.accounts.reduce<InvestmentAccount[]>(
-    (acc, account) => upsert(acc, account, (a) => a.id === account.id),
+    (acc, account) => upsert(acc, withManualMetadata(account, acc), (a) => a.id === account.id),
     [...state.accounts],
   )
 
@@ -306,6 +312,21 @@ export function currentHoldings(state: AccountsState): AccountSnapshot['holdings
 }
 
 // -----------------------------------------------------------------------------
+
+/** Keep an owner's deliberate type and tax treatment through a re-import. */
+function withManualMetadata(
+  incoming: InvestmentAccount,
+  existing: readonly InvestmentAccount[],
+): InvestmentAccount {
+  const prior = existing.find((a) => a.id === incoming.id)
+  if (!prior || prior.metadataSource !== 'manual') return incoming
+  return {
+    ...incoming,
+    type: prior.type,
+    taxTreatment: prior.taxTreatment,
+    metadataSource: 'manual',
+  }
+}
 
 function upsert<T>(list: readonly T[], item: T, match: (candidate: T) => boolean): T[] {
   const index = list.findIndex(match)

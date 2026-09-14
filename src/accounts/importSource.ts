@@ -27,6 +27,7 @@ import {
   parseMoney,
   parsePercent,
 } from './classify.ts'
+import { inferAccountType } from './accountType.ts'
 import {
   accountIdFor,
   maskAccountNumber,
@@ -41,54 +42,7 @@ import {
   type NormalizedHolding,
   type ReportedSnapshot,
   type RowOutcome,
-  type AccountType,
-  type TaxTreatment,
 } from './types.ts'
-
-// -----------------------------------------------------------------------------
-// Account typing
-// -----------------------------------------------------------------------------
-
-/**
- * Infer the account type from whatever the institution called it.
- *
- * Ordered most specific first: "Roth IRA" contains "IRA", and matching the
- * looser pattern first would tax-treat a Roth as deferred — an error with real
- * consequences that nothing downstream could detect.
- *
- * Anything unrecognised is `unknown`, which is honest and common. A registration
- * label says how the account is titled, not how it is taxed.
- */
-const ACCOUNT_PATTERNS: ReadonlyArray<{
-  pattern: RegExp
-  type: AccountType
-  tax: TaxTreatment
-}> = [
-  { pattern: /\broth\s*401\s*\(?k\)?/i, type: '401k', tax: 'tax_free' },
-  { pattern: /\broth\b/i, type: 'roth_ira', tax: 'tax_free' },
-  { pattern: /\brollover\b/i, type: 'rollover_ira', tax: 'tax_deferred' },
-  { pattern: /\bsep[-\s]?ira\b/i, type: 'sep_ira', tax: 'tax_deferred' },
-  { pattern: /\bsimple[-\s]?ira\b/i, type: 'simple_ira', tax: 'tax_deferred' },
-  { pattern: /\b401\s*\(?k\)?/i, type: '401k', tax: 'tax_deferred' },
-  { pattern: /\b403\s*\(?b\)?/i, type: '403b', tax: 'tax_deferred' },
-  { pattern: /\bhsa\b|health savings/i, type: 'hsa', tax: 'tax_advantaged' },
-  { pattern: /\btraditional\b.*\bira\b|\bira\b/i, type: 'ira', tax: 'tax_deferred' },
-  { pattern: /cash management|\bcma\b/i, type: 'cash_management', tax: 'taxable' },
-  { pattern: /\btrust\b/i, type: 'trust', tax: 'unknown' },
-  { pattern: /\bcustodial\b|\butma\b|\bugma\b/i, type: 'custodial', tax: 'unknown' },
-  { pattern: /individual|joint|brokerage|\btod\b/i, type: 'brokerage', tax: 'taxable' },
-]
-
-export function inferAccountType(name: string | undefined): {
-  type: AccountType
-  taxTreatment: TaxTreatment
-} {
-  if (!name) return { type: 'unknown', taxTreatment: 'unknown' }
-  for (const { pattern, type, tax } of ACCOUNT_PATTERNS) {
-    if (pattern.test(name)) return { type, taxTreatment: tax }
-  }
-  return { type: 'unknown', taxTreatment: 'unknown' }
-}
 
 // -----------------------------------------------------------------------------
 // Digest
@@ -173,6 +127,8 @@ export function observedDateFromFilename(filename: string | undefined): string |
   }
   return undefined
 }
+
+export { inferAccountType }
 
 export class FileImportSource implements AccountDataSource {
   readonly id: string
@@ -387,6 +343,7 @@ function normaliseRow(input: RowInput): {
       type,
       taxTreatment,
       currency: 'USD',
+      metadataSource: 'inferred',
     })
   }
 

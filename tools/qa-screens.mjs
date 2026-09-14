@@ -45,19 +45,45 @@ const VIEWPORTS = [
 
 const ROUTES = [
   { name: 'home', path: '/', full: true },
+  { name: 'portfolio-import', path: '/portfolio/import', full: true },
   { name: 'pulse', path: '/pulse', full: true },
   { name: 'macro-rates', path: '/macro/rates', full: true },
   { name: 'macro-inflation', path: '/macro/inflation', full: true },
   { name: 'company-cat', path: '/company/CAT', full: true },
   { name: 'company-landing', path: '/company' },
   { name: 'watchlists', path: '/watchlists' },
-  { name: 'portfolio', path: '/portfolio' },
+  { name: 'portfolio', path: '/portfolio', full: true },
   { name: 'teach', path: '/teach' },
   { name: 'settings', path: '/settings' },
   { name: 'compare-planned', path: '/compare' },
 ]
 
+/**
+ * A synthetic imported book, built through the real import path.
+ *
+ * Parsed from the same fixture the tests use, by the same `FileImportSource`,
+ * so what the screenshots show is what the application actually produces rather
+ * than a hand-written approximation of it. Every figure in it is invented; see
+ * `src/accounts/fixtures.ts`.
+ */
+async function syntheticAccounts() {
+  const { FileImportSource } = await import('../src/accounts/importSource.ts')
+  const { MOCK_FIDELITY_POSITIONS } = await import('../src/accounts/fixtures.ts')
+  const { snapshot } = new FileImportSource().prepare({
+    text: MOCK_FIDELITY_POSITIONS,
+    filename: 'Portfolio_Positions_Sep-11-2026.csv',
+  })
+  return {
+    institutions: [snapshot.institution],
+    accounts: snapshot.accounts,
+    snapshots: [snapshot],
+  }
+}
+
+let SEED_ACCOUNTS = { institutions: [], accounts: [], snapshots: [] }
+
 async function main() {
+  SEED_ACCOUNTS = await syntheticAccounts()
   const { chromium } = require('/opt/node22/lib/node_modules/playwright')
   await mkdir(OUT, { recursive: true })
 
@@ -75,19 +101,27 @@ async function main() {
     })
 
     // The appearance setting is persisted, so a dark run has to set it the way
-    // the user would rather than relying on the OS preference alone.
-    if (THEME === 'dark') {
-      await context.addInitScript(() => {
+    // the user would rather than relying on the OS preference alone. The same
+    // init script seeds a synthetic imported book, because the Portfolio's
+    // account surfaces — the scope tabs, the dual-attribution column, the
+    // imported-accounts panel — do not exist for an empty store, and a QA pass
+    // that only ever photographs the empty state is not checking them.
+    const seed = SEED_ACCOUNTS
+    await context.addInitScript(
+      ({ theme, accounts }) => {
         try {
           const raw = localStorage.getItem('les.markets.state')
-          const state = raw ? JSON.parse(raw) : { settings: {} }
-          state.settings = { ...state.settings, theme: 'dark' }
+          const state = raw ? JSON.parse(raw) : {}
+          if (theme === 'dark') state.settings = { ...state.settings, theme: 'dark' }
+          state.version = 2
+          state.accounts = accounts
           localStorage.setItem('les.markets.state', JSON.stringify(state))
         } catch {
-          /* Storage unavailable; the run falls back to the light default. */
+          /* Storage unavailable; the run falls back to the defaults. */
         }
-      })
-    }
+      },
+      { theme: THEME, accounts: seed },
+    )
     const page = await context.newPage()
 
     page.on('console', (msg) => {

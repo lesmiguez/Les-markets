@@ -425,6 +425,27 @@ const UNOWNABLE: ReadonlySet<AssetClass> = new Set<AssetClass>([
 ])
 
 /**
+ * Whether a held ticker collides with a market reference of the same name.
+ *
+ * `CL` is Colgate-Palmolive and also the registry's entry for WTI Cushing spot;
+ * `COMP` is Compass Inc and also the Nasdaq Composite. Classification already
+ * sets the registry aside for these (see `UNOWNABLE`), but *pricing* would not:
+ * `routeFor('CL')` answers "WTI, via FRED", and thirty shares of a
+ * household-products company would be marked at the price of a barrel of oil.
+ *
+ * So a colliding symbol is not sent for pricing at all. The holding keeps the
+ * institution's value, labelled as theirs, and the interface says why. That is
+ * a worse portfolio than one with a live mark and a much better one than a
+ * confidently wrong number — and resolving the ambiguity properly needs
+ * reference data this application does not have.
+ */
+export function collidesWithMarketReference(symbol: string | undefined): boolean {
+  if (!symbol) return false
+  const registered = definitionFor(symbol)
+  return registered !== undefined && UNOWNABLE.has(registered.assetClass)
+}
+
+/**
  * What the ticker itself says, with an unownable registry entry set aside.
  *
  * `classify()` consults the registry first, which is right for market data and
