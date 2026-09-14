@@ -58,6 +58,10 @@ export interface SlotStatusView {
   lastError?: { message: string; at: string }
   /** For `stale`: when the observation being served was retrieved. */
   servedFrom?: string
+  /** `LIVE · IEX`, `DELAYED · SIP` — coverage as well as state. */
+  detail?: string
+  /** What the slot serves live, where it serves only part of itself live. */
+  scope?: string
 }
 
 export interface SystemStatus {

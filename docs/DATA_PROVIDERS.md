@@ -8,6 +8,10 @@ yourself. Where a capability genuinely requires a commercial licence, this
 document says so rather than quietly adding a dependency or reaching for a
 scraper.
 
+**If you are setting this up rather than changing it**, read
+[LIVE_DATA_SETUP.md](LIVE_DATA_SETUP.md) instead — same ground, written for
+someone who does not work with code.
+
 ---
 
 ## 1. Slots
@@ -17,7 +21,7 @@ synthetic equities is a normal configuration, not a broken one.
 
 | Slot | Serves | Status in this build |
 | --- | --- | --- |
-| `market` | Quotes, price history, sectors, movers, heat map, breadth | **Demo.** Needs a licensed vendor |
+| `market` | Quotes, price history, sectors, movers, heat map, breadth | **Partly live: Alpaca.** US stocks and ETFs are real; indices, futures, FX and every market-wide statistic stay demo — see §3 |
 | `fundamentals` | Statements, valuation multiples, profiles | **Live-ready: SEC company facts.** Statements are real; multiples need a price source |
 | `macro` | Treasury curve, macro catalogue | **Live-ready: FRED + U.S. Treasury** |
 | `news` | Headlines and related securities | **Demo.** Needs a licensed feed |
@@ -83,6 +87,25 @@ Two things the adapter does that a naive one would not:
 **Not available through FRED:** the ISM Manufacturing and Services PMIs are not
 redistributable and need a licensed source. They are in the demo catalogue and
 marked accordingly.
+
+### Market data — Alpaca
+
+```bash
+# https://app.alpaca.markets — API Keys section
+ALPACA_API_KEY_ID=
+ALPACA_API_SECRET_KEY=
+```
+
+US stocks and ETFs only, and the slot says so: Settings reports the market slot
+as `LIVE · IEX` (or `DELAYED · SIP`, or `LIVE · SIP`) together with the scope
+it covers, because "live" on its own would overstate it.
+
+Which feed is used follows from the subscription, discovered by being refused:
+the adapter asks for SIP, records a 403, falls back, and does not ask again for
+six hours. Nothing is configured. Full detail, including what deliberately
+stays synthetic and why, is in [ALPACA_MARKET_DATA.md](ALPACA_MARKET_DATA.md).
+
+No orders are ever placed. The adapter reads `/v2/stocks` and nothing else.
 
 ### Filings — SEC EDGAR
 
@@ -155,6 +178,7 @@ is usually the deciding factor.
 
 | Source | Cost | Data | Licence reality |
 | --- | --- | --- | --- |
+| **Alpaca** | Free tier; ~$99/mo for SIP | US stocks and ETFs: trades, quotes, bars | **Wired up; see §2.** Free tier gives real-time IEX and 15-minute consolidated SIP. No index, futures or FX data at any tier |
 | **SEC `companyfacts`** | Free | Reported financials, XBRL, full history | Public domain. **Statements only — no prices.** Already wired up; see §2 |
 | **IEX (DEEP/TOPS)** | Free tier | IEX-only trades and quotes | Real, but a single venue — not consolidated tape. Fine for a sanity check, not for valuation |
 | **Nasdaq Data Link** | Free and paid tables | EOD prices, fundamentals | Per-table licences; some prohibit redistribution. Read the specific table's terms |
@@ -172,6 +196,14 @@ is usually the deciding factor.
 - **No undocumented endpoints**, even where they are widely used.
 - **No "free" provider whose terms forbid the use.** Free and permitted are
   different questions.
+- **No ETF standing in for an index.** SPY is not the S&P 500, QQQ is not the
+  Nasdaq-100, and DIA is not the Dow. Index levels are licensed products; where
+  one is not licensed, the tile stays `DEMO` rather than showing a tracking
+  fund under the index's name.
+- **No market-wide statistic computed from a watchlist.** Breadth, sector
+  performance, the heat map and "top movers" are claims about the whole market.
+  Deriving them from the 89 companies this application follows would produce a
+  different statistic wearing the same name.
 
 ### Adding a vendor
 
@@ -307,6 +339,14 @@ unlabelled would be the worst available outcome.
 - Never logged. Failures log the route and the message, not the request.
 - Settings reports **presence only** — a boolean per key, never a value. This
   is asserted in `tests/api.test.ts`.
+- Never present in an error message. A provider failure is shown in the
+  interface as a degradation reason, so every message — including an upstream
+  response body and the text of a network error — passes through `scrub` before
+  it leaves the adapter.
+- Never in browser-delivered JavaScript. `tools/build-artifact.mjs` refuses to
+  emit a bundle containing a credentialed host or a credential header, and
+  `tests/artifact.test.ts` searches every built file in `dist/` and `artifact/`
+  for both.
 - `.env` is git-ignored; `.env.example` documents every variable with no values.
 
 ---
@@ -320,5 +360,6 @@ adapter's `identity.attribution`:
 - **U.S. Treasury** — "Daily Treasury Par Yield Curve Rates, U.S. Department of
   the Treasury."
 - **SEC EDGAR** — "Filing data from the U.S. Securities and Exchange Commission."
+- **Alpaca** — "Market data provided by Alpaca Markets."
 
 Any vendor you add should declare its own, and its `termsUrl`.

@@ -3,8 +3,9 @@
 Every live public series LES | Markets uses, what it is, who publishes it, and
 what — if anything — this application does to it before you see it.
 
-> **Generated file.** `npm run docs` renders this from
-> `src/providers/live/fredRegistry.ts` and `src/providers/live/treasury.ts`.
+> **Generated file.** `npm run docs` renders this from the code that issues the
+> requests — `src/providers/live/fredRegistry.ts`, `treasury.ts`,
+> `secConcepts.ts`, `alpacaFeed.ts` and `alpacaNormalise.ts`.
 > A test fails if the two disagree, so a series cannot enter the product
 > undocumented. Edit the registry, not this file.
 
@@ -882,7 +883,89 @@ founding year, leadership and website are likewise absent rather than inferred.
 
 ---
 
-## 5. Freshness
+## 5. Alpaca — US stocks and ETFs
+
+Trades, quotes and bars for US equities and exchange-traded funds. This is the
+only source of real prices in the application, and it is the source of no other
+kind of figure.
+
+### What is a price
+
+| Field | Taken from | Why not the alternative |
+| --- | --- | --- |
+| Price | `latestTrade.p` — the last trade | Not the quote midpoint, which is where someone is willing to trade rather than where anyone did; not a bar close, which is a summary |
+| Change | Last trade − `prevDailyBar.c` | "Up on the day" means against the previous session's close, not against today's open |
+| Day range | `dailyBar` high and low, **only when that bar is the current trading day's** | A daily bar describes the session it belongs to. Attaching Friday's range to a Monday trade is silently wrong |
+| Observation time | The trade's own timestamp | Not the retrieval time. Conflating them is what shows a Friday close on a Sunday as though it were happening now |
+
+Where there is no previous close, no quote is produced. A change of zero would
+be a claim, and the wrong one.
+
+The quality label follows the observation rather than the feed. A real-time
+feed only produces a real-time figure while the market is trading: the same IEX
+print reads `LIVE · IEX` during its own session and `EOD · IEX` once that
+session has ended. The number is identical; the claim about it is not.
+
+### Feeds
+
+The same endpoints serve three different data sources. They are not
+interchangeable, and every figure records which one answered.
+
+| Feed | Shown as | Delay | Coverage | Note |
+| --- | --- | --- | --- | --- |
+| `sip` | `LIVE · SIP` | None | consolidated | Consolidated US tape, real time. Every exchange, which is what a quoted price normally means. |
+| `delayed_sip` | `DELAYED · SIP` | 15 minutes | consolidated | Consolidated US tape, delayed 15 minutes. Complete coverage, but not the current price. |
+| `iex` | `LIVE · IEX` | None | single-venue | Real-time trades from the IEX exchange only — roughly 2% of US volume. A real print, but not the national last sale; on a thinly traded name it can differ materially from the consolidated price. |
+
+Which one is requested follows from what the figure is for, and from what the
+subscription covers:
+
+| Intent | Used for | Free account | SIP subscription |
+| --- | --- | --- | --- |
+| `current` | A price on screen now | `iex` | `sip` |
+| `context` | Chart history, previous closes | `delayed_sip` | `sip` |
+
+No request is sent without a `feed` parameter. There is no endpoint that
+reports what a subscription covers, so entitlement is learned by being refused:
+SIP is attempted, a 403 mentioning a subscription or a feed is recorded, the
+request is retried on the fallback feed and the real answer returned, and SIP
+is not asked for again for six hours.
+
+### Bars
+
+| Timeframe | Bar interval | Lookback requested | Feed intent |
+| --- | --- | --- | --- |
+| 1D | 5Min | 4 days | `current` |
+| 5D | 15Min | 9 days | `current` |
+| 1M | 1Hour | 35 days | `context` |
+| 6M | 1Day | 190 days | `context` |
+| YTD | 1Day | 370 days | `context` |
+| 1Y | 1Day | 380 days | `context` |
+| 5Y | 1Week | 1835 days | `context` |
+| MAX | 1Month | 7300 days | `context` |
+
+The lookback exceeds the window on purpose: the extra bars supply the previous
+close that anchors a 1D chart's baseline, and cover holidays and weekends
+inside the range. Bars are split-adjusted. Anything outside the displayed
+window is discarded after the baseline is taken.
+
+### Not available from Alpaca
+
+Index levels — the S&P 500, Nasdaq-100, Dow, Russell 2000 and VIX are licensed
+products of S&P Dow Jones, Nasdaq, FTSE Russell and CBOE. Futures, rates and
+FX are not equities. An ETF that tracks an index is not that index and is never
+displayed under its name; `SPX`, `NDX`, `RUT`, `DJI`, `VIX`, `CL`, `GC`,
+`US10Y` and `DXY` are refused by name.
+
+Market-wide statistics — breadth, sector performance, the heat map and top
+movers — are claims about the whole market, and the free tier has no
+market-wide screener. Computing them from the 89 companies this application
+follows would produce a different statistic wearing the same name. They stay
+synthetic and labelled `DEMO`.
+
+---
+
+## 6. Freshness
 
 How long a retrieved value may be served before it is fetched again. The
 governing question is not how fresh would be nice, but **how often does the
@@ -892,6 +975,7 @@ make it fresher, because the Treasury publishes it once a business day.
 | Class | Window | Source cadence | Why |
 | --- | --- | --- | --- |
 | Quotes | 15 seconds | continuous during market hours | The only class where the source genuinely changes second to second. Short enough that a displayed price is current, long enough that a page with eight panels does not make eight identical requests. |
+| Quotes, market closed | 10 minutes | not at all — the last print is final until the next session | Once the session has closed the last trade cannot change, so polling every fifteen seconds spends an entire rate-limit budget re-fetching a number that is settled. Ten minutes is enough to notice the next session opening. |
 | Price history | 5 minutes | continuous, but only the last bar moves | Everything before the current bar is settled history. Only the most recent bar can change, and not by enough to matter inside five minutes. |
 | Sectors, movers, breadth | 2 minutes | continuous during market hours | Aggregates over many instruments. They move, but a ranking that reshuffles every fifteen seconds is noise rather than information. |
 | Treasury par curve | 30 minutes | once each business day, published around 18:00 ET | The Treasury publishes one file a day. Refetching more often than this returns the identical file; the half hour exists only so the evening publication appears without a restart. |
@@ -911,9 +995,10 @@ that slot was in, when it was retrieved, and when it expires.
 
 ---
 
-## 6. What is not here
+## 7. What is not here
 
-Equity quotes, news and AI commentary are served by the demo engine in this
-build and are labelled `DEMO` wherever they appear. They are not documented in
-this file because nothing in them is an observation of the world. See
+News and AI commentary are served by the demo engine in this build, as are
+index levels, futures, FX and every market-wide statistic — see §5. All of them
+are labelled `DEMO` wherever they appear. They are not documented in this file
+because nothing in them is an observation of the world. See
 `docs/DATA_PROVIDERS.md` for what each slot would need to go live.

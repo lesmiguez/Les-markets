@@ -21,6 +21,8 @@ import {
 } from '../src/providers/live/fredRegistry.ts'
 import { TENOR_YEARS, TREASURY_TENORS, type MacroCategory } from '../src/domain/types.ts'
 import { CONCEPT_RULES } from '../src/providers/live/secConcepts.ts'
+import { FEEDS, preferredFeed, createEntitlementState } from '../src/providers/live/alpacaFeed.ts'
+import { BAR_POLICY } from '../src/providers/live/alpacaNormalise.ts'
 import { freshnessPolicies, macroSeriesTtl } from '../server/freshness.ts'
 
 /** Seconds as a person would say them. */
@@ -150,6 +152,32 @@ export function renderDataDictionary(): string {
     )
     .join('\n')
 
+  const feedRows = Object.values(FEEDS)
+    .map(
+      (f) =>
+        `| \`${f.feed}\` | \`${f.delayMinutes === 0 ? 'LIVE' : 'DELAYED'} · ${f.label}\` | ${f.delayMinutes === 0 ? 'None' : `${f.delayMinutes} minutes`} | ${cell(f.coverage)} | ${cell(f.note)} |`,
+    )
+    .join('\n')
+
+  // Both entitlement states, so the table says what a free account and a paid
+  // one each actually get rather than describing only the one in use.
+  const free = createEntitlementState()
+  free.sip = false
+  const paid = createEntitlementState()
+  const intentRows = (['current', 'context'] as const)
+    .map(
+      (intent) =>
+        `| \`${intent}\` | ${intent === 'current' ? 'A price on screen now' : 'Chart history, previous closes'} | \`${preferredFeed(intent, free)}\` | \`${preferredFeed(intent, paid)}\` |`,
+    )
+    .join('\n')
+
+  const barRows = Object.entries(BAR_POLICY)
+    .map(
+      ([tf, policy]) =>
+        `| ${tf} | ${policy.timeframe} | ${policy.lookbackDays} days | \`${policy.intent}\` |`,
+    )
+    .join('\n')
+
   const macroFreshnessRows = (['daily', 'weekly', 'monthly', 'quarterly'] as const)
     .map((frequency) => `${frequency} ${duration(macroSeriesTtl(frequency))}`)
     .join(', ')
@@ -159,8 +187,9 @@ export function renderDataDictionary(): string {
 Every live public series LES | Markets uses, what it is, who publishes it, and
 what — if anything — this application does to it before you see it.
 
-> **Generated file.** \`npm run docs\` renders this from
-> \`src/providers/live/fredRegistry.ts\` and \`src/providers/live/treasury.ts\`.
+> **Generated file.** \`npm run docs\` renders this from the code that issues the
+> requests — \`src/providers/live/fredRegistry.ts\`, \`treasury.ts\`,
+> \`secConcepts.ts\`, \`alpacaFeed.ts\` and \`alpacaNormalise.ts\`.
 > A test fails if the two disagree, so a series cannot enter the product
 > undocumented. Edit the registry, not this file.
 
@@ -342,7 +371,79 @@ founding year, leadership and website are likewise absent rather than inferred.
 
 ---
 
-## 5. Freshness
+## 5. Alpaca — US stocks and ETFs
+
+Trades, quotes and bars for US equities and exchange-traded funds. This is the
+only source of real prices in the application, and it is the source of no other
+kind of figure.
+
+### What is a price
+
+| Field | Taken from | Why not the alternative |
+| --- | --- | --- |
+| Price | \`latestTrade.p\` — the last trade | Not the quote midpoint, which is where someone is willing to trade rather than where anyone did; not a bar close, which is a summary |
+| Change | Last trade − \`prevDailyBar.c\` | "Up on the day" means against the previous session's close, not against today's open |
+| Day range | \`dailyBar\` high and low, **only when that bar is the current trading day's** | A daily bar describes the session it belongs to. Attaching Friday's range to a Monday trade is silently wrong |
+| Observation time | The trade's own timestamp | Not the retrieval time. Conflating them is what shows a Friday close on a Sunday as though it were happening now |
+
+Where there is no previous close, no quote is produced. A change of zero would
+be a claim, and the wrong one.
+
+The quality label follows the observation rather than the feed. A real-time
+feed only produces a real-time figure while the market is trading: the same IEX
+print reads \`LIVE · IEX\` during its own session and \`EOD · IEX\` once that
+session has ended. The number is identical; the claim about it is not.
+
+### Feeds
+
+The same endpoints serve three different data sources. They are not
+interchangeable, and every figure records which one answered.
+
+| Feed | Shown as | Delay | Coverage | Note |
+| --- | --- | --- | --- | --- |
+${feedRows}
+
+Which one is requested follows from what the figure is for, and from what the
+subscription covers:
+
+| Intent | Used for | Free account | SIP subscription |
+| --- | --- | --- | --- |
+${intentRows}
+
+No request is sent without a \`feed\` parameter. There is no endpoint that
+reports what a subscription covers, so entitlement is learned by being refused:
+SIP is attempted, a 403 mentioning a subscription or a feed is recorded, the
+request is retried on the fallback feed and the real answer returned, and SIP
+is not asked for again for six hours.
+
+### Bars
+
+| Timeframe | Bar interval | Lookback requested | Feed intent |
+| --- | --- | --- | --- |
+${barRows}
+
+The lookback exceeds the window on purpose: the extra bars supply the previous
+close that anchors a 1D chart's baseline, and cover holidays and weekends
+inside the range. Bars are split-adjusted. Anything outside the displayed
+window is discarded after the baseline is taken.
+
+### Not available from Alpaca
+
+Index levels — the S&P 500, Nasdaq-100, Dow, Russell 2000 and VIX are licensed
+products of S&P Dow Jones, Nasdaq, FTSE Russell and CBOE. Futures, rates and
+FX are not equities. An ETF that tracks an index is not that index and is never
+displayed under its name; \`SPX\`, \`NDX\`, \`RUT\`, \`DJI\`, \`VIX\`, \`CL\`, \`GC\`,
+\`US10Y\` and \`DXY\` are refused by name.
+
+Market-wide statistics — breadth, sector performance, the heat map and top
+movers — are claims about the whole market, and the free tier has no
+market-wide screener. Computing them from the 89 companies this application
+follows would produce a different statistic wearing the same name. They stay
+synthetic and labelled \`DEMO\`.
+
+---
+
+## 6. Freshness
 
 How long a retrieved value may be served before it is fetched again. The
 governing question is not how fresh would be nice, but **how often does the
@@ -362,11 +463,12 @@ that slot was in, when it was retrieved, and when it expires.
 
 ---
 
-## 6. What is not here
+## 7. What is not here
 
-Equity quotes, news and AI commentary are served by the demo engine in this
-build and are labelled \`DEMO\` wherever they appear. They are not documented in
-this file because nothing in them is an observation of the world. See
+News and AI commentary are served by the demo engine in this build, as are
+index levels, futures, FX and every market-wide statistic — see §5. All of them
+are labelled \`DEMO\` wherever they appear. They are not documented in this file
+because nothing in them is an observation of the world. See
 \`docs/DATA_PROVIDERS.md\` for what each slot would need to go live.
 `
 }

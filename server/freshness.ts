@@ -26,6 +26,7 @@ const HOUR = 60 * MINUTE
 
 export type DataClass =
   | 'quote'
+  | 'quoteClosed'
   | 'series'
   | 'marketStructure'
   | 'macroCurve'
@@ -55,6 +56,14 @@ export const FRESHNESS: Record<DataClass, FreshnessPolicy> = {
     cadence: 'continuous during market hours',
     rationale:
       'The only class where the source genuinely changes second to second. Short enough that a displayed price is current, long enough that a page with eight panels does not make eight identical requests.',
+  },
+  quoteClosed: {
+    id: 'quoteClosed',
+    label: 'Quotes, market closed',
+    ttl: 10 * MINUTE,
+    cadence: 'not at all — the last print is final until the next session',
+    rationale:
+      'Once the session has closed the last trade cannot change, so polling every fifteen seconds spends an entire rate-limit budget re-fetching a number that is settled. Ten minutes is enough to notice the next session opening.',
   },
   series: {
     id: 'series',

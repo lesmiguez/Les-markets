@@ -262,3 +262,93 @@ describe('routing without the History API', () => {
     })
   })
 })
+
+// -----------------------------------------------------------------------------
+
+/**
+ * The credential boundary.
+ *
+ * Two separate claims, and they fail differently, so both are made here.
+ *
+ * The first is about the *guard*: `assertNoSecrets` must actually recognise
+ * each thing it is supposed to refuse. A guard that silently stopped matching
+ * — a renamed header, a moved host constant — would keep passing every build
+ * while protecting nothing, which is worse than having no guard at all.
+ *
+ * The second is about the *output*: if a build has been run, the files on disk
+ * are searched for credential material directly, rather than trusting that the
+ * guard ran. `dist/` is the canonical application's browser bundle, which is
+ * served to anyone who opens the page; `artifact/` is published to a URL that
+ * anyone with the link can read. Neither may contain a key, a secret, a
+ * credential header, or a host that expects one.
+ */
+describe('no credential can reach a browser', () => {
+  // Every marker the guard refuses. Note what is *not* here: the names
+  // `ALPACA_API_KEY_ID` and `SEC_USER_AGENT` themselves. Settings prints those
+  // in the sentence telling the reader which line to add to `.env`, which is
+  // the opposite of a leak — a name is not a value. What must never appear is
+  // the credential header, the host that expects one, or a key in a URL.
+  const forbidden = [
+    'APCA-API-KEY-ID',
+    'APCA-API-SECRET-KEY',
+    'data.alpaca.markets',
+    'api.stlouisfed.org',
+    'data.sec.gov',
+    'home.treasury.gov',
+    'api_key=',
+  ]
+
+  test('the build guard recognises every marker it is meant to refuse', async () => {
+    // @ts-expect-error — the build pipeline is plain .mjs with no declarations.
+    const { assertNoSecrets } = await import('../tools/build-artifact.mjs')
+    const guard = assertNoSecrets as (text: string, label: string) => void
+
+    for (const needle of forbidden) {
+      assert.throws(
+        () => guard(`const x = "${needle}"`, 'test'),
+        `the guard no longer refuses ${needle}`,
+      )
+    }
+    guard('const feed = "LIVE · IEX"', 'test') // a label is not a credential
+  })
+
+  test('an environment variable name in help text is not treated as a leak', async () => {
+    // Settings tells the reader which variable to set. That sentence is the
+    // opposite of a leak, and a guard that flagged it would be turned off.
+    // @ts-expect-error — the build pipeline is plain .mjs with no declarations.
+    const { assertNoSecrets } = await import('../tools/build-artifact.mjs')
+    const guard = assertNoSecrets as (text: string, label: string) => void
+    guard('Set ALPACA_API_KEY_ID in .env to serve live prices.', 'test')
+    guard('Set SEC_USER_AGENT in .env.', 'test')
+  })
+
+  test('nothing credential-shaped is present in any built output', async () => {
+    const { readdirSync, readFileSync, existsSync } = await import('node:fs')
+    const { default: path } = await import('node:path')
+    const join = (...parts: string[]) => path.join(...parts)
+
+    const roots = ['dist', 'artifact'].filter((d) => existsSync(d))
+    if (roots.length === 0) {
+      // `npm run verify` builds before this runs; a bare `npm test` may not.
+      return
+    }
+
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name)
+        if (entry.isDirectory()) walk(full)
+        else if (/\.(js|css|html|json|map)$/.test(entry.name)) files.push(full)
+      }
+    }
+    for (const root of roots) walk(root)
+    assert.ok(files.length > 0, 'a build directory exists but contains nothing to check')
+
+    for (const file of files) {
+      const text = readFileSync(file, 'utf8')
+      for (const needle of forbidden) {
+        assert.ok(!text.includes(needle), `${file} contains "${needle}"`)
+      }
+    }
+  })
+})

@@ -13,6 +13,15 @@
  * construct a `DataPoint` without saying where it came from.
  */
 
+/**
+ * US equity trading sessions.
+ *
+ * Declared here rather than imported from the domain types to keep provenance
+ * free of dependencies on the rest of the model; the two are kept identical by
+ * a test.
+ */
+export type MarketSession = 'pre' | 'open' | 'post' | 'closed' | 'holiday'
+
 export type DataQuality =
   /** Real-time from an authorised feed. */
   | 'live'
@@ -39,8 +48,27 @@ export interface Provenance {
   /** The instant the value describes (ISO 8601) — a market close, a release date. */
   asOf: string
   quality: DataQuality
+  /**
+   * The venue or feed the observation came from, where one feed among several
+   * could have answered.
+   *
+   * Exists because `LIVE` is true of an IEX print and of a consolidated SIP
+   * print, and they are not the same claim: IEX is one exchange carrying
+   * roughly 2% of US volume, while SIP is every exchange. Rendered as the
+   * second half of `LIVE · IEX`, so a reader is never left to assume which.
+   */
+  feed?: string
+  /** What that feed actually covers, for the provenance popover. */
+  coverage?: 'consolidated' | 'single-venue'
   /** Declared feed delay, if any. */
   delayMinutes?: number
+  /**
+   * The market session the observation falls in.
+   *
+   * From the observation's own timestamp, never from when we retrieved it —
+   * otherwise Friday's closing print reads as a Sunday move.
+   */
+  session?: MarketSession
   /** For calculated values: the formula, in plain terms. */
   formula?: string
   /** For calculated values: the provenance of every input. */
@@ -130,6 +158,20 @@ const FRESHNESS_BUDGET_MS: Record<DataQuality, { fresh: number; stale: number }>
 }
 
 /** Short human label for a quality tag — what the provenance chip shows. */
+/**
+ * The label shown on a provenance chip.
+ *
+ * The quality alone is not always a complete claim. `LIVE` is true of a print
+ * from a single exchange and of one from the consolidated tape, and a reader
+ * who assumes the second when they have the first is being misled by us rather
+ * than by the data. Where a feed is known it is appended — `LIVE · IEX`,
+ * `DELAYED · SIP` — so the chip states coverage as well as freshness.
+ */
+export function provenanceLabel(provenance: Provenance): string {
+  const quality = QUALITY_LABEL[provenance.quality]
+  return provenance.feed ? `${quality} · ${provenance.feed}` : quality
+}
+
 export const QUALITY_LABEL: Record<DataQuality, string> = {
   live: 'LIVE',
   delayed: 'DELAYED',

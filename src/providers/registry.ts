@@ -25,6 +25,9 @@ import { TreasuryCurveProvider } from './live/treasury.ts'
 import { EdgarFilingsProvider } from './live/edgar.ts'
 import { SecFundamentalsProvider } from './live/sec.ts'
 import { SecClient } from './live/secClient.ts'
+import { AlpacaClient } from './live/alpacaClient.ts'
+import { AlpacaMarketProvider } from './live/alpaca.ts'
+import { FEEDS } from './live/alpacaFeed.ts'
 
 /** What configuration asks of a slot, as opposed to what it ends up doing. */
 export type SlotPreference = 'auto' | 'live' | 'demo'
@@ -34,6 +37,8 @@ export interface RegistryConfig {
   fredApiKey?: string
   treasuryEnabled: boolean
   secUserAgent?: string
+  alpacaKeyId?: string
+  alpacaSecretKey?: string
   anthropicApiKey?: string
   marketVendor?: string
   fundamentalsVendor?: string
@@ -54,6 +59,21 @@ export interface SlotStatus {
   lastError?: { message: string; at: string }
   /** For `stale`: when the observation being served was retrieved. */
   servedFrom?: string
+  /**
+   * What the slot is actually serving, where the provider name alone is not a
+   * complete claim.
+   *
+   * `market: live` is true when Alpaca is configured, but it does not say
+   * whether prices come from one exchange or the consolidated tape — and those
+   * are different claims about the same number. This carries `LIVE · IEX` or
+   * `DELAYED · SIP` so the badge states coverage as well as state.
+   */
+  detail?: string
+  /**
+   * What the slot serves live and what it still delegates, where it is partly
+   * one and partly the other. A live badge must not imply a live heat map.
+   */
+  scope?: string
 }
 
 const DEMO: ProviderSet = {
@@ -78,6 +98,8 @@ export class ProviderRegistry {
    * throwing during construction.
    */
   private sec: SecClient | null | undefined
+  /** Held so the status page can report which feed is answering. */
+  private alpaca: AlpacaClient | null = null
 
   private readonly config: RegistryConfig
 
@@ -197,6 +219,8 @@ export class ProviderRegistry {
 
       const reason = this.reasons.get(slot)
       const lastError = this.errors.get(slot)
+      const feedDetail =
+        slot === 'market' && liveProvider && this.alpaca ? this.marketDetail() : null
       return {
         slot,
         providerId: active.id,
@@ -208,8 +232,26 @@ export class ProviderRegistry {
         ...(active.attribution ? { attribution: active.attribution } : {}),
         ...(active.delayMinutes !== undefined ? { delayMinutes: active.delayMinutes } : {}),
         ...(lastError ? { lastError } : {}),
+        ...(feedDetail ? feedDetail : {}),
       }
     })
+  }
+
+  /**
+   * How the market slot describes itself when Alpaca is answering.
+   *
+   * Two separate facts, because one without the other misleads: which feed the
+   * prices come from, and which parts of the slot those prices reach.
+   */
+  private marketDetail(): { detail: string; scope: string } {
+    const feed = this.alpaca?.feedFor('current') ?? 'iex'
+    const descriptor = FEEDS[feed]
+    const quality = descriptor.delayMinutes > 0 ? 'DELAYED' : 'LIVE'
+    return {
+      detail: `${quality} · ${descriptor.label}`,
+      scope:
+        'Stocks and ETFs only — company pages, watchlists, portfolio marks and price charts. Index levels, futures, FX, breadth, sectors, the heat map and movers are not carried by Alpaca and remain synthetic.',
+    }
   }
 
   /** True when every slot is serving a fresh live answer. */
@@ -305,19 +347,48 @@ export class ProviderRegistry {
     }
   }
 
+  /**
+   * Equity and ETF prices come from Alpaca; everything else on this slot does
+   * not, and the provider composes rather than replaces.
+   *
+   * The slot reports `live` once Alpaca is configured, but that says only that
+   * *some* of it is real. Indices, futures, FX, breadth, sectors, the heat map
+   * and movers are delegated to the demo engine and keep their own `demo`
+   * provenance, so each panel still states its own truth. Panel provenance
+   * governs; the slot badge never overrides it.
+   */
   private resolveMarket(): void {
     if (!this.wants('market')) {
       this.skip('market', 'Pinned to the demo engine by configuration.')
       return
     }
-    // No equity vendor ships enabled. See docs/DATA_PROVIDERS.md for the
-    // comparison of licensed options and what each one permits.
-    this.skip(
-      'market',
-      this.config.marketVendor
-        ? `MARKET_DATA_VENDOR is set to "${this.config.marketVendor}" but no adapter is registered for it.`
-        : 'No equity market-data vendor is configured. See docs/DATA_PROVIDERS.md.',
-    )
+
+    if (this.config.marketVendor && this.config.marketVendor.toLowerCase() !== 'alpaca') {
+      this.skip(
+        'market',
+        `MARKET_DATA_VENDOR is set to "${this.config.marketVendor}" but no adapter is registered for it. Unset it, or set it to "alpaca".`,
+      )
+      return
+    }
+
+    if (!this.config.alpacaKeyId || !this.config.alpacaSecretKey) {
+      this.skip(
+        'market',
+        'ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY are not set. Add both to .env to serve live stock and ETF prices. Index levels, futures and FX stay synthetic in every configuration — Alpaca does not carry them.',
+      )
+      return
+    }
+
+    try {
+      const client = new AlpacaClient({
+        keyId: this.config.alpacaKeyId,
+        secretKey: this.config.alpacaSecretKey,
+      })
+      this.alpaca = client
+      this.live.market = new AlpacaMarketProvider(client, DEMO.market)
+    } catch (err) {
+      this.skip('market', err instanceof Error ? err.message : String(err))
+    }
   }
 
   /**

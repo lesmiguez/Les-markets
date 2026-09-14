@@ -166,6 +166,9 @@ export function assertNoSecrets(text, label) {
     ['api.stlouisfed.org', 'the FRED API host'],
     ['data.sec.gov', 'the SEC data host'],
     ['home.treasury.gov', 'the Treasury file host'],
+    ['data.alpaca.markets', 'the Alpaca market-data host'],
+    ['APCA-API-KEY-ID', "Alpaca's credential header"],
+    ['APCA-API-SECRET-KEY', "Alpaca's credential header"],
     ['company_tickers.json', "the SEC's ticker index"],
     ['api_key=', 'a credentialed query parameter'],
   ]

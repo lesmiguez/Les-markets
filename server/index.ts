@@ -22,6 +22,7 @@ import { TtlCache } from './cache.ts'
 import { freshnessPolicies, macroSeriesTtl, ttlFor, type DataClass } from './freshness.ts'
 import { ProviderRegistry } from '../src/providers/registry.ts'
 import { fredSeries } from '../src/providers/live/fredRegistry.ts'
+import { sessionAt } from '../src/providers/live/marketSession.ts'
 import { buildNarrativeContext } from '../src/providers/narrativeContext.ts'
 import type { ApiEnvelope, MoverCategory, Timeframe } from '../src/domain/types.ts'
 
@@ -279,7 +280,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/market/strip') {
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     if (symbols.length === 0) return bad(res, 'symbols is required')
-    await respond(res, `strip:${symbols.join(',')}`, 'quote', () =>
+    await respond(res, `strip:${symbols.join(',')}`, quoteClass(), () =>
       registry.execute('market', `strip:${symbols.join(',')}`, (p) => p.strip(symbols)),
     )
     return true
@@ -288,7 +289,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (pathname === '/api/market/quotes') {
     const symbols = cleanSymbols(url.searchParams.get('symbols'))
     if (symbols.length === 0) return bad(res, 'symbols is required')
-    await respond(res, `quotes:${symbols.join(',')}`, 'quote', () =>
+    await respond(res, `quotes:${symbols.join(',')}`, quoteClass(), () =>
       registry.execute('market', `quotes:${symbols.join(',')}`, (p) => p.quotes(symbols)),
     )
     return true
@@ -515,6 +516,18 @@ function observationOf(data: unknown): string | undefined {
     return (first as { provenance?: { asOf?: string } } | undefined)?.provenance?.asOf
   }
   return undefined
+}
+
+/**
+ * Which freshness window a price-bearing response takes.
+ *
+ * A last trade cannot change once the session has closed, so the fifteen-second
+ * window that keeps an intraday price current becomes, after hours, an entire
+ * rate-limit budget spent re-fetching a settled number.
+ */
+function quoteClass(): DataClass {
+  const session = sessionAt(Date.now())
+  return session === 'open' || session === 'pre' || session === 'post' ? 'quote' : 'quoteClosed'
 }
 
 function bad(res: ServerResponse, message: string): true {

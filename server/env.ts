@@ -84,6 +84,8 @@ export function loadConfig(root: string): ServerConfig {
       ...(env['FRED_API_KEY'] ? { fredApiKey: env['FRED_API_KEY'] } : {}),
       treasuryEnabled: (env['TREASURY_ENABLED'] ?? 'true') !== 'false',
       ...(env['SEC_USER_AGENT'] ? { secUserAgent: env['SEC_USER_AGENT'] } : {}),
+      ...(env['ALPACA_API_KEY_ID'] ? { alpacaKeyId: env['ALPACA_API_KEY_ID'] } : {}),
+      ...(env['ALPACA_API_SECRET_KEY'] ? { alpacaSecretKey: env['ALPACA_API_SECRET_KEY'] } : {}),
       ...(env['ANTHROPIC_API_KEY'] ? { anthropicApiKey: env['ANTHROPIC_API_KEY'] } : {}),
       ...(env['MARKET_DATA_VENDOR'] ? { marketVendor: env['MARKET_DATA_VENDOR'] } : {}),
       ...(env['FUNDAMENTALS_VENDOR'] ? { fundamentalsVendor: env['FUNDAMENTALS_VENDOR'] } : {}),
@@ -116,6 +118,8 @@ export function secretsPresent(root: string): Record<string, boolean> {
   return {
     FRED_API_KEY: Boolean(env['FRED_API_KEY']),
     SEC_USER_AGENT: Boolean(env['SEC_USER_AGENT']),
+    ALPACA_API_KEY_ID: Boolean(env['ALPACA_API_KEY_ID']),
+    ALPACA_API_SECRET_KEY: Boolean(env['ALPACA_API_SECRET_KEY']),
     ANTHROPIC_API_KEY: Boolean(env['ANTHROPIC_API_KEY']),
     MARKET_DATA_API_KEY: Boolean(env['MARKET_DATA_API_KEY']),
     FUNDAMENTALS_API_KEY: Boolean(env['FUNDAMENTALS_API_KEY']),

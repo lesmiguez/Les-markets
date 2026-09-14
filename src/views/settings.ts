@@ -91,7 +91,13 @@ export function settingsView(): HTMLElement {
           h('span', { class: 'provider-name truncate', text: slot.providerName }),
         ),
       ),
-      h('span', { class: `provider-mode is-${slot.mode}`, text: slot.mode }),
+      // The feed, where the mode alone is not a complete claim: `LIVE` is true
+      // of a single-exchange print and of the consolidated tape, and those are
+      // different statements about the same price.
+      h('span', {
+        class: `provider-mode is-${slot.mode}`,
+        text: slot.detail ?? slot.mode,
+      }),
       h(
         'div',
         { class: 'provider-detail' },
@@ -99,6 +105,9 @@ export function settingsView(): HTMLElement {
         slot.mode !== 'live'
           ? h('p', { class: 'provider-state', text: MODE_EXPLANATION[slot.mode] ?? '' })
           : null,
+        // A live slot that is only partly live says which parts. Panel
+        // provenance still governs; this stops the badge implying more.
+        slot.scope ? h('p', { class: 'provider-reason', text: slot.scope }) : null,
         slot.reason ? h('p', { class: 'provider-reason', text: slot.reason }) : null,
         slot.mode === 'stale' && slot.servedFrom
           ? h('p', {

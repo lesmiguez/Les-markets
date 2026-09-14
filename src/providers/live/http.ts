@@ -72,8 +72,11 @@ export class RateLimiter {
         this.timer = null
       }
     }, 1000)
-    // Do not hold the process open for a rate limiter.
-    ;(this.timer as unknown as { unref?: () => void }).unref?.()
+    // Deliberately *not* unref'd. The timer is the only thing that will ever
+    // resolve a throttled request, so unreferencing it lets the loop drain with
+    // callers still waiting on a promise that can no longer settle. It stops
+    // itself the moment the queue empties, so it holds the process open for at
+    // most one second past the last throttled request.
   }
 }
 

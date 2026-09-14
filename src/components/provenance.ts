@@ -11,8 +11,8 @@ import { h, type Child } from '../core/dom.ts'
 import { fmtAge, fmtDate, fmtTime } from '../core/format.ts'
 import {
   freshness,
+  provenanceLabel,
   QUALITY_DESCRIPTION,
-  QUALITY_LABEL,
   sourceChain,
   type Provenance,
 } from '../domain/provenance.ts'
@@ -23,7 +23,7 @@ export function provenanceChip(
   options: { compact?: boolean } = {},
 ): HTMLElement {
   const state = freshness(provenance)
-  const label = QUALITY_LABEL[provenance.quality]
+  const label = provenanceLabel(provenance)
 
   return h(
     'button',
@@ -59,6 +59,15 @@ export function provenanceLine(provenance: Provenance, prefix = 'Source'): HTMLE
   )
 }
 
+/** How each session reads to someone who does not live on a trading desk. */
+const SESSION_LABEL: Record<string, string> = {
+  pre: 'Pre-market',
+  open: 'Regular hours',
+  post: 'After hours',
+  closed: 'Market closed',
+  holiday: 'Market holiday',
+}
+
 let openPopover: HTMLElement | null = null
 let closeHandler: ((ev: Event) => void) | null = null
 
@@ -87,7 +96,7 @@ export function openProvenancePopover(anchor: HTMLElement, provenance: Provenanc
       h(
         'span',
         { class: `prov-chip prov-${provenance.quality} is-static` },
-        h('span', { class: 'prov-chip-label', text: QUALITY_LABEL[provenance.quality] }),
+        h('span', { class: 'prov-chip-label', text: provenanceLabel(provenance) }),
       ),
       h('span', { class: 'popover-title', text: provenance.provider }),
     ),
@@ -96,6 +105,23 @@ export function openProvenancePopover(anchor: HTMLElement, provenance: Provenanc
       ['Source', provenance.source || '—'],
       ['As of', `${fmtDate(provenance.asOf, true)} ${fmtTime(provenance.asOf)}`],
       ['Retrieved', `${fmtAge(provenance.retrievedAt)} ago`],
+      // The feed and what it covers, where several could have answered. A
+      // reader deciding whether to act on a price needs to know it came from
+      // one exchange rather than all of them.
+      ...(provenance.feed ? ([['Feed', provenance.feed]] as Array<[string, string]>) : []),
+      ...(provenance.coverage
+        ? ([
+            [
+              'Coverage',
+              provenance.coverage === 'consolidated'
+                ? 'Consolidated US tape'
+                : 'Single venue — not the national last sale',
+            ],
+          ] as Array<[string, string]>)
+        : []),
+      ...(provenance.session
+        ? ([['Market session', SESSION_LABEL[provenance.session]]] as Array<[string, string]>)
+        : []),
       ...(provenance.delayMinutes
         ? ([['Feed delay', `${provenance.delayMinutes} minutes`]] as Array<[string, string]>)
         : []),

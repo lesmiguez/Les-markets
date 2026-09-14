@@ -45,7 +45,9 @@ function loadEnv() {
 const env = loadEnv()
 
 /** Never print a secret, including inside a URL a failure might echo. */
-const SECRETS = [env.FRED_API_KEY].filter((s) => s && s.length > 4)
+const SECRETS = [env.FRED_API_KEY, env.ALPACA_API_KEY_ID, env.ALPACA_API_SECRET_KEY].filter(
+  (s) => s && s.length > 4,
+)
 const scrub = (text) =>
   SECRETS.reduce((acc, secret) => acc.split(secret).join('«redacted»'), String(text))
 
@@ -232,6 +234,82 @@ async function checkSecFacts(symbol) {
   return `${ref.name}: ${annual.length} annual, ${quarterly.length} quarters, ${ytd} YTD windows held back, ${ttm}`
 }
 
+// --- Alpaca ------------------------------------------------------------------
+
+/**
+ * Four liquid symbols, and the three things that can only be learned live:
+ * whether the credentials work, which feed the subscription actually entitles,
+ * and whether the last print is from the session the clock says we are in.
+ *
+ * The feed is reported rather than asserted. A free account answering `iex` is
+ * correct, not a failure — what would be a failure is an answer that does not
+ * say which feed produced it.
+ */
+async function checkAlpaca() {
+  if (!env.ALPACA_API_KEY_ID || !env.ALPACA_API_SECRET_KEY) {
+    return { skip: 'ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY are not set — see .env.example' }
+  }
+
+  const { AlpacaClient } = await import('../src/providers/live/alpacaClient.ts')
+  const { AlpacaMarketProvider } = await import('../src/providers/live/alpaca.ts')
+  const { FEEDS } = await import('../src/providers/live/alpacaFeed.ts')
+  const { sessionAt, describeSession, isSameTradingDay } =
+    await import('../src/providers/live/marketSession.ts')
+
+  const client = new AlpacaClient({
+    keyId: env.ALPACA_API_KEY_ID,
+    secretKey: env.ALPACA_API_SECRET_KEY,
+  })
+  // A fallback that refuses. `probe` never delegates, and if a change ever made
+  // it delegate, this script must fail loudly rather than quietly verify the
+  // demo engine and report it as a live source.
+  const refusing = new Proxy(
+    {},
+    {
+      get: (_t, prop) => () => {
+        throw new Error(`the Alpaca provider delegated ${String(prop)} to the demo engine`)
+      },
+    },
+  )
+  const provider = new AlpacaMarketProvider(client, refusing)
+
+  const now = new Date().toISOString()
+  const reports = []
+  for (const symbol of ['AAPL', 'MSFT', 'NVDA', 'SPY']) {
+    const { quote, feed } = await provider.probe(symbol)
+    assert(quote, `${symbol} returned no usable snapshot`)
+    assert(quote.provenance.feed, `${symbol} came back with no feed on its provenance`)
+    assert(quote.provenance.quality !== 'demo', `${symbol} was answered by the demo engine`)
+
+    // The observation must be dated by the trade, not by this script's clock.
+    assert(
+      quote.provenance.asOf !== quote.provenance.retrievedAt,
+      `${symbol} is dated by retrieval time rather than by the trade`,
+    )
+    const current = isSameTradingDay(quote.provenance.asOf, now)
+    reports.push(
+      `${symbol} ${quote.last.toFixed(2)} ${quote.provenance.feed}${current ? '' : ' (prior session)'}`,
+    )
+  }
+
+  // An index must never be answered by this provider, whatever it would return.
+  const spx = await provider.probe('SPX').then(
+    () => 'answered',
+    () => 'refused',
+  )
+  assert(spx === 'refused', 'SPX reached the Alpaca API — an ETF must never wear an index name')
+
+  const entitled = client.entitlementState.sip
+  const descriptor = FEEDS[client.feedFor('current')]
+
+  return (
+    `${describeSession(sessionAt(now), now)}; ` +
+    `${entitled ? 'SIP entitled' : 'no SIP entitlement (free tier)'}, ` +
+    `current prices via ${descriptor.label} — ${descriptor.coverage}; ` +
+    reports.join(', ')
+  )
+}
+
 // --- Run ---------------------------------------------------------------------
 
 console.log('\n  LES | Markets — live source verification\n')
@@ -242,6 +320,7 @@ await check('FRED', checkFred)
 await check('SEC ticker index', checkSecTickers)
 await check('SEC company facts (AAPL)', () => checkSecFacts('AAPL'))
 await check('SEC company facts (CAT)', () => checkSecFacts('CAT'))
+await check('Alpaca market data', checkAlpaca)
 
 const failed = results.filter((r) => r.status === 'fail')
 const skipped = results.filter((r) => r.status === 'skip')
