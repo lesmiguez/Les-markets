@@ -1,17 +1,46 @@
-# What must never reach the image.
+# What reaches the Docker build context.
+#
+# Two different questions get answered in two different places, and confusing
+# them is what broke the first production build:
+#
+#   THIS FILE decides what the *build stage* can see. The build stage runs the
+#   bundler and the full test suite, so it needs the repository — including the
+#   configuration files those tests audit.
+#
+#   THE DOCKERFILE decides what reaches the *runtime image*, by COPYing an
+#   explicit list of four directories. Nothing gets into the final image by
+#   being in the context; it gets in by being named there.
+#
+# So this file is deliberately narrow. It excludes what must never be in an
+# image layer, and what would be stale or enormous — and nothing else.
+
+# Secrets. The one category whose presence here would undo the entire model.
 .env
 .env.*
 !.env.example
-.git
-.github
 
-# Build output and caches are produced inside the image, not copied into it.
+# Git history. Large, and the build needs the working tree, not the log.
+.git
+
+# Build output: regenerated inside the image, so a copy from the host would be
+# stale and could mask a broken build.
 dist
 artifact
+
 node_modules
 qa
 *.log
 
-# Not needed at runtime. `tests/` and `tools/` are excluded from the *runtime*
-# stage by the Dockerfile's explicit COPY list; they are still available in the
-# build stage, which is what runs the typecheck and the bundler.
+# NOT excluded, on purpose:
+#
+#   .github/   `tests/deployment.test.ts` audits `workflows/verify.yml` for
+#              credential-shaped values, exactly as it audits the Dockerfile and
+#              railway.json. A committed workflow file is a plausible place for
+#              someone to paste a secret, so it is scanned — and a test cannot
+#              scan a file that is not there. Excluding it is what made the
+#              first Railway build fail. A test now checks this file against the
+#              list of files that suite reads, so the two cannot drift again.
+#
+#   tests/     the build stage runs them; the runtime stage does not copy them.
+#   tools/     the build stage needs the bundler; the runtime stage does not.
+#   public/    copied into dist/ by the build.

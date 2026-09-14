@@ -316,6 +316,44 @@ describe('the server binds where the environment requires', () => {
   })
 })
 
+/**
+ * Committed configuration that is scanned for credential-shaped values.
+ *
+ * Named once, because two tests need it: the scan itself, and the check that
+ * `.dockerignore` lets all of it into the build context. Adding a file here
+ * automatically asserts both.
+ */
+const AUDITED_FILES = [
+  'Dockerfile',
+  'railway.json',
+  '.dockerignore',
+  '.github/workflows/verify.yml',
+] as const
+
+/**
+ * Whether `.dockerignore` keeps a path out of the build context.
+ *
+ * BuildKit's semantics, to the extent this project uses them: patterns are
+ * matched against the context-relative path, a directory pattern excludes
+ * everything beneath it, `*` matches within one segment, and the last matching
+ * line wins — so a later `!` line re-includes.
+ */
+function excludedFromContext(ignore: string, filePath: string): boolean {
+  let excluded = false
+  for (const raw of ignore.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const negate = line.startsWith('!')
+    const pattern = (negate ? line.slice(1) : line).replace(/^\.\//, '').replace(/\/$/, '')
+    const source = pattern
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[^/]*')
+    if (new RegExp(`^${source}(/.*)?$`).test(filePath)) excluded = !negate
+  }
+  return excluded
+}
+
 describe('the deployment configuration matches the application', () => {
   const read = (file: string): string => readFileSync(file, 'utf8')
 
@@ -363,16 +401,49 @@ describe('the deployment configuration matches the application', () => {
   })
 
   test('no deployment file contains a credential-shaped value', () => {
-    for (const file of [
-      'Dockerfile',
-      'railway.json',
-      '.dockerignore',
-      '.github/workflows/verify.yml',
-    ]) {
+    // A committed workflow file is a plausible place for someone to paste a
+    // token, which is exactly why it is on this list alongside the Dockerfile.
+    for (const file of AUDITED_FILES) {
       const text = read(file)
       assert.doesNotMatch(text, /API_KEY\s*=\s*\S/, file)
       assert.doesNotMatch(text, /PASSPHRASE\s*=\s*\S/, file)
       assert.doesNotMatch(text, /(sk|pk)_[A-Za-z0-9]{8,}/, file)
+    }
+  })
+
+  test('the build context contains every file the suite audits', () => {
+    // The first production build failed here, and the failure was structural
+    // rather than accidental: `.dockerignore` excluded `.github`, and a test
+    // read `.github/workflows/verify.yml`. Two files disagreed, nothing
+    // compared them, and the contradiction only surfaced inside a build log on
+    // someone else's machine.
+    //
+    // This is that comparison. A file cannot be audited by a test that runs in
+    // the image unless the image's build context carries it, so the two lists
+    // are checked against each other here rather than trusted to stay in step.
+    const ignore = read('.dockerignore')
+    for (const file of AUDITED_FILES) {
+      assert.equal(
+        excludedFromContext(ignore, file),
+        false,
+        `.dockerignore excludes ${file}, which a test in this file reads — ` +
+          'the Docker build will fail with ENOENT',
+      )
+    }
+  })
+
+  test('the runtime image copies only what the server loads', () => {
+    // The context is broad; the image is not. Nothing reaches the final image
+    // by being in the context — it gets there by being named in a COPY.
+    const runtime = read('Dockerfile').split('AS runtime')[1] ?? ''
+    for (const excluded of [
+      '/app/tests',
+      '/app/tools',
+      '/app/.github',
+      '/app/.env',
+      '/app/public',
+    ]) {
+      assert.doesNotMatch(runtime, new RegExp(excluded.replace(/[.]/g, '\\.')), excluded)
     }
   })
 })

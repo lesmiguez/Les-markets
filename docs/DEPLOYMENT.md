@@ -451,6 +451,14 @@ with no console errors.
 - **Railway's generated domain is a public hostname.** It is unguessable and
   gated, but it exists on the internet. A custom domain plus Cloudflare Access
   (§11) is the stronger position.
-- **The Docker image was not built in the environment this was written in** — no
-  Docker daemon was available there. The build commands inside it were each run
-  directly and pass; the first real image build happens on Railway.
+- **The Docker image cannot be built in the environment this was written in** —
+  no Docker daemon is available there. The build *context* is reproduced from
+  `.dockerignore` and every command inside the image is run against it, which is
+  what caught the first build's failure; but the image layers themselves are
+  first assembled on Railway.
+
+  The first production build did fail, for a reason worth recording: a test
+  audits `.github/workflows/verify.yml` for credential-shaped values, and
+  `.dockerignore` excluded `.github` from the build context. Two files
+  disagreed and nothing compared them. A test now does — see *the build context
+  contains every file the suite audits* in `tests/deployment.test.ts`.
