@@ -7,9 +7,10 @@
  * data has no backup other than the browser it lives in.
  */
 
+import type { AccountSnapshot, ImportedInstitution, InvestmentAccount } from '../accounts/types.ts'
 import type { Lot, ThesisStatus, Watchlist } from '../domain/types.ts'
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 export type Density = 'compact' | 'default' | 'comfortable'
 
@@ -57,12 +58,48 @@ export interface ThesisRevision {
   reason?: string
 }
 
+/**
+ * Everything imported from an institution.
+ *
+ * Kept as its own branch of the document rather than merged into `lots`, because
+ * the two answer different questions and have different authority. `lots` is
+ * what the owner asserts they hold; this is what an institution reported at a
+ * moment in time, and it carries the provenance to say so. Flattening the second
+ * into the first would lose the distinction permanently.
+ *
+ * Nothing here is a price. Values recorded on a holding are the institution's
+ * own figures, retained for reconciliation — `src/accounts/reconcile.ts` says
+ * why.
+ */
+export interface AccountsState {
+  institutions: ImportedInstitution[]
+  /** Every account across every institution, deduplicated by id. */
+  accounts: InvestmentAccount[]
+  /** Newest first. Bounded per institution — see SNAPSHOT_HISTORY. */
+  snapshots: AccountSnapshot[]
+}
+
+/**
+ * How many snapshots to keep per institution.
+ *
+ * More than one, so "what changed since last time" stays answerable without
+ * building a history feature. Not unbounded, because this document lives in
+ * browser storage and a positions export is not small.
+ */
+export const SNAPSHOT_HISTORY = 4
+
+export function emptyAccounts(): AccountsState {
+  return { institutions: [], accounts: [], snapshots: [] }
+}
+
 export interface PersistedState {
   version: number
   settings: Settings
   watchlists: Watchlist[]
   activeWatchlistId: string | null
   lots: Lot[]
+  /** Imported account data. Empty until the owner imports something. */
+  accounts: AccountsState
   research: Record<string, ThesisNote>
   thesisHistory: ThesisRevision[]
   recentSymbols: string[]
@@ -112,6 +149,7 @@ export function defaultState(): PersistedState {
     ],
     activeWatchlistId: 'core',
     lots: [],
+    accounts: emptyAccounts(),
     research: {},
     thesisHistory: [],
     recentSymbols: [],
@@ -130,6 +168,15 @@ const MIGRATIONS: Migration[] = [
   // v0 → v1: the initial schema. Anything without a version is pre-release
   // local data; merge it onto defaults rather than discarding the user's work.
   (state) => ({ ...defaultState(), ...state, version: 1 }),
+
+  // v1 → v2: account connectivity. Adds the `accounts` branch and the optional
+  // `accountId` on a lot.
+  //
+  // Purely additive: a v1 document had no imported accounts, so the branch
+  // starts empty, and every existing lot keeps working untouched — a lot with
+  // no `accountId` means "not attributed to an account", which is exactly what
+  // a hand-entered lot is. Nothing is rewritten and nothing is dropped.
+  (state) => ({ ...state, accounts: emptyAccounts(), version: 2 }),
 ]
 
 export interface MigrationResult {
@@ -199,6 +246,7 @@ function reconcile(state: Record<string, unknown>): PersistedState {
         ? (state['activeWatchlistId'] as string)
         : base.activeWatchlistId,
     lots: Array.isArray(state['lots']) ? (state['lots'] as Lot[]).filter(isLot) : [],
+    accounts: reconcileAccounts(state['accounts']),
     research: isObject(state['research']) ? (state['research'] as Record<string, ThesisNote>) : {},
     thesisHistory: Array.isArray(state['thesisHistory'])
       ? (state['thesisHistory'] as ThesisRevision[])
@@ -212,6 +260,77 @@ function reconcile(state: Record<string, unknown>): PersistedState {
       ? (state['savedComparisons'] as PersistedState['savedComparisons'])
       : [],
     updatedAt: typeof state['updatedAt'] === 'string' ? (state['updatedAt'] as string) : now(),
+  }
+}
+
+/**
+ * Validate the accounts branch field by field.
+ *
+ * Deliberately stricter than the rest of `reconcile`: a malformed watchlist
+ * costs the reader a list, whereas a malformed holding could present a share
+ * count or a value that was never imported. Anything that does not carry the
+ * fields the rest of the application indexes on is discarded rather than
+ * repaired, and a snapshot whose holdings all fail is dropped with them.
+ */
+function reconcileAccounts(raw: unknown): AccountsState {
+  if (!isObject(raw)) return emptyAccounts()
+
+  const institutions = Array.isArray(raw['institutions'])
+    ? (raw['institutions'] as unknown[]).filter(isInstitution)
+    : []
+  const accounts = Array.isArray(raw['accounts'])
+    ? (raw['accounts'] as unknown[]).filter(isAccount)
+    : []
+  const snapshots = Array.isArray(raw['snapshots'])
+    ? (raw['snapshots'] as unknown[]).filter(isSnapshot).map(cleanSnapshot)
+    : []
+
+  return { institutions, accounts, snapshots }
+}
+
+function isInstitution(v: unknown): v is ImportedInstitution {
+  return isObject(v) && typeof v['id'] === 'string' && typeof v['name'] === 'string'
+}
+
+function isAccount(v: unknown): v is InvestmentAccount {
+  return (
+    isObject(v) &&
+    typeof v['id'] === 'string' &&
+    typeof v['institutionId'] === 'string' &&
+    typeof v['maskedNumber'] === 'string'
+  )
+}
+
+function isSnapshot(v: unknown): v is AccountSnapshot {
+  return (
+    isObject(v) &&
+    typeof v['id'] === 'string' &&
+    typeof v['importedAt'] === 'string' &&
+    isObject(v['source']) &&
+    isObject(v['institution']) &&
+    Array.isArray(v['holdings'])
+  )
+}
+
+/** Drop holdings that lost the fields everything downstream depends on. */
+function cleanSnapshot(snapshot: AccountSnapshot): AccountSnapshot {
+  return {
+    ...snapshot,
+    accounts: (snapshot.accounts ?? []).filter(isAccount),
+    balances: (snapshot.balances ?? []).filter(
+      (b) => isObject(b) && typeof b.accountId === 'string',
+    ),
+    holdings: (snapshot.holdings ?? []).filter(
+      (h) =>
+        isObject(h) &&
+        typeof h.accountId === 'string' &&
+        typeof h.quantity === 'number' &&
+        Number.isFinite(h.quantity) &&
+        typeof h.holdingClass === 'string',
+    ),
+    outcomes: (snapshot.outcomes ?? []).filter(
+      (o) => isObject(o) && typeof o.line === 'number' && typeof o.disposition === 'string',
+    ),
   }
 }
 

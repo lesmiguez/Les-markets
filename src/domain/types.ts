@@ -471,6 +471,16 @@ export interface Lot {
   costBasis: number
   acquiredAt?: string
   note?: string
+  /**
+   * Which account holds this lot, where that is known.
+   *
+   * Optional, and absent on every lot entered by hand before accounts existed —
+   * a portfolio without this field is a single undifferentiated pile, which is
+   * wrong for anyone holding the same security in a taxable account and an IRA.
+   * The id is `InvestmentAccount.id`: institution plus *masked* number, never an
+   * account number.
+   */
+  accountId?: string
 }
 
 export interface Position {

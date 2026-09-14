@@ -486,3 +486,47 @@ Nothing technical. Two questions, whenever convenient:
    would rather not put your name into an onboarding process at all, that is a
    legitimate answer and it makes the manual import the permanent design rather
    than the interim one.
+
+---
+
+## 16. Status — what has since been built
+
+> Added after recommendation **D** was accepted. Everything above this line is
+> the original research and is unchanged.
+
+**There is no authorised Fidelity API connection.** Nothing in this application
+talks to Fidelity, holds a Fidelity credential, or has been granted access to
+Fidelity Access, Akoya, SnapTrade, Plaid, MX or Finicity. The ratings in §11
+stand exactly as written, and no approval has been sought or obtained.
+
+What exists is the **first `AccountDataSource`**: a manual file import, in
+`src/accounts/`, documented in `docs/ACCOUNT_IMPORTS.md`.
+
+The important thing about it is what it is *not*. It is not a CSV feature with a
+portfolio attached. The transport — a file the owner exported themselves — is
+the only part of it that is CSV-shaped, and it sits behind the
+`AccountDataSource` interface designed in §7. Everything past that boundary is
+the provider-neutral pipeline this document specified:
+
+| §7–§9 design | Built as |
+| --- | --- |
+| Provider-neutral connection layer | `src/accounts/types.ts` — `AccountDataSource`, `AccountSnapshot` |
+| Identifier priority (§8.1) | `identify()` in `src/accounts/classify.ts` |
+| Holding normalisation (§8) | `src/accounts/importSource.ts` |
+| Cash vs money-market (§9) | `classifyHolding()` — SPAXX is a fund, `FCASH` is cash |
+| Retention rules (§13) | Masked account numbers only; the file is discarded after parsing |
+
+An authorised provider, if one ever approves, implements the same interface and
+returns the same `AccountSnapshot`. Nothing downstream of that type knows how the
+holdings arrived, so the swap is a new class rather than a rewrite — which was
+the entire argument for recommendation D, now held to.
+
+**The format profile is provisional.** It was built without sight of a real
+Fidelity export, and it says so in the data (`confidence: 'provisional'`) rather
+than only in prose. A file that does not match is refused with the headers it
+actually had. `docs/ACCOUNT_IMPORTS.md` §8 says what would confirm it — the
+header row of a real export, and nothing else.
+
+The parallel track in §14 is unchanged and still worth starting: applying to
+SnapTrade and Plaid costs nothing but time, and the manual import is what makes
+waiting for their answer cheap.

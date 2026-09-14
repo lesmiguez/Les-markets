@@ -243,6 +243,12 @@ one that does less:
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how it is built and why
 - [docs/DATA_PROVIDERS.md](docs/DATA_PROVIDERS.md) — provider interfaces, the
   legitimate source options, licensing, and how to connect one
+- [docs/ACCOUNT_IMPORTS.md](docs/ACCOUNT_IMPORTS.md) — how the application
+  learns what you own: recognised export formats, how a security is identified,
+  why a money-market fund is not cash, and what is stored
+- [docs/FIDELITY_CONNECTIVITY.md](docs/FIDELITY_CONNECTIVITY.md) — whether an
+  authorised broker connection is feasible, what each provider would require,
+  and why a manual import came first
 - [docs/ROADMAP.md](docs/ROADMAP.md) — what comes next, in order
 - [docs/ARCHITECTURE_CHECKPOINT.md](docs/ARCHITECTURE_CHECKPOINT.md) — an
   honest review of the zero-dependency architecture: what earns its keep, what

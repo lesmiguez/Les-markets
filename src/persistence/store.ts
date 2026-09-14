@@ -8,7 +8,16 @@
 
 import { signal, type ReadSignal } from '../core/signal.ts'
 import type { Lot, ThesisStatus, Watchlist, WatchlistEntry } from '../domain/types.ts'
+import type { AccountSnapshot, InvestmentAccount } from '../accounts/types.ts'
 import { createAdapter, type StorageAdapter } from './adapter.ts'
+import {
+  acceptSnapshot,
+  applyRemoval,
+  currentHoldings,
+  planRemoval,
+  type RemovalPlan,
+  type RemovalTarget,
+} from './accounts.ts'
 import {
   defaultState,
   emptyThesis,
@@ -220,6 +229,87 @@ export class AppStore {
 
   removeLot(id: string): void {
     this.mutate((s) => ({ ...s, lots: s.lots.filter((l) => l.id !== id) }))
+  }
+
+  // --- Imported accounts ------------------------------------------------------
+  //
+  // Reading is free; writing is deliberate. `prepare` on an `AccountDataSource`
+  // produces a preview and persists nothing, and `acceptImport` below is the
+  // separate step that commits it — so selecting a file can never change what
+  // the owner holds.
+
+  /** Every account known, optionally narrowed to one institution. */
+  accounts(institutionId?: string): InvestmentAccount[] {
+    const all = this.state.peek().accounts.accounts
+    return institutionId === undefined
+      ? [...all]
+      : all.filter((a) => a.institutionId === institutionId)
+  }
+
+  institutions(): PersistedState['accounts']['institutions'] {
+    return [...this.state.peek().accounts.institutions]
+  }
+
+  /** Snapshots, newest first, optionally for one institution. */
+  snapshots(institutionId?: string): AccountSnapshot[] {
+    const all = this.state.peek().accounts.snapshots
+    return institutionId === undefined
+      ? [...all]
+      : all.filter((s) => s.institution.id === institutionId)
+  }
+
+  /** The current picture for an institution — the most recent import. */
+  latestSnapshot(institutionId: string): AccountSnapshot | undefined {
+    return this.state.peek().accounts.snapshots.find((s) => s.institution.id === institutionId)
+  }
+
+  /** Holdings from the most recent import of every institution. */
+  currentHoldings(): AccountSnapshot['holdings'] {
+    return currentHoldings(this.state.peek().accounts)
+  }
+
+  /** Has this exact content been imported before? */
+  priorImportOf(contentDigest: string): AccountSnapshot | undefined {
+    return this.state.peek().accounts.snapshots.find((s) => s.contentDigest === contentDigest)
+  }
+
+  /**
+   * Commit a previewed snapshot.
+   *
+   * Refuses content already imported unless told otherwise, and reports which
+   * snapshot it duplicates so the caller can say so rather than failing mutely.
+   */
+  acceptImport(
+    snapshot: AccountSnapshot,
+    options: { allowDuplicate?: boolean } = {},
+  ): { accepted: boolean; duplicateOf?: string } {
+    const result = acceptSnapshot(this.state.peek().accounts, snapshot, options)
+    if (!result.accepted) {
+      return { accepted: false, ...(result.duplicateOf ? { duplicateOf: result.duplicateOf } : {}) }
+    }
+    this.mutate((s) => ({ ...s, accounts: result.accounts }))
+    return { accepted: true }
+  }
+
+  /** What removing this would destroy — the text a confirmation should show. */
+  planAccountRemoval(target: RemovalTarget): RemovalPlan | null {
+    const s = this.state.peek()
+    return planRemoval(s.accounts, s.lots, target)
+  }
+
+  /**
+   * Remove imported account data.
+   *
+   * Destructive and irreversible, so it is deliberately two calls: read
+   * `planAccountRemoval` first, show the owner what it says, then call this.
+   * Returns what was actually removed, or null if the target no longer exists.
+   */
+  removeAccountData(target: RemovalTarget): RemovalPlan | null {
+    const current = this.state.peek()
+    const result = applyRemoval(current.accounts, current.lots, target)
+    if (!result.removed) return null
+    this.mutate((s) => ({ ...s, accounts: result.accounts, lots: result.lots }))
+    return result.removed
   }
 
   // --- Research ---------------------------------------------------------------

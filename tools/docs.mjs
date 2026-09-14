@@ -12,10 +12,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { renderDataDictionary } from './dataDictionary.ts'
+import { renderAccountImports } from './accountImports.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-const GENERATED = [{ file: 'docs/DATA_DICTIONARY.md', render: renderDataDictionary }]
+const GENERATED = [
+  { file: 'docs/DATA_DICTIONARY.md', render: renderDataDictionary },
+  { file: 'docs/ACCOUNT_IMPORTS.md', render: renderAccountImports },
+]
 
 const check = process.argv.includes('--check')
 let stale = 0
