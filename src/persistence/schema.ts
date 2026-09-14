@@ -324,9 +324,12 @@ function cleanSnapshot(snapshot: AccountSnapshot): AccountSnapshot {
       (h) =>
         isObject(h) &&
         typeof h.accountId === 'string' &&
-        typeof h.quantity === 'number' &&
-        Number.isFinite(h.quantity) &&
-        typeof h.holdingClass === 'string',
+        typeof h.holdingClass === 'string' &&
+        // A quantity is optional — a core money-market position legitimately
+        // has none — but a *malformed* one is a holding we cannot value and
+        // must not silently show as zero.
+        (h.quantity === undefined ||
+          (typeof h.quantity === 'number' && Number.isFinite(h.quantity))),
     ),
     outcomes: (snapshot.outcomes ?? []).filter(
       (o) => isObject(o) && typeof o.line === 'number' && typeof o.disposition === 'string',

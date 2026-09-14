@@ -26,6 +26,7 @@ import { companyView } from '../views/company.ts'
 import { companyLandingView } from '../views/companyLanding.ts'
 import { watchlistsView } from '../views/watchlists.ts'
 import { portfolioView } from '../views/portfolio.ts'
+import type { AppCapabilities } from './capabilities.ts'
 import { teachView } from '../views/teach.ts'
 import { settingsView } from '../views/settings.ts'
 import { roadmapView } from '../views/roadmap.ts'
@@ -48,7 +49,10 @@ type ViewFactory = () => HTMLElement
  * API — see `src/artifact/`. The canonical application passes nothing and gets
  * real URLs.
  */
-export function mountApp(host: HTMLElement, options: { location?: LocationAdapter } = {}): void {
+export function mountApp(
+  host: HTMLElement,
+  options: { location?: LocationAdapter; capabilities?: AppCapabilities } = {},
+): void {
   startClock()
 
   const router: Router<ViewFactory> = new Router<ViewFactory>(
@@ -63,7 +67,15 @@ export function mountApp(host: HTMLElement, options: { location?: LocationAdapte
         handler: (match: RouteMatch) => () => companyView(match.params['symbol'] ?? ''),
       },
       { pattern: '/compare', handler: () => () => roadmapView(COMPARE_SPEC) },
-      { pattern: '/portfolio', handler: () => () => portfolioView() },
+      { pattern: '/portfolio', handler: () => () => portfolioView(options.capabilities ?? {}) },
+      ...(options.capabilities?.accountImport
+        ? [
+            {
+              pattern: '/portfolio/import',
+              handler: () => () => (options.capabilities as AppCapabilities).accountImport!(),
+            },
+          ]
+        : []),
       { pattern: '/watchlists', handler: () => () => watchlistsView() },
       { pattern: '/research', handler: () => () => roadmapView(RESEARCH_SPEC) },
       { pattern: '/screeners', handler: () => () => roadmapView(SCREENER_SPEC) },

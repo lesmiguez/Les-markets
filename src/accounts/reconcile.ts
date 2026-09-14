@@ -42,7 +42,8 @@ export type ReconciliationStatus =
 export interface ReconciliationResult {
   symbol?: string
   description: string
-  quantity: number
+  /** Absent when the source gave no unit count. Never defaulted to zero. */
+  quantity?: number
   /** What the institution reported. */
   reportedValue?: number
   /** When the institution's figure was struck, where known. */
@@ -73,11 +74,12 @@ export function reconcileHolding(
   holding: NormalizedHolding,
   quote: Quote | undefined,
 ): ReconciliationResult {
+  const reportedValue = holding.reported.value
   const base = {
     ...(holding.symbol ? { symbol: holding.symbol } : {}),
     description: holding.description,
-    quantity: holding.quantity,
-    ...(holding.reportedValue !== undefined ? { reportedValue: holding.reportedValue } : {}),
+    ...(holding.quantity !== undefined ? { quantity: holding.quantity } : {}),
+    ...(reportedValue !== undefined ? { reportedValue } : {}),
     ...(holding.provenance.asOf ? { reportedAsOf: holding.provenance.asOf } : {}),
   }
 
@@ -85,7 +87,7 @@ export function reconcileHolding(
   if (holding.holdingClass === 'cash') {
     return {
       ...base,
-      ...(holding.reportedValue !== undefined ? { calculatedValue: holding.reportedValue } : {}),
+      ...(reportedValue !== undefined ? { calculatedValue: reportedValue } : {}),
       status: 'agrees',
       explanation: 'Cash is carried at face value; there is nothing to price.',
     }
@@ -110,6 +112,21 @@ export function reconcileHolding(
     }
   }
 
+  // No quantity, no multiplication. A real export leaves the quantity column
+  // blank on a core money-market position and reports only a value; there is
+  // nothing to reconcile against without inventing the missing number, and
+  // `value ÷ an assumed $1.00 NAV` is exactly that invention.
+  if (holding.quantity === undefined) {
+    return {
+      ...base,
+      price: quote.last,
+      pricedAsOf: quote.provenance.asOf,
+      pricedBy: quote.provenance.provider,
+      status: 'incomparable',
+      explanation: `The export carried no unit count for ${holding.symbol ?? 'this holding'}, so an independent value cannot be computed. The institution's own value is shown instead.`,
+    }
+  }
+
   const calculatedValue = round(holding.quantity * quote.last, 2)
   const priced = {
     calculatedValue,
@@ -118,7 +135,7 @@ export function reconcileHolding(
     pricedBy: quote.provenance.provider,
   }
 
-  if (holding.reportedValue === undefined) {
+  if (reportedValue === undefined) {
     return {
       ...base,
       ...priced,
@@ -127,9 +144,9 @@ export function reconcileHolding(
     }
   }
 
-  const difference = round(calculatedValue - holding.reportedValue, 2)
+  const difference = round(calculatedValue - reportedValue, 2)
   const differencePct =
-    holding.reportedValue === 0 ? 0 : round((difference / Math.abs(holding.reportedValue)) * 100, 2)
+    reportedValue === 0 ? 0 : round((difference / Math.abs(reportedValue)) * 100, 2)
 
   const impossible = impossibleReason(holding, quote, differencePct)
   if (impossible) {
@@ -209,13 +226,14 @@ function impossibleReason(
   quote: Quote,
   differencePct: number,
 ): string | null {
-  if (holding.reportedPrice !== undefined && holding.reportedPrice > 0 && quote.last > 0) {
-    const ratio = quote.last / holding.reportedPrice
+  const reportedPrice = holding.reported.price
+  if (reportedPrice !== undefined && reportedPrice > 0 && quote.last > 0) {
+    const ratio = quote.last / reportedPrice
     if (ratio > 50 || ratio < 0.02) {
-      return `The price used (${quote.last}) and the price the institution reported (${holding.reportedPrice}) differ by more than fiftyfold. That is a unit or identifier mismatch rather than a market move — this holding should not be trusted until it is checked.`
+      return `The price used (${quote.last}) and the price the institution reported (${reportedPrice}) differ by more than fiftyfold. That is a unit or identifier mismatch rather than a market move — this holding should not be trusted until it is checked.`
     }
   }
-  if (Math.abs(differencePct) > 99.9 && holding.reportedValue !== 0) {
+  if (Math.abs(differencePct) > 99.9 && holding.reported.value !== 0) {
     return 'The two values differ by effectively the whole position, which no timing difference explains. The security may have been matched to the wrong symbol.'
   }
   return null

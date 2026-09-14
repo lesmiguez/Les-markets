@@ -7,6 +7,7 @@
 
 import { store } from './persistence/store.ts'
 import { mountApp } from './shell/app.ts'
+import { importAccountView } from './views/importAccount.ts'
 
 async function boot(): Promise<void> {
   const host = document.getElementById('app')
@@ -19,7 +20,9 @@ async function boot(): Promise<void> {
     console.error('[les] failed to load stored state', err)
   }
 
-  mountApp(host)
+  // Account import is a capability of the installed application, not of the
+  // published preview. See `AppCapabilities`.
+  mountApp(host, { capabilities: { accountImport: () => importAccountView() } })
 
   document.documentElement.classList.add('is-ready')
 }

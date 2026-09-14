@@ -26,6 +26,7 @@
  */
 
 import type { AssetClass } from '../domain/types.ts'
+import type { ClassificationEvidence } from './classify.ts'
 
 // -----------------------------------------------------------------------------
 // Where ownership information came from
@@ -193,6 +194,54 @@ export type HoldingClass =
   /** Identified too weakly to price. Held, shown, never valued. */
   | 'unclassified'
 
+/**
+ * Everything the institution said about a position, as it said it.
+ *
+ * All of these are **observations made by the institution at the moment of the
+ * export**, not current facts. That distinction is the reason they live in one
+ * clearly-named box rather than spread across the holding: a reader who sees
+ * `dayGain` on a `NormalizedHolding` might reasonably think it is today's
+ * move, and after an overnight it would be a week old.
+ *
+ * None of it is ever LES Markets' own answer. `value` is kept for
+ * reconciliation and never becomes the mark; the gain figures are kept so the
+ * import can be compared against the statement it came from, and must be
+ * labelled as-of whenever they are displayed.
+ */
+export interface ReportedSnapshot {
+  /** The institution's price per share. */
+  price?: number
+  /** The institution's price change for the session it observed. */
+  priceChange?: number
+  /**
+   * The institution's market value for the position.
+   *
+   * Retained for reconciliation and **never** used as the mark where LES
+   * Markets can price the instrument itself. `reconcile.ts` reports the
+   * difference between the two rather than choosing.
+   */
+  value?: number
+  /** Position cost basis. Position-level — never lot-level. See `lots`. */
+  costBasisTotal?: number
+  /** The institution's average cost per unit. */
+  averageCostBasis?: number
+  /** Gain or loss for the institution's observed session, in currency. */
+  dayGain?: number
+  /** The same, in percentage points (the convention across this codebase). */
+  dayGainPct?: number
+  /** Unrealised gain or loss on the position, in currency. */
+  totalGain?: number
+  /** The same, in percentage points. */
+  totalGainPct?: number
+  /**
+   * The institution's weight for this position within its account, in
+   * percentage points. A snapshot weight: it stops being true as prices move.
+   */
+  accountWeight?: number
+  /** The institution's own type label. A classification *hint* and nothing more. */
+  typeLabel?: string
+}
+
 export interface NormalizedHolding {
   accountId: string
   /** The symbol the rest of the application routes on, where there is one. */
@@ -203,19 +252,19 @@ export interface NormalizedHolding {
   holdingClass: HoldingClass
   /** Display name. Never used to identify the security. */
   description: string
-  quantity: number
+  /**
+   * Units held, where the source stated one.
+   *
+   * Optional, and absent rather than zero when the source left it blank —
+   * which a real export does for a core money-market position, giving a value
+   * with no share count. Zero would be a claim that the position is empty, and
+   * deriving a quantity from value ÷ assumed-NAV would be inventing one.
+   */
+  quantity?: number
   /** Total cost basis for the position, where the source supplied one. */
   costBasis?: number
-  /**
-   * The institution's own market value.
-   *
-   * Retained for reconciliation and **never** used as the mark. If LES Markets
-   * can price the instrument independently it does, and `reconcile.ts` reports
-   * the difference between the two.
-   */
-  reportedValue?: number
-  /** The institution's own price per share, retained for the same reason. */
-  reportedPrice?: number
+  /** What the institution reported, all of it as-of the export. */
+  reported: ReportedSnapshot
   /** Lots, where the source provided lot-level detail. Never invented. */
   lots: readonly ImportedTaxLot[]
   provenance: HoldingProvenance
@@ -250,10 +299,17 @@ export interface RowOutcome {
   /** 1-based line in the source, so a reader can find it. */
   line: number
   disposition: RowDisposition
-  /** What the row was about, in terms safe to display and to log. */
+  /**
+   * What the row was about, in terms safe to display and to log.
+   *
+   * A symbol or a description. **Never an account number** — an outcome is the
+   * one part of an import designed to be shown, copied and quoted.
+   */
   label: string
   /** Why it is not simply `imported`. */
   reason?: string
+  /** Which rung of the evidence ladder classified it, where one did. */
+  evidence?: ClassificationEvidence
 }
 
 /**
@@ -282,10 +338,32 @@ export interface AccountSnapshot {
   contentDigest: string
 }
 
+/**
+ * Which format a source was read as, and how sure we are of it.
+ *
+ * Shown in the preview because "we have seen this export format" and "we
+ * inferred it from documentation" should not look the same to someone deciding
+ * whether to accept an import. Transport-neutral: an API source reports its
+ * own confidence and leaves the column lists empty.
+ */
+export interface ImportFormatInfo {
+  /** Adapter or profile id: `fidelity-positions-csv`. */
+  id: string
+  label: string
+  institution: string
+  /** `confirmed` means a real export of this shape has been seen. */
+  confidence: 'confirmed' | 'provisional'
+  /** Confirmed columns this file did not have. Empty when it matched exactly. */
+  missingColumns: readonly string[]
+  /** Columns this file had that the confirmed shape does not. */
+  unexpectedColumns: readonly string[]
+}
+
 /** What a preview offers before anything is written. */
 export interface ImportPreview {
   snapshot: AccountSnapshot
   summary: ImportSummary
+  format: ImportFormatInfo
   /** True when nothing is rejected and nothing needs review. */
   clean: boolean
 }

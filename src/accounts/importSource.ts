@@ -20,7 +20,13 @@
 
 import { parseDelimited, type CsvRow } from './csv.ts'
 import { detectFormat, reader, type FieldMap, type FormatProfile, PROFILES } from './formats.ts'
-import { classifyHolding, identify, parseAcquiredDate, parseAmount } from './classify.ts'
+import {
+  classifyHolding,
+  identify,
+  parseAcquiredDate,
+  parseMoney,
+  parsePercent,
+} from './classify.ts'
 import {
   accountIdFor,
   maskAccountNumber,
@@ -33,6 +39,7 @@ import {
   type ImportSummary,
   type InvestmentAccount,
   type NormalizedHolding,
+  type ReportedSnapshot,
   type RowOutcome,
   type AccountType,
   type TaxTreatment,
@@ -99,7 +106,10 @@ export function inferAccountType(name: string | undefined): {
  */
 export function digestOf(holdings: readonly NormalizedHolding[]): string {
   const canonical = holdings
-    .map((h) => `${h.accountId}|${h.symbol ?? h.description}|${h.quantity}`)
+    .map(
+      (h) =>
+        `${h.accountId}|${h.symbol ?? h.description}|${h.quantity ?? ''}|${h.reported.value ?? ''}`,
+    )
     .sort()
     .join('\n')
 
@@ -247,6 +257,11 @@ export function buildPreview(input: BuildInput): ImportPreview {
   const balances = new Map<string, AccountBalance>()
   const holdings: NormalizedHolding[] = []
   const outcomes: RowOutcome[] = []
+  // Masked id → the raw account number that first produced it. **In memory for
+  // the duration of this parse only**, never stored and never reported: its one
+  // job is to notice two different accounts whose last four digits match, which
+  // would otherwise merge into one silently. See `maskAccountNumber`.
+  const seenRawAccounts = new Map<string, string>()
 
   for (const row of rows) {
     const get = reader(map, row)
@@ -259,6 +274,7 @@ export function buildPreview(input: BuildInput): ImportPreview {
       ...(observedAt ? { observedAt } : {}),
       accounts,
       balances,
+      seenRawAccounts,
     })
     outcomes.push(outcome.outcome)
     if (outcome.holding) holdings.push(outcome.holding)
@@ -284,6 +300,14 @@ export function buildPreview(input: BuildInput): ImportPreview {
   return {
     snapshot,
     summary: summarise(snapshot),
+    format: {
+      id: profile.id,
+      label: profile.label,
+      institution: profile.institutionName,
+      confidence: profile.confidence,
+      missingColumns: map.variance.missing,
+      unexpectedColumns: map.variance.unexpected,
+    },
     clean: outcomes.every((o) => o.disposition === 'imported'),
   }
 }
@@ -297,6 +321,7 @@ interface RowInput {
   observedAt?: string
   accounts: Map<string, InvestmentAccount>
   balances: Map<string, AccountBalance>
+  seenRawAccounts: Map<string, string>
 }
 
 function normaliseRow(input: RowInput): {
@@ -332,13 +357,33 @@ function normaliseRow(input: RowInput): {
   const accountId = accountIdFor(profile.institutionId, maskedNumber)
   const accountName = get('accountName')?.trim()
 
+  // Two accounts whose numbers end in the same four digits would otherwise be
+  // merged into one, silently combining two people's-worth of positions. The
+  // check compares in memory and the message names neither number.
+  const firstSeen = input.seenRawAccounts.get(accountId)
+  if (firstSeen !== undefined && firstSeen !== rawAccount.trim()) {
+    return {
+      outcome: {
+        line: row.line,
+        disposition: 'needs_review',
+        label,
+        reason:
+          'Two accounts in this file share the same masked identifier, so this row cannot be assigned to one of them with confidence. Import the accounts separately.',
+      },
+    }
+  }
+  input.seenRawAccounts.set(accountId, rawAccount.trim())
+
   if (!accounts.has(accountId)) {
-    const { type, taxTreatment } = inferAccountType(accountName ?? get('type'))
+    // Only the account *name* decides the account type. The `Type` column on a
+    // Fidelity row is the security's label, and reading a registration from it
+    // would tax-treat every holding in a cash account as a cash account.
+    const { type, taxTreatment } = inferAccountType(accountName)
     accounts.set(accountId, {
       id: accountId,
       institutionId: profile.institutionId,
       maskedNumber,
-      name: accountName ?? maskedNumber,
+      name: accountName || maskedNumber,
       type,
       taxTreatment,
       currency: 'USD',
@@ -352,19 +397,41 @@ function normaliseRow(input: RowInput): {
     ...(description ? { description } : {}),
   })
 
-  const quantity = parseAmount(get('quantity'))
-  const reportedValue = parseAmount(get('currentValue'))
-  const reportedPrice = parseAmount(get('lastPrice'))
-  const costBasis = parseAmount(get('costBasis'))
-  const costBasisPerShare = parseAmount(get('costBasisPerShare'))
+  const quantity = parseMoney(get('quantity'))
+  const costBasis = parseMoney(get('costBasis'))
+  const costBasisPerShare = parseMoney(get('costBasisPerShare'))
   const acquiredAt = parseAcquiredDate(get('acquiredAt'))
+  const typeLabel = get('type')?.trim()
 
-  const { holdingClass, reason } = classifyHolding(identification, description)
+  // Everything the institution said, in one place and labelled as theirs.
+  const reported: ReportedSnapshot = {
+    ...defined('price', parseMoney(get('lastPrice'))),
+    ...defined('priceChange', parseMoney(get('lastPriceChange'))),
+    ...defined('value', parseMoney(get('currentValue'))),
+    ...defined('costBasisTotal', costBasis),
+    ...defined('averageCostBasis', costBasisPerShare),
+    ...defined('dayGain', parseMoney(get('dayGain'))),
+    ...defined('dayGainPct', parsePercent(get('dayGainPct'))),
+    ...defined('totalGain', parseMoney(get('totalGain'))),
+    ...defined('totalGainPct', parsePercent(get('totalGainPct'))),
+    ...defined('accountWeight', parsePercent(get('accountWeight'))),
+    ...(typeLabel ? { typeLabel } : {}),
+  }
 
-  // Cash has a value but no share count, so a missing quantity is expected
-  // there and disqualifying everywhere else.
-  const quantityRequired = holdingClass !== 'cash'
-  if (quantityRequired && (quantity === undefined || !Number.isFinite(quantity))) {
+  const { holdingClass, reason, evidence } = classifyHolding(identification, description, {
+    ...(typeLabel ? { typeLabel } : {}),
+  })
+
+  // A quantity is required for anything that has to be multiplied by a price.
+  //
+  // Cash has a value and no units. So, in a real Fidelity export, does the core
+  // money-market position: it reports a current value with the quantity column
+  // blank. Rejecting that row would drop a real holding; filling in a quantity
+  // from value ÷ an assumed $1.00 NAV would invent one. Both are refused — the
+  // holding is kept with no quantity, and `reconcile.ts` reports that no
+  // independent value can be computed for it.
+  const quantityOptional = holdingClass === 'cash' || holdingClass === 'money_market'
+  if (!quantityOptional && (quantity === undefined || !Number.isFinite(quantity))) {
     return {
       outcome: {
         line: row.line,
@@ -387,7 +454,7 @@ function normaliseRow(input: RowInput): {
 
   if (holdingClass === 'cash') {
     const existing = balances.get(accountId)
-    const cash = (existing?.reportedCash ?? 0) + (reportedValue ?? quantity ?? 0)
+    const cash = (existing?.reportedCash ?? 0) + (reported.value ?? quantity ?? 0)
     balances.set(accountId, {
       accountId,
       reportedCash: cash,
@@ -410,25 +477,26 @@ function normaliseRow(input: RowInput): {
     basis: identification.basis,
     holdingClass,
     description: description || (identification.symbol ?? 'Unnamed holding'),
-    quantity: quantity ?? 0,
+    ...(quantity !== undefined ? { quantity } : {}),
     ...(costBasis !== undefined ? { costBasis } : {}),
-    ...(reportedValue !== undefined ? { reportedValue } : {}),
-    ...(reportedPrice !== undefined ? { reportedPrice } : {}),
-    // Lots only where the source gave lot-level detail. A position-level basis
-    // divided by share count is an average, not a lot, and calling it one would
-    // invent an acquisition date with tax consequences.
-    lots: acquiredAt
-      ? [
-          {
-            accountId,
-            ...(routable ? { symbol: routable } : {}),
-            quantity: quantity ?? 0,
-            ...(costBasis !== undefined ? { costBasis } : {}),
-            ...(costBasisPerShare !== undefined ? { costBasisPerShare } : {}),
-            acquiredAt,
-          },
-        ]
-      : [],
+    reported,
+    // Lots only where the source gave lot-level detail. A positions export has
+    // none: `Cost basis total` and `Average cost basis` are position-level
+    // aggregates across however many purchases there were, and turning one into
+    // a single lot would invent an acquisition date with tax consequences.
+    lots:
+      acquiredAt && quantity !== undefined
+        ? [
+            {
+              accountId,
+              ...(routable ? { symbol: routable } : {}),
+              quantity,
+              ...(costBasis !== undefined ? { costBasis } : {}),
+              ...(costBasisPerShare !== undefined ? { costBasisPerShare } : {}),
+              acquiredAt,
+            },
+          ]
+        : [],
     provenance: {
       source,
       institution: profile.institutionName,
@@ -447,10 +515,16 @@ function normaliseRow(input: RowInput): {
       line: row.line,
       disposition,
       label,
+      evidence,
       ...(disposition === 'needs_review' ? { reason } : {}),
     },
     holding,
   }
+}
+
+/** Include a key only when there is a value for it. `undefined` is not zero. */
+function defined<K extends string>(key: K, value: number | undefined): Partial<Record<K, number>> {
+  return value === undefined ? {} : ({ [key]: value } as Record<K, number>)
 }
 
 export function summarise(snapshot: AccountSnapshot): ImportSummary {
@@ -460,7 +534,7 @@ export function summarise(snapshot: AccountSnapshot): ImportSummary {
   }
 
   const reportedValues = snapshot.holdings
-    .map((h) => h.reportedValue)
+    .map((h) => h.reported.value)
     .filter((v): v is number => v !== undefined)
 
   return {

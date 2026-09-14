@@ -22,18 +22,30 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { parseDelimited, splitLine, detectDelimiter } from '../src/accounts/csv.ts'
-import { detectFormat, FIDELITY_POSITIONS, PROFILES } from '../src/accounts/formats.ts'
+import {
+  detectFormat,
+  normaliseHeader,
+  varianceFrom,
+  FIDELITY_POSITIONS,
+  FIDELITY_POSITIONS_HEADER,
+  PROFILES,
+} from '../src/accounts/formats.ts'
 import {
   canPrice,
   classifyHolding,
   cleanCusip,
   cleanSymbol,
   identify,
+  describesEtf,
   isCashMarker,
+  isKnownEtf,
   isMoneyMarketFund,
   needsPricing,
   parseAcquiredDate,
   parseAmount,
+  parseMoney,
+  parsePercent,
+  stripFidelityFootnote,
 } from '../src/accounts/classify.ts'
 import {
   FileImportSource,
@@ -46,9 +58,17 @@ import { reconcileHolding, reconcilePortfolio } from '../src/accounts/reconcile.
 import {
   MOCK_FIDELITY_POSITIONS,
   MOCK_FIDELITY_PROBLEMS,
+  MOCK_FIDELITY_RENAMED_COLUMNS,
+  MOCK_FIDELITY_SINGLE_ACCOUNT,
   MOCK_SOURCE,
   MOCK_WRONG_FORMAT,
 } from '../src/accounts/fixtures.ts'
+import {
+  buildAccountPositions,
+  pricingSymbols,
+  summariseAccountBook,
+} from '../src/calc/accountPositions.ts'
+import { ownershipLabel, ownershipDetail } from '../src/components/ownership.ts'
 import { maskAccountNumber, accountIdFor } from '../src/accounts/types.ts'
 import type { AccountSnapshot, NormalizedHolding } from '../src/accounts/types.ts'
 import type { Lot, Quote } from '../src/domain/types.ts'
@@ -107,15 +127,15 @@ describe('reading a delimited export', () => {
   test('the preamble and the disclosure trailer are separated from the data', () => {
     const parsed = parseDelimited(MOCK_FIDELITY_POSITIONS)
     assert.ok(parsed.table)
-    assert.equal(parsed.table.headers[0], 'Account Number')
-    assert.equal(parsed.table.rows.length, 8, 'eight holdings, no title line, no disclosures')
+    assert.equal(parsed.table.headers[0], 'Account number')
+    assert.equal(parsed.table.rows.length, 9, 'nine holdings, no title line, no disclosures')
     assert.ok(parsed.preamble.some((l) => l.includes('Portfolio Positions as of')))
     assert.ok(parsed.trailer.some((l) => l.includes('informational purposes')))
   })
 
   test('a byte-order mark does not glue itself to the first header', () => {
-    const parsed = parseDelimited(`﻿Account Number,Symbol,Quantity\nX1,AAPL,10\n`)
-    assert.equal(parsed.table?.headers[0], 'Account Number')
+    const parsed = parseDelimited(`﻿Account number,Symbol,Quantity\nX1,AAPL,10\n`)
+    assert.equal(parsed.table?.headers[0], 'Account number')
   })
 
   test('an empty file is reported, not thrown', () => {
@@ -133,17 +153,118 @@ describe('format detection refuses rather than guesses', () => {
     if (!detection.matched) return
     assert.equal(detection.map.profile.id, 'fidelity-positions-csv')
     assert.equal(detection.map.columns.get('quantity'), 'Quantity')
-    assert.equal(detection.map.columns.get('accountNumber'), 'Account Number')
+    assert.equal(detection.map.columns.get('accountNumber'), 'Account number')
+  })
+
+  test('the confirmed header is detected exactly, in every column', () => {
+    // The header of a real export. Every field the normaliser needs must bind
+    // to the column that actually holds it — a mapping that is off by one
+    // produces a portfolio that is confidently wrong rather than an error.
+    const parsed = parseDelimited(
+      `${FIDELITY_POSITIONS_HEADER.join(',')}\nX1,IRA,AAPL,APPLE INC,1,$1.00,$0.00,$1.00,$0,0%,$0,0%,1%,$1,$1,Cash\n`,
+    )
+    const detection = detectFormat(parsed.table!, PROFILES)
+    assert.equal(detection.matched, true)
+    if (!detection.matched) return
+
+    const { columns } = detection.map
+    assert.equal(columns.get('accountNumber'), 'Account number')
+    assert.equal(columns.get('accountName'), 'Account name')
+    assert.equal(columns.get('quantity'), 'Quantity')
+    assert.equal(columns.get('lastPrice'), 'Last price')
+    // The one that is easy to get wrong: `Last price` and `Last price change`
+    // are adjacent, similarly named, and mean different things.
+    assert.equal(columns.get('lastPriceChange'), 'Last price change')
+    assert.equal(columns.get('currentValue'), 'Current value')
+    assert.equal(columns.get('dayGain'), "Today's gain/loss dollar")
+    assert.equal(columns.get('dayGainPct'), "Today's gain/loss percent")
+    assert.equal(columns.get('totalGain'), 'Total gain/loss dollar')
+    assert.equal(columns.get('totalGainPct'), 'Total gain/loss percent')
+    assert.equal(columns.get('accountWeight'), 'Percent of account')
+    assert.equal(columns.get('costBasis'), 'Cost basis total')
+    assert.equal(columns.get('costBasisPerShare'), 'Average cost basis')
+    assert.equal(columns.get('type'), 'Type')
+    assert.deepEqual(detection.map.variance, { missing: [], unexpected: [] })
+  })
+
+  test('the profile is confirmed against a real export, and says so in the data', () => {
+    // "We think this is the format" and "we have seen the format" are different
+    // claims, and only one of them should let an import proceed quietly.
+    assert.equal(FIDELITY_POSITIONS.confidence, 'confirmed')
+    assert.deepEqual(FIDELITY_POSITIONS.signature, FIDELITY_POSITIONS_HEADER.map(normaliseHeader))
+  })
+
+  test('header matching tolerates only what carries no meaning', () => {
+    assert.equal(normaliseHeader('  Account   Number  '), 'account number')
+    assert.equal(normaliseHeader('ACCOUNT NUMBER'), 'account number')
+    // Some exporters substitute a curly apostrophe in `Today's`.
+    assert.equal(normaliseHeader('Today\u2019s gain/loss dollar'), "today's gain/loss dollar")
+    // A renamed column is a different column.
+    assert.notEqual(normaliseHeader('Account num'), 'account number')
+  })
+
+  test('a CRLF export with a byte-order mark still detects', () => {
+    const text = `\ufeff${FIDELITY_POSITIONS_HEADER.join(',')}\r\nX1,IRA,AAPL,APPLE INC,1,$1.00,$0.00,$1.00,$0,0%,$0,0%,1%,$1,$1,Cash\r\n`
+    const detection = detectFormat(parseDelimited(text).table!, PROFILES)
+    assert.equal(detection.matched, true)
   })
 
   test('a file missing a required column is not a partial match', () => {
     // A positions export with no quantity column is not "nearly right" — it is
     // a different file, and importing it would create holdings with no shares.
-    const parsed = parseDelimited('Account Number,Symbol,Current Value\nX1,AAPL,$100\n')
+    const parsed = parseDelimited('Account number,Symbol,Current value\nX1,AAPL,$100\n')
     const detection = detectFormat(parsed.table!, PROFILES)
     assert.equal(detection.matched, false)
     if (detection.matched) return
     assert.ok(detection.failure.attempts.some((a) => a.missingRequired.includes('quantity')))
+  })
+
+  test('a renamed Fidelity column is an unsupported variant, not an unknown file', () => {
+    // The two send a reader looking in completely different places.
+    const parsed = parseDelimited(MOCK_FIDELITY_RENAMED_COLUMNS)
+    const detection = detectFormat(parsed.table!, PROFILES)
+    assert.equal(detection.matched, false)
+    if (detection.matched) return
+    assert.match(detection.failure.message, /Unsupported Fidelity/)
+    assert.match(detection.failure.message, /Missing: /)
+    assert.match(detection.failure.message, /Nothing was imported/)
+  })
+
+  test('a refusal reports column names and no cell of the file', () => {
+    const parsed = parseDelimited(MOCK_FIDELITY_RENAMED_COLUMNS)
+    const detection = detectFormat(parsed.table!, PROFILES)
+    assert.equal(detection.matched, false)
+    if (detection.matched) return
+    assert.doesNotMatch(detection.failure.message, /X0000000\d/)
+    assert.doesNotMatch(detection.failure.message, /APPLE INC/)
+  })
+
+  test('an extra column is reported as a variance rather than assumed compatible', () => {
+    const text = `${FIDELITY_POSITIONS_HEADER.join(',')},Accrued interest\nX1,IRA,AAPL,APPLE INC,1,$1.00,$0.00,$1.00,$0,0%,$0,0%,1%,$1,$1,Cash,$0\n`
+    const detection = detectFormat(parseDelimited(text).table!, PROFILES)
+    assert.equal(detection.matched, true)
+    if (!detection.matched) return
+    assert.deepEqual(detection.map.variance.unexpected, ['accrued interest'])
+    assert.deepEqual(detection.map.variance.missing, [])
+  })
+
+  test('one column cannot supply two fields', () => {
+    // A file carrying both `Cost basis total` and `Cost basis` must not bind the
+    // same header twice, or one field silently reads another\u2019s numbers.
+    const headers = [...FIDELITY_POSITIONS_HEADER]
+    const variance = varianceFrom(headers, FIDELITY_POSITIONS)
+    assert.deepEqual(variance, { missing: [], unexpected: [] })
+
+    const detection = detectFormat(
+      parseDelimited(
+        `${headers.join(',')}\nX1,IRA,AAPL,APPLE INC,1,$1,$0,$1,$0,0%,$0,0%,1%,$1,$1,Cash\n`,
+      ).table!,
+      PROFILES,
+    )
+    assert.equal(detection.matched, true)
+    if (!detection.matched) return
+    const used = [...detection.map.columns.values()]
+    assert.equal(new Set(used).size, used.length, 'every field bound a distinct column')
   })
 
   test('an unrecognised file is refused with the headers it actually had', () => {
@@ -167,12 +288,6 @@ describe('format detection refuses rather than guesses', () => {
     )
   })
 
-  test('the Fidelity profile is marked provisional until a real export confirms it', () => {
-    // It was assembled from documentation rather than from a file. Saying so in
-    // the data is what stops it being quietly treated as verified.
-    assert.equal(FIDELITY_POSITIONS.confidence, 'provisional')
-  })
-
   test('every profile field explains itself, because the docs are generated from them', () => {
     for (const field of FIDELITY_POSITIONS.fields) {
       assert.ok(field.description.length > 20, field.field)
@@ -186,10 +301,23 @@ describe('format detection refuses rather than guesses', () => {
 })
 
 describe('cleaning what the source gave us', () => {
-  test('a footnote asterisk is stripped from a symbol', () => {
+  test('a Fidelity footnote asterisk is stripped from a symbol', () => {
+    // A real export writes the core position as `FDRXX**`. The asterisk is a
+    // typographic reference to text at the foot of the statement.
+    assert.equal(stripFidelityFootnote('FDRXX**'), 'FDRXX')
+    assert.equal(stripFidelityFootnote('SPAXX** '), 'SPAXX')
+    assert.equal(cleanSymbol('FDRXX**'), 'FDRXX')
     assert.equal(cleanSymbol('SPAXX**'), 'SPAXX')
     assert.equal(cleanSymbol(' aapl '), 'AAPL')
+    assert.equal(cleanSymbol('IVV '), 'IVV')
+  })
+
+  test('stripping removes only trailing asterisks, never other punctuation', () => {
+    // A rule that stripped punctuation generally would turn BRK.B into BRKB —
+    // a different security, or none at all.
     assert.equal(cleanSymbol('BRK.B'), 'BRK.B')
+    assert.equal(stripFidelityFootnote('BRK.B'), 'BRK.B')
+    assert.equal(stripFidelityFootnote('*AAPL'), '*AAPL')
   })
 
   test('a placeholder is not a symbol', () => {
@@ -208,10 +336,36 @@ describe('cleaning what the source gave us', () => {
     assert.equal(cleanCusip('not-a-cusip'), undefined)
   })
 
-  test('money is parsed the way a brokerage writes it', () => {
-    assert.equal(parseAmount('$25,430.00'), 25430)
-    assert.equal(parseAmount('($10,000.00)'), -10000)
-    assert.equal(parseAmount('3250.480'), 3250.48)
+  test('money is parsed the way the real export writes it', () => {
+    assert.equal(parseAmount('$266.59'), 266.59)
+    assert.equal(parseMoney('$25,430.00'), 25430)
+    // Quoted, with a thousands separator and a trailing space, as exported.
+    assert.equal(parseMoney('$14,114.07 '), 14114.07)
+    assert.equal(parseMoney('3250.480'), 3250.48)
+  })
+
+  test('accounting parentheses are a negative sign', () => {
+    // Reading ($282.28) as 282.28 flips the sign on a loss and turns a bad day
+    // into a good one.
+    assert.equal(parseMoney('($17.85)'), -17.85)
+    assert.equal(parseMoney('($282.28)'), -282.28)
+    assert.equal(parseMoney('($10,000.00)'), -10000)
+  })
+
+  test('percentages are percentage points, matching the rest of the codebase', () => {
+    // 0.87% is 0.87, not 0.0087. Mixing the two shows a 5.81% loss as 581%.
+    assert.equal(parsePercent('0.87%'), 0.87)
+    assert.equal(parsePercent('-5.81%'), -5.81)
+    assert.equal(parsePercent('(5.81%)'), -5.81)
+    assert.equal(parsePercent('166.50%'), 166.5)
+    assert.equal(parsePercent('0.00%'), 0)
+  })
+
+  test('a money parser refuses a percent and a percent parser refuses money', () => {
+    // A `%` in a money column means the columns are misaligned, and reading
+    // 0.87% as $0.87 would hide that behind a plausible number.
+    assert.equal(parseMoney('0.87%'), undefined)
+    assert.equal(parsePercent('$14,114.07'), undefined)
   })
 
   test('every form of "no value" is undefined, never zero', () => {
@@ -219,8 +373,11 @@ describe('cleaning what the source gave us', () => {
     // inventing one distorts every gain calculation downstream.
     for (const absent of ['', '  ', '--', 'n/a', 'N/A', '—']) {
       assert.equal(parseAmount(absent), undefined, JSON.stringify(absent))
+      assert.equal(parseMoney(absent), undefined, JSON.stringify(absent))
+      assert.equal(parsePercent(absent), undefined, JSON.stringify(absent))
     }
     assert.equal(parseAmount('not-a-number'), undefined)
+    assert.equal(parseAmount('1.2.3'), undefined)
   })
 
   test('US and ISO dates are accepted; ambiguous ones are not', () => {
@@ -300,6 +457,36 @@ describe('the core position is not assumed to be cash', () => {
     assert.equal(classifyHolding(identify({ symbol: 'FCASH' }), 'CASH').holdingClass, 'cash')
   })
 
+  test('FDRXX** with a blank quantity and Type=Cash is a fund, not cash', () => {
+    // The exact row a real export produces for the core position: footnoted
+    // symbol, no quantity, no price, a value, and `Type` saying `Cash`.
+    // Flattening it into a balance hides a yield-bearing holding.
+    const result = classifyHolding(identify({ symbol: 'FDRXX**' }), 'HELD IN MONEY MARKET', {
+      typeLabel: 'Cash',
+    })
+    assert.equal(result.holdingClass, 'money_market')
+    assert.equal(result.evidence, 'known_security')
+    assert.notEqual(result.holdingClass, 'cash')
+  })
+
+  test('the symbol outranks the description on a money-market row', () => {
+    // Reading the description first classifies SPAXX as cash.
+    const result = classifyHolding(identify({ symbol: 'SPAXX**' }), 'MONEY MARKET')
+    assert.equal(result.holdingClass, 'money_market')
+  })
+
+  test('a cash word in a description never overrules an identified security', () => {
+    // `USD` and `CORE` are real tickers as well as cash words.
+    assert.equal(
+      classifyHolding(identify({ symbol: 'USD' }), 'PROSHARES ULTRA').holdingClass,
+      'equity',
+    )
+    assert.equal(
+      classifyHolding(identify({ symbol: 'CORE' }), 'CORE MOLDING').holdingClass,
+      'equity',
+    )
+  })
+
   test('a money-market fund is priced; cash is not', () => {
     assert.equal(needsPricing('money_market'), true)
     assert.equal(needsPricing('cash'), false)
@@ -316,7 +503,14 @@ describe('the core position is not assumed to be cash', () => {
 describe('classification never falls back to equity', () => {
   test('stocks, ETFs and funds classify as themselves', () => {
     assert.equal(classifyHolding(identify({ symbol: 'AAPL' }), 'APPLE INC').holdingClass, 'equity')
-    assert.equal(classifyHolding(identify({ symbol: 'SPY' }), 'SPDR ETF').holdingClass, 'equity')
+    assert.equal(
+      classifyHolding(identify({ symbol: 'IVV' }), 'ISHARES CORE S&P 500 ETF').holdingClass,
+      'etf',
+    )
+    assert.equal(
+      classifyHolding(identify({ symbol: 'QQQM' }), 'INVESCO NASDAQ 100 ETF').holdingClass,
+      'etf',
+    )
     assert.equal(
       classifyHolding(identify({ symbol: 'FXAIX' }), 'FID 500').holdingClass,
       'mutual_fund',
@@ -325,6 +519,69 @@ describe('classification never falls back to equity', () => {
       classifyHolding(identify({ symbol: 'FZROX' }), 'FID ZERO').holdingClass,
       'mutual_fund',
     )
+  })
+
+  test('an identified ETF is never demoted to cash by the Type column', () => {
+    // A real export says `Type=Cash` for every row in a cash-registration
+    // account, including the equities and the funds.
+    for (const [symbol, description] of [
+      ['IVV', 'ISHARES CORE S&P 500 ETF'],
+      ['QQQM', 'INVESCO NASDAQ 100 ETF'],
+    ] as const) {
+      const result = classifyHolding(identify({ symbol }), description, { typeLabel: 'Cash' })
+      assert.equal(result.holdingClass, 'etf', symbol)
+    }
+    assert.equal(
+      classifyHolding(identify({ symbol: 'NVDA' }), 'NVIDIA CORPORATION', { typeLabel: 'Cash' })
+        .holdingClass,
+      'equity',
+    )
+    assert.equal(
+      classifyHolding(identify({ symbol: 'FXAIX' }), 'FIDELITY 500 INDEX FUND', {
+        typeLabel: 'Cash',
+      }).holdingClass,
+      'mutual_fund',
+    )
+  })
+
+  test('an unrecognised ETF ticker is identified from the description', () => {
+    // Supporting evidence about a security already identified by symbol — not
+    // identification, and never a licence to price.
+    assert.equal(describesEtf('DIMENSIONAL US CORE EQUITY ETF'), true)
+    assert.equal(describesEtf('SOME EXCHANGE TRADED FUND'), true)
+    assert.equal(describesEtf('APPLE INC'), false)
+    // Deliberately not fooled by looser words that collide with company names.
+    assert.equal(describesEtf('NORTHERN TRUST CORP'), false)
+    assert.equal(describesEtf('S&P GLOBAL INDEX'), false)
+
+    const result = classifyHolding(identify({ symbol: 'DFAU' }), 'DIMENSIONAL US CORE EQUITY ETF')
+    assert.equal(result.holdingClass, 'etf')
+    assert.equal(result.evidence, 'description')
+  })
+
+  test('a ticker that collides with a market reference is the company, not the commodity', () => {
+    // `CL` is Colgate-Palmolive and also the registry's entry for WTI crude
+    // spot. A positions export lists things a person can own; a spot commodity
+    // assessment is not one of them.
+    const result = classifyHolding(identify({ symbol: 'CL' }), 'COLGATE PALMOLIVE CO')
+    assert.equal(result.holdingClass, 'equity')
+    assert.notEqual(result.holdingClass, 'commodity')
+  })
+
+  test('the institution type label can refine, never override or produce cash', () => {
+    // It is the bottom of the evidence ladder. It cannot reach `cash` at all.
+    for (const label of ['Cash', 'Margin', 'Short']) {
+      const result = classifyHolding(identify({ description: 'SOMETHING' }), 'SOMETHING', {
+        typeLabel: label,
+      })
+      assert.equal(result.holdingClass, 'unclassified', label)
+    }
+  })
+
+  test('a known ETF is recognised by ticker', () => {
+    assert.equal(isKnownEtf('IVV'), true)
+    assert.equal(isKnownEtf('QQQM'), true)
+    assert.equal(isKnownEtf('AAPL'), false)
   })
 
   test('an unidentifiable security is unclassified, not equity', () => {
@@ -338,8 +595,14 @@ describe('classification never falls back to equity', () => {
     assert.match(result.reason, /description/i)
   })
 
-  test('an index is classified from the registry, not guessed', () => {
-    assert.equal(classifyHolding(identify({ symbol: 'SPX' }), 'S&P 500').holdingClass, 'index')
+  test('an index pseudo-ticker is not treated as a holding of the index', () => {
+    // A positions export lists things a person can own. An index level is not
+    // one of them, so the registry's answer is set aside and the symbol is
+    // judged on its shape — which means it is asked for, and comes back
+    // unpriced. That failure is honest; "you hold an index level" is not.
+    const result = classifyHolding(identify({ symbol: 'SPX' }), 'S&P 500')
+    assert.notEqual(result.holdingClass, 'index')
+    assert.equal(result.holdingClass, 'equity')
   })
 })
 
@@ -384,6 +647,16 @@ describe('account numbers are reduced to the least we can keep', () => {
     assert.notEqual(inferAccountType('ROTH IRA').taxTreatment, 'tax_deferred')
   })
 
+  test('the account type comes from the name, never from the security Type column', () => {
+    // `Type` on a Fidelity row is the security's label. Reading a registration
+    // from it would tax-treat every holding in a cash account as cash.
+    const { snapshot } = preview()
+    for (const account of snapshot.accounts) {
+      assert.notEqual(account.type, 'cash_management', account.name)
+    }
+    assert.equal(snapshot.accounts.find((a) => a.name === 'Individual - TOD')?.type, 'brokerage')
+  })
+
   test('an unrecognised registration is unknown rather than assumed taxable', () => {
     assert.deepEqual(inferAccountType('Something Else'), {
       type: 'unknown',
@@ -411,16 +684,60 @@ describe('importing a well-formed export', () => {
     const { snapshot } = preview()
     const byLabel = new Map(snapshot.holdings.map((h) => [h.symbol ?? h.description, h]))
 
-    assert.equal(byLabel.get('AAPL')?.holdingClass, 'equity')
-    assert.equal(byLabel.get('SPY')?.holdingClass, 'equity')
+    assert.equal(byLabel.get('IVV')?.holdingClass, 'etf')
+    assert.equal(byLabel.get('QQQM')?.holdingClass, 'etf')
     assert.equal(byLabel.get('FXAIX')?.holdingClass, 'mutual_fund')
-    assert.equal(byLabel.get('SPAXX')?.holdingClass, 'money_market')
+    assert.equal(byLabel.get('FDRXX')?.holdingClass, 'money_market')
+    assert.equal(byLabel.get('CL')?.holdingClass, 'equity')
     assert.equal(byLabel.get('NVDA')?.holdingClass, 'equity')
     assert.equal(byLabel.get('FZROX')?.holdingClass, 'mutual_fund')
     // Keyed by description, because a cash row deliberately carries no
     // routable symbol — see the test below.
     assert.equal(byLabel.get('CASH')?.holdingClass, 'cash')
     assert.equal(byLabel.get('PRIVATE PLACEMENT NOTE SERIES B')?.holdingClass, 'unclassified')
+  })
+
+  test('the core money-market position keeps its value and invents no quantity', () => {
+    // A real export reports FDRXX** with a value and a blank quantity. Both
+    // recoveries are refused: rejecting the row drops a real holding, and
+    // value ÷ an assumed $1.00 NAV invents the missing number — on exactly the
+    // instrument whose NAV must not be assumed.
+    const fdrxx = preview().snapshot.holdings.find((h) => h.symbol === 'FDRXX')
+    assert.ok(fdrxx)
+    assert.equal(fdrxx.quantity, undefined)
+    assert.equal(fdrxx.reported.value, 14114.07)
+    assert.equal(fdrxx.reported.price, undefined)
+    assert.equal(fdrxx.holdingClass, 'money_market')
+    // It is still a priceable instrument: if Tiingo covers it, it routes.
+    assert.equal(needsPricing(fdrxx.holdingClass), true)
+    assert.equal(fdrxx.symbol, 'FDRXX')
+  })
+
+  test('a single-account export parses as the same format', () => {
+    // Two file-level variants, one header. Account grouping comes from the
+    // account columns, never from the filename.
+    const { snapshot, format } = preview(
+      MOCK_FIDELITY_SINGLE_ACCOUNT,
+      'Portfolio_Positions_Sep-11-2026.csv',
+    )
+    assert.equal(format.id, 'fidelity-positions-csv')
+    assert.equal(snapshot.accounts.length, 1)
+    assert.equal(snapshot.accounts[0]?.maskedNumber, '····0002')
+    assert.equal(snapshot.holdings.length, 2)
+  })
+
+  test('grouping comes from the account columns, not from the filename', () => {
+    const named = preview(MOCK_FIDELITY_SINGLE_ACCOUNT, 'everything.csv')
+    assert.equal(named.snapshot.accounts.length, 1)
+    assert.equal(named.snapshot.accounts[0]?.name, 'ROTH IRA')
+  })
+
+  test('the preview reports the format and its confirmed status', () => {
+    const { format } = preview()
+    assert.equal(format.institution, 'Fidelity')
+    assert.equal(format.confidence, 'confirmed')
+    assert.deepEqual(format.missingColumns, [])
+    assert.deepEqual(format.unexpectedColumns, [])
   })
 
   test('holdings belong to accounts rather than one undifferentiated pile', () => {
@@ -430,16 +747,38 @@ describe('importing a well-formed export', () => {
     const inRoth = snapshot.holdings.filter((h) => h.accountId === roth.id)
     assert.deepEqual(
       inRoth.map((h) => h.symbol ?? h.description),
-      ['NVDA', 'FZROX', 'PRIVATE PLACEMENT NOTE SERIES B'],
+      ['NVDA', 'FZROX', 'CASH', 'PRIVATE PLACEMENT NOTE SERIES B'],
     )
   })
 
-  test("the institution's value and price are retained, never used as a mark", () => {
-    const { snapshot } = preview()
-    const aapl = snapshot.holdings.find((h) => h.symbol === 'AAPL')
-    assert.equal(aapl?.reportedValue, 25430)
-    assert.equal(aapl?.reportedPrice, 254.3)
-    assert.equal(aapl?.costBasis, 18200)
+  test('every figure the institution reported is retained, as theirs', () => {
+    const ivv = preview().snapshot.holdings.find((h) => h.symbol === 'IVV')
+    assert.ok(ivv)
+    assert.equal(ivv.reported.value, 24456.8)
+    assert.equal(ivv.reported.price, 611.42)
+    assert.equal(ivv.reported.priceChange, -1.04)
+    assert.equal(ivv.reported.dayGain, -41.6)
+    assert.equal(ivv.reported.dayGainPct, -0.17)
+    assert.equal(ivv.reported.totalGain, 4256.8)
+    assert.equal(ivv.reported.totalGainPct, 21.07)
+    assert.equal(ivv.reported.accountWeight, 42.15)
+    assert.equal(ivv.reported.costBasisTotal, 20200)
+    assert.equal(ivv.reported.averageCostBasis, 505)
+    assert.equal(ivv.reported.typeLabel, 'Cash')
+    assert.equal(ivv.costBasis, 20200)
+  })
+
+  test('negative dollars and percentages survive the parenthesis convention', () => {
+    const cl = preview().snapshot.holdings.find((h) => h.symbol === 'CL')
+    assert.ok(cl)
+    assert.equal(cl.reported.dayGain, -224.4)
+    assert.equal(cl.reported.dayGainPct, -5.81)
+    assert.equal(cl.reported.totalGain, -282.28)
+    assert.equal(cl.reported.priceChange, -7.48)
+  })
+
+  test('a trailing space in the symbol cell does not become part of the ticker', () => {
+    assert.ok(preview().snapshot.holdings.some((h) => h.symbol === 'IVV'))
   })
 
   test('the observation date comes from the export, not from the import', () => {
@@ -478,8 +817,9 @@ describe('importing a well-formed export', () => {
   test('the summary counts what a reader needs before confirming', () => {
     const { summary, clean } = preview()
     assert.equal(summary.accounts, 2)
-    assert.equal(summary.holdings, 8)
-    assert.equal(summary.byClass.equity, 3)
+    assert.equal(summary.holdings, 9)
+    assert.equal(summary.byClass.etf, 2)
+    assert.equal(summary.byClass.equity, 2)
     assert.equal(summary.byClass.mutual_fund, 2)
     assert.equal(summary.byClass.money_market, 1)
     assert.equal(summary.byClass.cash, 1)
@@ -508,15 +848,30 @@ describe('tax lots are recorded, never invented', () => {
   })
 
   test('position-level cost basis survives even without lots', () => {
+    // `Cost basis total` and `Average cost basis` are aggregates across however
+    // many purchases there were. Storing them is right; calling them a lot is not.
     const { snapshot } = preview()
     const fxaix = snapshot.holdings.find((h) => h.symbol === 'FXAIX')
     assert.equal(fxaix?.costBasis, 8900)
+    assert.equal(fxaix?.reported.costBasisTotal, 8900)
+    assert.equal(fxaix?.reported.averageCostBasis, 221.81)
     assert.equal(fxaix?.lots.length, 0)
   })
 
+  test('a positions export never produces one synthetic lot per position', () => {
+    // The distinction that matters: a manufactured acquisition date decides
+    // long- versus short-term treatment, and it would be wrong.
+    const { snapshot } = preview()
+    assert.equal(snapshot.holdings.length, 9)
+    assert.equal(
+      snapshot.holdings.reduce((n, h) => n + h.lots.length, 0),
+      0,
+    )
+  })
+
   test('a lot is created when the source supplies an acquisition date', () => {
-    const withDates = `Account Number,Symbol,Quantity,Cost Basis Total,Acquired
-X00000001,AAPL,100,18200,09/11/2024
+    const withDates = `Account number,Symbol,Description,Quantity,Current value,Cost basis total,Acquired
+X00000001,AAPL,APPLE INC,100,$25430.00,18200,09/11/2024
 `
     const profile = {
       ...FIDELITY_POSITIONS,
@@ -606,13 +961,13 @@ describe('duplicate imports are detectable', () => {
   })
 
   test('a changed quantity produces a different digest', () => {
-    const changed = MOCK_FIDELITY_POSITIONS.replace('100.000,$254.30', '150.000,$254.30')
+    const changed = MOCK_FIDELITY_POSITIONS.replace('40.000,$611.42', '50.000,$611.42')
     assert.notEqual(preview().snapshot.contentDigest, preview(changed).snapshot.contentDigest)
   })
 
   test('the digest is built from masked ids and symbols, never from the file', () => {
     const holdings = [
-      { accountId: 'fidelity:0001', symbol: 'AAPL', quantity: 100 },
+      { accountId: 'fidelity:0001', symbol: 'AAPL', quantity: 100, reported: {} },
     ] as unknown as NormalizedHolding[]
     const digest = digestOf(holdings)
     assert.match(digest, /^[0-9a-f]{8}$/)
@@ -646,8 +1001,7 @@ describe('reconciliation reports a difference, never an error', () => {
       holdingClass: 'equity',
       description: 'APPLE INC',
       quantity: 100,
-      reportedValue: 25430,
-      reportedPrice: 254.3,
+      reported: { value: 25430, price: 254.3 },
       lots: [],
       provenance: {
         source: MOCK_SOURCE,
@@ -695,8 +1049,7 @@ describe('reconciliation reports a difference, never an error', () => {
       holdingClass: 'mutual_fund',
       description: 'FIDELITY 500 INDEX FUND',
       quantity: 40.125,
-      reportedValue: 10697.93,
-      reportedPrice: 266.59,
+      reported: { value: 10697.93, price: 266.59 },
     })
     const navQuote: Quote = {
       ...quote('FXAIX', 268.1, 'Tiingo'),
@@ -715,7 +1068,7 @@ describe('reconciliation reports a difference, never an error', () => {
   })
 
   test('cash reconciles against itself', () => {
-    const cash = holding({ holdingClass: 'cash', symbol: undefined, reportedValue: 1204.19 })
+    const cash = holding({ holdingClass: 'cash', symbol: undefined, reported: { value: 1204.19 } })
     const result = reconcileHolding(cash, undefined)
     assert.equal(result.status, 'agrees')
     assert.equal(result.calculatedValue, 1204.19)
@@ -727,7 +1080,7 @@ describe('reconciliation reports a difference, never an error', () => {
       holdingClass: 'unclassified',
       symbol: undefined,
       description: 'PRIVATE PLACEMENT NOTE',
-      reportedValue: 7500,
+      reported: { value: 7500 },
     })
     const result = reconcileHolding(unknown, undefined)
     assert.equal(result.status, 'incomparable')
@@ -739,6 +1092,24 @@ describe('reconciliation reports a difference, never an error', () => {
     const result = reconcileHolding(holding(), undefined)
     assert.equal(result.status, 'incomparable')
     assert.equal(result.calculatedValue, undefined)
+  })
+
+  test('no quantity means no reconciliation, and it says so', () => {
+    // The core money-market case. There is nothing to multiply, and inventing
+    // the missing unit count to make the arithmetic work is the failure.
+    const core = holding({
+      symbol: 'FDRXX',
+      holdingClass: 'money_market',
+      description: 'HELD IN MONEY MARKET',
+      quantity: undefined,
+      reported: { value: 14114.07 },
+    })
+    const result = reconcileHolding(core, quote('FDRXX', 1))
+    assert.equal(result.status, 'incomparable')
+    assert.equal(result.calculatedValue, undefined)
+    assert.equal(result.quantity, undefined)
+    assert.equal(result.reportedValue, 14114.07)
+    assert.match(result.explanation, /no unit count/)
   })
 
   test('a fiftyfold price gap is impossible, and says why', () => {
@@ -763,7 +1134,7 @@ describe('the portfolio reconciles as a whole', () => {
         holdingClass: 'equity',
         description: 'APPLE INC',
         quantity: 100,
-        reportedValue: 25430,
+        reported: { value: 25430 },
         lots: [],
         provenance: { source: MOCK_SOURCE, institution: 'Fidelity', importedAt: IMPORTED_AT },
       },
@@ -774,7 +1145,7 @@ describe('the portfolio reconciles as a whole', () => {
         holdingClass: 'unclassified',
         description: 'PRIVATE NOTE',
         quantity: 15,
-        reportedValue: 7500,
+        reported: { value: 7500 },
         lots: [],
         provenance: { source: MOCK_SOURCE, institution: 'Fidelity', importedAt: IMPORTED_AT },
       },
@@ -834,6 +1205,7 @@ describe('a future provider feeds the same pipeline', () => {
           },
         },
         summary: preview().summary,
+        format: preview().format,
         clean: true,
       }),
     }
@@ -872,6 +1244,150 @@ describe('mock data can never pass as real', () => {
   test('a real import is not synthetic, and the two are distinguishable', () => {
     assert.equal(preview().snapshot.source.isSynthetic, false)
     assert.notEqual(preview().snapshot.source.kind, MOCK_SOURCE.kind)
+  })
+})
+
+// -----------------------------------------------------------------------------
+// Portfolio integration
+// -----------------------------------------------------------------------------
+
+describe('imported holdings become positions without becoming lots', () => {
+  const at = '2026-09-14T13:45:00Z'
+  const mark = (
+    symbol: string,
+    last: number,
+    change = 0,
+    quality: Quote['provenance']['quality'] = 'live',
+    feed?: string,
+  ): Quote => ({
+    symbol,
+    last,
+    change,
+    changePct: 0,
+    provenance: {
+      provider: feed === 'NAV' ? 'Tiingo' : 'Alpaca Market Data',
+      source: symbol,
+      retrievedAt: at,
+      asOf: at,
+      quality,
+      ...(feed && feed !== 'NAV' ? { feed } : {}),
+    },
+  })
+
+  const built = (quotes: Map<string, Quote> = new Map()) => {
+    const { snapshot } = preview()
+    return buildAccountPositions({
+      holdings: snapshot.holdings,
+      accounts: new Map(
+        snapshot.accounts.map((a) => [a.id, { name: a.name, maskedNumber: a.maskedNumber }]),
+      ),
+      quotes,
+      instruments: new Map(),
+    })
+  }
+
+  test('only priceable symbols are sent to a provider', () => {
+    // Cash and an unidentified security are never asked about. `FCASH` looks
+    // exactly like a ticker and would reach the equity API as a stock.
+    const symbols = pricingSymbols(preview().snapshot.holdings)
+    assert.deepEqual(symbols.sort(), ['CL', 'FDRXX', 'FXAIX', 'FZROX', 'IVV', 'NVDA', 'QQQM'])
+    assert.equal(symbols.includes('FCASH'), false)
+  })
+
+  test('an independent mark is used where one exists', () => {
+    const positions = built(new Map([['IVV', mark('IVV', 620, 2)]]))
+    const ivv = positions.find((p) => p.symbol === 'IVV')
+    assert.ok(ivv)
+    assert.equal(ivv.valueBasis, 'calculated')
+    assert.equal(ivv.price, 620)
+    assert.equal(ivv.value, 24800, '40 units at our mark, not the export\u2019s $24,456.80')
+    assert.equal(ivv.reported.value, 24456.8, 'and theirs is still there')
+  })
+
+  test('a holding with no unit count falls back to the reported value, labelled', () => {
+    const positions = built(new Map([['FDRXX', mark('FDRXX', 1, 0, 'eod', 'NAV')]]))
+    const core = positions.find((p) => p.symbol === 'FDRXX')
+    assert.ok(core)
+    assert.equal(core.valueBasis, 'reported')
+    assert.equal(core.value, 14114.07)
+    assert.equal(core.quantity, undefined)
+    assert.match(core.priceNote ?? '', /no unit count/)
+    // And no day change is invented from a mark that could not be applied.
+    assert.equal(core.dayChange, undefined)
+  })
+
+  test('a position we cannot price keeps the institution\u2019s value, and says why', () => {
+    const positions = built()
+    const unknown = positions.find((p) => p.holdingClass === 'unclassified')
+    assert.ok(unknown)
+    assert.equal(unknown.valueBasis, 'reported')
+    assert.equal(unknown.value, 7500)
+    assert.match(unknown.priceNote ?? '', /could not be identified/)
+  })
+
+  test('cost basis is position-level and no lot is created', () => {
+    const ivv = built().find((p) => p.symbol === 'IVV')
+    assert.equal(ivv?.costBasis, 20200)
+    assert.equal(ivv?.averageCost, 505)
+    for (const holding of preview().snapshot.holdings) assert.deepEqual(holding.lots, [])
+  })
+
+  test('the same security in two accounts is two positions, not one', () => {
+    // Collapsing them would destroy the tax dimension the account layer exists
+    // to preserve.
+    const positions = built()
+    const accounts = new Set(positions.map((p) => p.accountId))
+    assert.equal(accounts.size, 2)
+    assert.equal(positions.length, 9)
+  })
+
+  test('positions carry a masked account identity and never a number', () => {
+    for (const position of built()) {
+      assert.match(position.accountMask, /^·+\d{0,4}$/)
+      assert.doesNotMatch(position.accountMask, /X0000000\d/)
+      assert.doesNotMatch(position.accountId, /X0000000\d/)
+    }
+  })
+
+  test('filtering to one account returns only that account', () => {
+    const positions = built()
+    const roth = positions.filter((p) => p.accountName === 'ROTH IRA')
+    assert.equal(roth.length, 4)
+    assert.equal(
+      roth.every((p) => p.accountId === roth[0]?.accountId),
+      true,
+    )
+  })
+
+  test('the book total separates what we marked from what they reported', () => {
+    const summary = summariseAccountBook(built(new Map([['IVV', mark('IVV', 620, 2)]])))
+    assert.equal(summary.calculatedValue, 24800)
+    assert.ok(summary.reportedValue > 0, 'everything else is the institution\u2019s figure')
+    assert.equal(
+      Math.round((summary.calculatedValue + summary.reportedValue) * 100) / 100,
+      Math.round(summary.totalValue * 100) / 100,
+    )
+    assert.equal(summary.accountCount, 2)
+  })
+
+  test('ownership provenance is separate from price provenance, and reads differently', () => {
+    const positions = built(new Map([['IVV', mark('IVV', 620, 2, 'live', 'IEX')]]))
+    const ivv = positions.find((p) => p.symbol === 'IVV')
+    assert.ok(ivv)
+
+    // Ownership: where the holding came from, as of the export.
+    assert.equal(ownershipLabel(ivv.ownership), 'FIDELITY · IMPORTED')
+    assert.match(ownershipDetail(ivv.ownership), /not a live connection/)
+    // And it carries no market-data vocabulary whatever.
+    assert.equal('quality' in ivv.ownership, false)
+    assert.equal(ownershipLabel(ivv.ownership).includes('LIVE'), false)
+  })
+
+  test('a synthetic source is labelled as such and cannot read as real', () => {
+    assert.match(
+      ownershipLabel({ source: MOCK_SOURCE, institution: 'Fidelity', importedAt: at }),
+      /SYNTHETIC/,
+    )
   })
 })
 
@@ -939,7 +1455,7 @@ describe('the stored document carries accounts without losing what was there', (
     assert.equal(result.state.watchlists.length, defaultState().watchlists.length)
   })
 
-  test('a holding with no share count is dropped on load, not shown as zero', () => {
+  test('a holding with a malformed share count is dropped on load, not shown as zero', () => {
     const snapshot = snapshotOf()
     const damaged = {
       ...defaultState(),
@@ -951,7 +1467,12 @@ describe('the stored document carries accounts without losing what was there', (
             ...snapshot,
             holdings: [
               { ...snapshot.holdings[0] },
-              { accountId: 'fidelity:0001', description: 'NO QUANTITY', holdingClass: 'equity' },
+              {
+                accountId: 'fidelity:0001',
+                description: 'BROKEN QUANTITY',
+                holdingClass: 'equity',
+                quantity: 'lots',
+              },
             ],
           },
         ],
@@ -1300,13 +1821,52 @@ describe('nothing personal, and no import path, reaches a built bundle', () => {
   })
 
   test('the Artifact bundle carries no file-import capability', async () => {
+    // The strongest form of the rule: the published preview cannot ingest a
+    // positions export because the parser is **not in the bundle**. Hiding the
+    // screen would leave the code one mistake away from being reachable.
     const { existsSync, readFileSync } = await import('node:fs')
     if (!existsSync('artifact/app.js')) return
 
     const bundle = readFileSync('artifact/app.js', 'utf8')
-    for (const marker of ['fidelity-positions-csv', 'FileImportSource', 'Portfolio_Positions']) {
+    for (const marker of [
+      'fidelity-positions-csv',
+      'FileImportSource',
+      'Portfolio_Positions',
+      'Account number',
+      'FDRXX',
+    ]) {
       assert.ok(!bundle.includes(marker), `the Artifact bundle contains "${marker}"`)
     }
+  })
+
+  test('the canonical build does carry it, so the test above means something', async () => {
+    // Without this, the assertion passes vacuously the day someone deletes the
+    // importer entirely.
+    const { existsSync, readdirSync, readFileSync } = await import('node:fs')
+    const { default: path } = await import('node:path')
+    if (!existsSync('dist')) return
+
+    const bundles = readdirSync('dist', { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith('.js'))
+      .map((e) => readFileSync(path.join('dist', e.name), 'utf8'))
+    assert.ok(bundles.length > 0)
+    assert.ok(
+      bundles.some((b) => b.includes('fidelity-positions-csv')),
+      'the installed application should contain the importer',
+    )
+  })
+
+  test('the import capability is injected, never imported by the shell', async () => {
+    // How the bundle guarantee is achieved: only the entry point that wants the
+    // importer imports it, so the Artifact entry never reaches the module.
+    const { readFileSync } = await import('node:fs')
+    assert.doesNotMatch(
+      readFileSync('src/shell/app.ts', 'utf8'),
+      /importAccount/,
+      'the shell must take the importer as a capability, not import it',
+    )
+    assert.match(readFileSync('src/app.ts', 'utf8'), /accountImport:/)
+    assert.doesNotMatch(readFileSync('src/artifact/main.ts', 'utf8'), /accountImport/)
   })
 
   test('no source file outside the fixture contains an account-number-shaped literal', async () => {
@@ -1355,11 +1915,36 @@ describe('the import documentation matches the code', () => {
     }
   })
 
-  test('the document says the profile is provisional and what would confirm it', () => {
+  test('the document records the format as confirmed', () => {
     const doc = read('docs/ACCOUNT_IMPORTS.md')
-    assert.match(doc, /confidence: provisional/)
-    assert.match(doc, /header row only/i)
+    assert.match(doc, /Status: CONFIRMED/)
+    assert.match(doc, /the header of a real export/)
+  })
+
+  test('the document still says how to add a format, without asking for data', () => {
+    const doc = read('docs/ACCOUNT_IMPORTS.md')
+    assert.match(doc, /header row alone/i)
     assert.match(doc, /Do not\s+paste account data/)
+  })
+
+  test('every rule this pass turns on is written down', () => {
+    // §20's list, asserted rather than assumed. A rule that lives only in code
+    // is one the next reader has to reverse-engineer from a diff.
+    const doc = read('docs/ACCOUNT_IMPORTS.md')
+    for (const [what, pattern] of [
+      ['money parsing', /accounting parentheses are a negative sign/i],
+      ['percent parsing', /percentage points/],
+      ['account privacy', /Full account numbers are never stored/],
+      ['symbol normalisation', /Only trailing asterisks, and only asterisks/],
+      ['the core position', /The core position with no quantity/],
+      ['Type as a hint', /can never produce cash/i],
+      ['position-level cost basis', /Cost basis is position-level/],
+      ['imported gain/loss', /not\s+current facts/],
+      ['reconciliation', /No quantity, no reconciliation/],
+      ['one-account vs multi-account', /never from the filename/i],
+    ] as const) {
+      assert.match(doc, pattern, `${what} is undocumented`)
+    }
   })
 
   test('the document states the privacy rules it is holding the code to', () => {
@@ -1393,6 +1978,12 @@ describe('the connectivity document does not overclaim', () => {
   test('it records the manual import as the first AccountDataSource', () => {
     assert.match(doc(), /first `AccountDataSource`/)
     assert.match(doc(), /docs\/ACCOUNT_IMPORTS\.md/)
+  })
+
+  test('it separates what is implemented from what is not', () => {
+    assert.match(doc(), /\*\*Manual Fidelity Positions import\*\* \| \*\*IMPLEMENTED\*\*/)
+    assert.match(doc(), /\*\*Authorised automatic connection\*\* \| \*\*Not implemented/)
+    assert.match(doc(), /no OAuth token, no aggregator agreement/)
   })
 
   test('the original research and its ratings are preserved', () => {

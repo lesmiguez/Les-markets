@@ -521,12 +521,26 @@ returns the same `AccountSnapshot`. Nothing downstream of that type knows how th
 holdings arrived, so the swap is a new class rather than a rewrite — which was
 the entire argument for recommendation D, now held to.
 
-**The format profile is provisional.** It was built without sight of a real
-Fidelity export, and it says so in the data (`confidence: 'provisional'`) rather
-than only in prose. A file that does not match is refused with the headers it
-actually had. `docs/ACCOUNT_IMPORTS.md` §8 says what would confirm it — the
-header row of a real export, and nothing else.
+**The format profile is now confirmed.** It was provisional while it had been
+assembled from documentation rather than read from a file; the account owner
+supplied the header of a real Fidelity Positions export, the profile was mapped
+against it, and `confidence` moved to `'confirmed'` in the data rather than only
+in prose. A file whose columns differ is refused as an unsupported *variant*,
+naming the differences — column names only, never a cell.
+
+| | |
+| --- | --- |
+| **Manual Fidelity Positions import** | **IMPLEMENTED** — confirmed format, preview, accept, Portfolio integration |
+| **Authorised automatic connection** | **Not implemented.** Still gated on an onboarding decision nobody has applied for. |
+
+The second row is the one that matters. Nothing in this application talks to
+Fidelity. There is no OAuth token, no aggregator agreement, no scheduled refresh
+and no password anywhere in the system. An import is a file the owner exported
+themselves, and it goes stale the moment they trade — the interface says
+`FIDELITY · IMPORTED` with the export's own date, never `CONNECTED`.
 
 The parallel track in §14 is unchanged and still worth starting: applying to
 SnapTrade and Plaid costs nothing but time, and the manual import is what makes
-waiting for their answer cheap.
+waiting for their answer cheap. When one of them says yes, it implements
+`AccountDataSource`, returns the same `AccountSnapshot`, and the only visible
+change is that the ownership chip stops saying `IMPORTED`.

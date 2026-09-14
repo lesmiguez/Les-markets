@@ -1,49 +1,473 @@
 /**
  * Portfolio.
  *
- * Positions, summary and allocation. Holdings are entered as lots and stored
- * in this browser; nothing is transmitted. Positions are derived from lots on
- * every render rather than stored, so a price refresh recomputes the whole
- * book consistently and there is one source of truth.
+ * Positions, summary and allocation, from two sources that are kept visibly
+ * apart: **lots you entered**, and **holdings imported from an institution**.
+ *
+ * They are not the same kind of fact and the view never pretends otherwise. A
+ * lot is a purchase with a date, which makes gain-since-purchase exact. An
+ * imported holding carries a position-level cost basis with no dates, because
+ * that is all a positions export contains — see `calc/accountPositions.ts` for
+ * why no synthetic lot is manufactured to paper over the difference.
+ *
+ * Every row therefore carries two attributions, never merged:
+ *
+ *   Ownership — where the holding came from.   FIDELITY · IMPORTED
+ *   Price     — where the mark came from.      LIVE · IEX
+ *
+ * The first is as of the day the file was produced. The second may be seconds
+ * old. A single label would lose one of them, and the one it would lose is the
+ * one that says "these share counts are a week out of date".
  */
 
 import { h } from '../core/dom.ts'
 import { onCleanup, signal } from '../core/signal.ts'
 import { createResource } from '../core/async.ts'
 import { direction, fmtMoney, fmtMoneyCompact, fmtPct, fmtPrice } from '../core/format.ts'
-import { allocate, buildPositions, summarise } from '../calc/portfolio.ts'
+import { allocate, buildPositions } from '../calc/portfolio.ts'
+import {
+  buildAccountPositions,
+  pricingSymbols,
+  type AccountPosition,
+  type ValueBasis,
+} from '../calc/accountPositions.ts'
 import { markConsistency, observationNote, subLabel } from '../components/instrument.ts'
+import { importAge, ownershipChip } from '../components/ownership.ts'
+import { provenanceChip } from '../components/provenance.ts'
 import type { AllocationSlice, Instrument, Position, Quote } from '../domain/types.ts'
+import type { HoldingProvenance } from '../accounts/types.ts'
 import { api } from '../providers/client.ts'
 import { store } from '../persistence/store.ts'
 import { panel, segmented } from '../components/panel.ts'
 import { emptyState, errorState, skeletonRows } from '../components/states.ts'
 import { icon } from '../shell/icons.ts'
+import type { AppCapabilities } from '../shell/capabilities.ts'
 
 type AllocationView = 'sector' | 'industry' | 'company'
 
-export function portfolioView(): HTMLElement {
+/** `all`, `manual`, or an account id. */
+type Scope = string
+const ALL: Scope = 'all'
+const MANUAL: Scope = 'manual'
+
+/**
+ * One line of the positions table, from either source.
+ *
+ * A view-level shape rather than a domain one. Lots and imported holdings stay
+ * distinct all the way down to here; this is the last moment before pixels, and
+ * flattening them any earlier would lose the distinction in the data.
+ */
+interface Row {
+  key: string
+  accountId: Scope
+  accountLabel: string
+  symbol?: string
+  name: string
+  kind: string
+  quantity?: number
+  /** Per unit, for a lot. Position total, for an import — see `costIsTotal`. */
+  cost?: number
+  costIsTotal: boolean
+  price?: number
+  value?: number
+  valueBasis: ValueBasis
+  dayChange?: number
+  gainLoss?: number
+  gainLossPct?: number
+  weight: number
+  /** Absent for a hand-entered lot, which has no institution behind it. */
+  ownership?: HoldingProvenance
+  quote?: Quote
+  priceNote?: string
+  sector?: string
+  industry?: string
+}
+
+const KIND_LABEL: Record<string, string> = {
+  equity: 'Equity',
+  etf: 'ETF',
+  mutual_fund: 'Fund',
+  money_market: 'Money mkt',
+  cash: 'Cash',
+  unclassified: 'Unresolved',
+}
+
+export function portfolioView(capabilities: AppCapabilities = {}): HTMLElement {
+  const canImport = capabilities.accountImport !== undefined
   const adding = signal(false)
   const allocationView = signal<AllocationView>('sector')
+  const scope = signal<Scope>(ALL)
   const draft = { symbol: '', shares: '', cost: '' }
 
+  const lots = (): ReturnType<typeof store.snapshot>['lots'] => store.snapshot().lots
+  const imported = (): ReturnType<typeof store.currentHoldings> => store.currentHoldings()
+
   const symbols = (): string[] => [
-    ...new Set(store.snapshot().lots.map((l) => l.symbol.toUpperCase())),
+    ...new Set([...lots().map((l) => l.symbol.toUpperCase()), ...pricingSymbols(imported())]),
   ]
 
   const resource = createResource(
-    async (signal): Promise<{ quotes: Quote[]; instruments: Instrument[] }> => {
+    async (abort): Promise<{ quotes: Quote[]; instruments: Instrument[] }> => {
       const list = symbols()
       if (list.length === 0) return { quotes: [], instruments: [] }
       const [quotes, instruments] = await Promise.all([
-        api.market.quotes(list, signal),
-        api.market.instruments(list, signal),
+        api.market.quotes(list, abort),
+        api.market.instruments(list, abort),
       ])
       return { quotes, instruments }
     },
     { pollMs: 30_000, staleMs: 120_000, label: 'Portfolio' },
   )
   onCleanup(resource.dispose)
+
+  // --- Rows ------------------------------------------------------------------
+
+  const accountNames = (): Map<string, { name: string; maskedNumber: string }> =>
+    new Map(store.accounts().map((a) => [a.id, { name: a.name, maskedNumber: a.maskedNumber }]))
+
+  const rowsFor = (quotes: Map<string, Quote>, instruments: Map<string, Instrument>): Row[] => {
+    const names = accountNames()
+    const out: Row[] = []
+
+    // Imported holdings, one row per holding per account: the same fund in a
+    // taxable account and a Roth is two positions with two tax treatments.
+    const accountPositions = buildAccountPositions({
+      holdings: imported(),
+      accounts: names,
+      quotes,
+      instruments,
+    })
+    for (const p of accountPositions) out.push(fromAccountPosition(p))
+
+    // Hand-entered lots, aggregated into positions as they always were.
+    const positions = buildPositions({ lots: lots(), quotes, instruments })
+    for (const p of positions) out.push(fromLotPosition(p, quotes.get(p.symbol)))
+
+    const scoped = out.filter((r) => scope() === ALL || r.accountId === scope())
+    const total = scoped.reduce((acc, r) => acc + (r.value ?? 0), 0)
+    if (total > 0) for (const r of scoped) r.weight = ((r.value ?? 0) / total) * 100
+
+    return scoped.sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+  }
+
+  const fromAccountPosition = (p: AccountPosition): Row => ({
+    key: `${p.accountId}:${p.symbol ?? p.name}`,
+    accountId: p.accountId,
+    accountLabel: `${p.accountName} ${p.accountMask}`,
+    ...(p.symbol ? { symbol: p.symbol } : {}),
+    name: p.name,
+    kind: KIND_LABEL[p.holdingClass] ?? p.holdingClass,
+    ...(p.quantity !== undefined ? { quantity: p.quantity } : {}),
+    ...(p.costBasis !== undefined ? { cost: p.costBasis } : {}),
+    costIsTotal: true,
+    ...(p.price !== undefined ? { price: p.price } : {}),
+    ...(p.value !== undefined ? { value: p.value } : {}),
+    valueBasis: p.valueBasis,
+    ...(p.dayChange !== undefined ? { dayChange: p.dayChange } : {}),
+    ...(p.gainLoss !== undefined ? { gainLoss: p.gainLoss } : {}),
+    ...(p.gainLossPct !== undefined ? { gainLossPct: p.gainLossPct } : {}),
+    weight: 0,
+    ownership: p.ownership,
+    ...(p.priceNote ? { priceNote: p.priceNote } : {}),
+    ...(p.sector ? { sector: p.sector } : {}),
+    ...(p.industry ? { industry: p.industry } : {}),
+  })
+
+  const fromLotPosition = (p: Position, quote: Quote | undefined): Row => ({
+    key: `manual:${p.symbol}`,
+    accountId: MANUAL,
+    accountLabel: 'Entered by hand',
+    symbol: p.symbol,
+    name: p.name,
+    kind: 'Lot',
+    quantity: p.shares,
+    cost: p.costBasis,
+    costIsTotal: false,
+    price: p.price,
+    value: p.marketValue,
+    valueBasis: quote ? 'calculated' : 'none',
+    dayChange: p.dayChange,
+    gainLoss: p.gainLoss,
+    gainLossPct: p.gainLossPct,
+    weight: p.weight,
+    ...(quote ? { quote } : {}),
+    ...(p.sector ? { sector: p.sector } : {}),
+    ...(p.industry ? { industry: p.industry } : {}),
+  })
+
+  // --- Scope selector --------------------------------------------------------
+
+  const scopeBar = (): HTMLElement | null => {
+    const accounts = store.accounts()
+    if (accounts.length === 0) return null
+
+    const options: Array<{ id: Scope; label: string }> = [
+      { id: ALL, label: 'All accounts' },
+      ...accounts.map((a) => ({ id: a.id, label: `${a.name} ${a.maskedNumber}` })),
+      ...(lots().length > 0 ? [{ id: MANUAL, label: 'Entered by hand' }] : []),
+    ]
+
+    return h(
+      'div',
+      { class: 'pf-scope', role: 'group', aria: { label: 'Account' } },
+      ...options.map((option) =>
+        h('button', {
+          class: `pf-scope-tab${scope() === option.id ? ' is-active' : ''}`,
+          attr: { type: 'button', 'aria-pressed': String(scope() === option.id) },
+          text: option.label,
+          on: { click: () => scope.set(option.id) },
+        }),
+      ),
+    )
+  }
+
+  // --- Summary ---------------------------------------------------------------
+
+  const summaryStrip = (rows: Row[], quotes: readonly Quote[]): HTMLElement => {
+    const marked = rows.filter((r) => r.valueBasis === 'calculated')
+    const reported = rows.filter((r) => r.valueBasis === 'reported')
+    const unvalued = rows.filter((r) => r.valueBasis === 'none')
+
+    const totalValue = rows.reduce((a, r) => a + (r.value ?? 0), 0)
+    const reportedValue = reported.reduce((a, r) => a + (r.value ?? 0), 0)
+    const dayPnl = rows.reduce((a, r) => a + (r.dayChange ?? 0), 0)
+    const totalCost = rows.reduce(
+      (a, r) =>
+        a + (r.cost === undefined ? 0 : r.costIsTotal ? r.cost : r.cost * (r.quantity ?? 0)),
+      0,
+    )
+    const gain = totalValue - totalCost
+    const priorValue = totalValue - dayPnl
+
+    // A portfolio holding both stocks and mutual funds has no single instant it
+    // is marked at, and a total printed without saying so implies one.
+    const consistency = markConsistency(
+      quotes.filter((q) => rows.some((r) => r.symbol === q.symbol)),
+    )
+    const age = rows.find((r) => r.ownership)?.ownership
+    const staleness = age ? importAge(age) : null
+
+    const cell = (label: string, value: string, cls = '', hero = false): HTMLElement =>
+      h(
+        'div',
+        { class: `pf-summary-cell${hero ? ' is-hero' : ''}` },
+        h('span', { class: 'label', text: label }),
+        h('span', { class: `pf-summary-value num ${cls}`, text: value }),
+      )
+
+    return h(
+      'div',
+      { class: 'pf-summary-block' },
+      h(
+        'div',
+        { class: 'pf-summary-strip' },
+        cell('Total value', fmtMoney(totalValue, { decimals: 0 }), '', true),
+        cell(
+          'Day P&L',
+          `${fmtMoney(dayPnl, { signed: true, decimals: 0 })}  ${fmtPct(priorValue > 0 ? (dayPnl / priorValue) * 100 : 0)}`,
+          dayPnl >= 0 ? 'up' : 'down',
+        ),
+        cell(
+          'Total gain / loss',
+          `${fmtMoney(gain, { signed: true, decimals: 0 })}  ${fmtPct(totalCost > 0 ? (gain / totalCost) * 100 : 0)}`,
+          gain >= 0 ? 'up' : 'down',
+        ),
+        cell('Cost basis', fmtMoney(totalCost, { decimals: 0 })),
+        cell('Positions', String(rows.length)),
+      ),
+      // The honest qualifier on the total. Without it, "Total value" reads as
+      // "LES Markets checked all of this", which is only true of the marked part.
+      reportedValue > 0 || unvalued.length > 0
+        ? h('p', {
+            class: 'pf-mark-note',
+            text:
+              `${fmtMoney(reportedValue, { decimals: 0 })} of this total is the institution's own figure rather than an independent mark` +
+              `${marked.length > 0 ? `, across ${reported.length} of ${rows.length} positions` : ''}.` +
+              `${unvalued.length > 0 ? ` ${unvalued.length} further ${unvalued.length === 1 ? 'position has' : 'positions have'} no value from either side.` : ''}`,
+          })
+        : null,
+      consistency ? h('p', { class: 'pf-mark-note', text: consistency.note }) : null,
+      staleness
+        ? h('p', { class: 'pf-mark-note', text: `${staleness}. Prices are current.` })
+        : null,
+    )
+  }
+
+  // --- Tables ----------------------------------------------------------------
+
+  const positionsTable = (rows: Row[]): HTMLElement =>
+    h(
+      'div',
+      { class: 'table-scroll' },
+      h(
+        'table',
+        { class: 'data-table is-positions' },
+        h(
+          'thead',
+          {},
+          h(
+            'tr',
+            {},
+            h('th', { class: 'label', text: 'Symbol' }),
+            scope() === ALL ? h('th', { class: 'label', text: 'Account' }) : null,
+            h('th', { class: 'label is-num', text: 'Units' }),
+            h('th', { class: 'label is-num', text: 'Cost' }),
+            h('th', { class: 'label is-num', text: 'Price' }),
+            h('th', { class: 'label is-num', text: 'Value' }),
+            h('th', { class: 'label is-num', text: 'Day' }),
+            h('th', { class: 'label is-num', text: 'Gain / loss' }),
+            h('th', { class: 'label is-num', text: 'Weight' }),
+            h('th', { class: 'label', text: 'Ownership · Price' }),
+          ),
+        ),
+        h('tbody', {}, ...rows.map(positionRow)),
+      ),
+    )
+
+  const positionRow = (r: Row): HTMLElement =>
+    h(
+      'tr',
+      {
+        class: `data-row is-${direction(r.gainLossPct ?? 0)}${r.valueBasis === 'none' ? ' is-unvalued' : ''}`,
+      },
+      h(
+        'td',
+        { class: 'cell-symbol' },
+        r.symbol
+          ? h('a', { class: 'ticker', attr: { href: `/company/${r.symbol}` }, text: r.symbol })
+          : h('span', { class: 'ticker is-none', text: '—' }),
+        h('span', {
+          class: 'ticker-sub truncate',
+          text: r.symbol ? subLabel(r.symbol, r.name) : r.name,
+        }),
+        (() => {
+          const note = r.quote ? observationNote(r.quote) : null
+          return note ? h('span', { class: 'ticker-asof', text: note }) : null
+        })(),
+      ),
+      scope() === ALL ? h('td', { class: 'cell-account truncate', text: r.accountLabel }) : null,
+      h('td', {
+        class: 'cell-num num',
+        text:
+          r.quantity === undefined
+            ? '—'
+            : fmtPrice(r.quantity, { decimals: r.quantity % 1 === 0 ? 0 : 3 }),
+      }),
+      h('td', {
+        class: 'cell-num num',
+        // A lot's cost is per unit; an import's is the position total. Showing
+        // one as the other is a factor-of-hundreds error, so the two are
+        // labelled rather than silently formatted the same way.
+        text:
+          r.cost === undefined
+            ? '—'
+            : r.costIsTotal
+              ? fmtMoney(r.cost, { decimals: 0 })
+              : fmtPrice(r.cost),
+      }),
+      h('td', { class: 'cell-num num', text: r.price === undefined ? '—' : fmtPrice(r.price) }),
+      h(
+        'td',
+        { class: `cell-num num${r.valueBasis === 'reported' ? ' is-reported' : ''}` },
+        h('span', { text: r.value === undefined ? '—' : fmtMoney(r.value, { decimals: 0 }) }),
+        r.valueBasis === 'reported'
+          ? h('span', {
+              class: 'value-basis',
+              attr: { title: r.priceNote ?? '' },
+              text: 'as reported',
+            })
+          : null,
+      ),
+      h('td', {
+        class: `cell-num num ${direction(r.dayChange ?? 0)}`,
+        text:
+          r.dayChange === undefined ? '—' : fmtMoney(r.dayChange, { signed: true, decimals: 0 }),
+      }),
+      h('td', {
+        class: `cell-num num ${direction(r.gainLoss ?? 0)}`,
+        text:
+          r.gainLoss === undefined
+            ? '—'
+            : `${fmtMoney(r.gainLoss, { signed: true, decimals: 0 })}  ${fmtPct(r.gainLossPct ?? 0)}`,
+      }),
+      h('td', { class: 'cell-num num', text: `${r.weight.toFixed(1)}%` }),
+      h(
+        'td',
+        { class: 'cell-attribution' },
+        r.ownership
+          ? ownershipChip(r.ownership, { compact: true })
+          : h('span', { class: 'own-chip own-manual is-compact', text: 'ENTERED BY HAND' }),
+        r.quote
+          ? provenanceChip(r.quote.provenance, { compact: true })
+          : h('span', {
+              class: 'prov-chip is-compact is-unavailable',
+              attr: { title: r.priceNote ?? '' },
+              text: 'UNAVAILABLE',
+            }),
+      ),
+    )
+
+  const allocationPanel = (rows: Row[]): HTMLElement => {
+    const asPositions: Position[] = rows.map((r) => ({
+      symbol: r.symbol ?? r.name,
+      name: r.name,
+      shares: r.quantity ?? 0,
+      costBasis: 0,
+      price: r.price ?? 0,
+      marketValue: r.value ?? 0,
+      gainLoss: r.gainLoss ?? 0,
+      gainLossPct: r.gainLossPct ?? 0,
+      dayChange: r.dayChange ?? 0,
+      dayChangePct: 0,
+      weight: r.weight,
+      ...(r.sector ? { sector: r.sector } : {}),
+      ...(r.industry ? { industry: r.industry } : {}),
+    }))
+
+    const keyOf: Record<AllocationView, (p: Position) => string> = {
+      sector: (p) => p.sector ?? 'Unclassified',
+      industry: (p) => p.industry ?? 'Unclassified',
+      company: (p) => p.symbol,
+    }
+    const slices = allocate(asPositions, keyOf[allocationView()], keyOf[allocationView()])
+
+    const row = (slice: AllocationSlice): HTMLElement =>
+      h(
+        'div',
+        { class: 'alloc-row' },
+        h('span', { class: 'alloc-row-label truncate', text: slice.label }),
+        h(
+          'span',
+          { class: 'alloc-row-bar' },
+          h('span', {
+            class: 'alloc-row-fill',
+            style: { width: `${slice.weight}%` },
+            data: { sector: slice.key },
+          }),
+        ),
+        h('span', { class: 'alloc-row-weight num', text: `${slice.weight.toFixed(1)}%` }),
+        h('span', { class: 'alloc-row-value num meta', text: fmtMoneyCompact(slice.value) }),
+      )
+
+    return panel(
+      {
+        title: 'Allocation',
+        className: 'panel-allocation',
+        actions: segmented<AllocationView>(
+          ['sector', 'industry', 'company'],
+          () => allocationView(),
+          (v) => allocationView.set(v),
+          {
+            labels: { sector: 'Sector', industry: 'Industry', company: 'Company' },
+            ariaLabel: 'Allocation basis',
+          },
+        ),
+      },
+      h('div', { class: 'alloc-rows' }, ...slices.map(row)),
+    )
+  }
+
+  // --- Add-a-lot form --------------------------------------------------------
 
   const addForm = (): HTMLElement =>
     h(
@@ -99,157 +523,35 @@ export function portfolioView(): HTMLElement {
       }),
     )
 
-  const summaryStrip = (positions: Position[], quotes: readonly Quote[]): HTMLElement => {
-    const summary = summarise(positions)
-    // A portfolio holding both stocks and mutual funds has no single instant it
-    // is marked at, and a total printed without saying so implies one. Day P&L
-    // is where this bites hardest: a fund contributes yesterday's NAV move to a
-    // figure a reader will take as today's.
-    const consistency = markConsistency(quotes)
-    // Total value is the figure someone opens this page to see. Everything else
-    // is context for it, and is sized accordingly.
-    const cell = (label: string, value: string, cls = '', hero = false): HTMLElement =>
-      h(
-        'div',
-        { class: `pf-summary-cell${hero ? ' is-hero' : ''}` },
-        h('span', { class: 'label', text: label }),
-        h('span', { class: `pf-summary-value num ${cls}`, text: value }),
-      )
-
-    return h(
-      'div',
-      { class: 'pf-summary-block' },
-      h(
-        'div',
-        { class: 'pf-summary-strip' },
-        cell('Total value', fmtMoney(summary.totalValue, { decimals: 0 }), '', true),
-        cell(
-          'Day P&L',
-          `${fmtMoney(summary.dayPnl, { signed: true, decimals: 0 })}  ${fmtPct(summary.dayPnlPct)}`,
-          summary.dayPnl >= 0 ? 'up' : 'down',
-        ),
-        cell(
-          'Total gain / loss',
-          `${fmtMoney(summary.totalGainLoss, { signed: true, decimals: 0 })}  ${fmtPct(summary.totalGainLossPct)}`,
-          summary.totalGainLoss >= 0 ? 'up' : 'down',
-        ),
-        cell('Cost basis', fmtMoney(summary.totalCost, { decimals: 0 })),
-        cell('Positions', String(summary.positionCount)),
-      ),
-      consistency ? h('p', { class: 'pf-mark-note', text: consistency.note }) : null,
-    )
-  }
-
-  const allocationPanel = (positions: Position[]): HTMLElement => {
-    const keyOf: Record<AllocationView, (p: Position) => string> = {
-      sector: (p) => p.sector ?? 'Unclassified',
-      industry: (p) => p.industry ?? 'Unclassified',
-      company: (p) => p.symbol,
-    }
-    const slices = allocate(positions, keyOf[allocationView()], keyOf[allocationView()])
-
-    const row = (slice: AllocationSlice): HTMLElement =>
-      h(
-        'div',
-        { class: 'alloc-row' },
-        h('span', { class: 'alloc-row-label truncate', text: slice.label }),
-        h(
-          'span',
-          { class: 'alloc-row-bar' },
-          h('span', {
-            class: 'alloc-row-fill',
-            style: { width: `${slice.weight}%` },
-            data: { sector: slice.key },
-          }),
-        ),
-        h('span', { class: 'alloc-row-weight num', text: `${slice.weight.toFixed(1)}%` }),
-        h('span', { class: 'alloc-row-value num meta', text: fmtMoneyCompact(slice.value) }),
-      )
-
-    return panel(
-      {
-        title: 'Allocation',
-        className: 'panel-allocation',
-        actions: segmented<AllocationView>(
-          ['sector', 'industry', 'company'],
-          () => allocationView(),
-          (v) => allocationView.set(v),
-          {
-            labels: { sector: 'Sector', industry: 'Industry', company: 'Company' },
-            ariaLabel: 'Allocation basis',
-          },
-        ),
-      },
-      h('div', { class: 'alloc-rows' }, ...slices.map(row)),
-    )
-  }
-
-  // Quotes are threaded through rather than folded into `Position`, which is a
-  // calculation result and deliberately carries no provenance: the moment it
-  // did, a caller could read a price off it without the claim attached to it.
-  const positionsTable = (positions: Position[], quotes: Map<string, Quote>): HTMLElement =>
-    h(
-      'div',
-      { class: 'table-scroll' },
-      h(
-        'table',
-        { class: 'data-table is-positions' },
-        h(
-          'thead',
-          {},
+  const headerActions = (): HTMLElement =>
+    adding()
+      ? addForm()
+      : h(
+          'div',
+          { class: 'pf-head-actions' },
+          // Absent in the published preview, which has no importer at all —
+          // not a hidden one. See `AppCapabilities`.
+          canImport
+            ? h(
+                'a',
+                { class: 'btn btn-subtle btn-sm', attr: { href: '/portfolio/import' } },
+                icon('plus', { size: 12 }),
+                h('span', { text: 'Import / connect account' }),
+              )
+            : null,
           h(
-            'tr',
-            {},
-            h('th', { class: 'label', text: 'Symbol' }),
-            h('th', { class: 'label is-num', text: 'Shares' }),
-            h('th', { class: 'label is-num', text: 'Cost' }),
-            h('th', { class: 'label is-num', text: 'Price' }),
-            h('th', { class: 'label is-num', text: 'Value' }),
-            h('th', { class: 'label is-num', text: 'Day' }),
-            h('th', { class: 'label is-num', text: 'Gain / loss' }),
-            h('th', { class: 'label is-num', text: 'Weight' }),
+            'button',
+            {
+              class: 'btn btn-subtle btn-sm',
+              attr: { type: 'button' },
+              on: { click: () => adding.set(true) },
+            },
+            icon('plus', { size: 12 }),
+            h('span', { text: 'Add lot' }),
           ),
-        ),
-        h(
-          'tbody',
-          {},
-          ...positions.map((p) =>
-            h(
-              'tr',
-              { class: `data-row is-${direction(p.dayChangePct)}` },
-              h(
-                'td',
-                { class: 'cell-symbol' },
-                h('a', { class: 'ticker', attr: { href: `/company/${p.symbol}` }, text: p.symbol }),
-                h('span', { class: 'ticker-sub truncate', text: subLabel(p.symbol, p.name) }),
-                // A fund marked at yesterday's NAV sitting beside a stock
-                // marked seconds ago is the case this line exists for.
-                (() => {
-                  const note = observationNote(quotes.get(p.symbol))
-                  return note ? h('span', { class: 'ticker-asof', text: note }) : null
-                })(),
-              ),
-              h('td', {
-                class: 'cell-num num',
-                text: fmtPrice(p.shares, { decimals: p.shares % 1 === 0 ? 0 : 2 }),
-              }),
-              h('td', { class: 'cell-num num', text: fmtPrice(p.costBasis) }),
-              h('td', { class: 'cell-num num', text: fmtPrice(p.price) }),
-              h('td', { class: 'cell-num num', text: fmtMoney(p.marketValue, { decimals: 0 }) }),
-              h('td', {
-                class: `cell-num num ${direction(p.dayChange)}`,
-                text: `${fmtMoney(p.dayChange, { signed: true, decimals: 0 })}`,
-              }),
-              h('td', {
-                class: `cell-num num ${direction(p.gainLoss)}`,
-                text: `${fmtMoney(p.gainLoss, { signed: true, decimals: 0 })}  ${fmtPct(p.gainLossPct)}`,
-              }),
-              h('td', { class: 'cell-num num', text: `${p.weight.toFixed(1)}%` }),
-            ),
-          ),
-        ),
-      ),
-    )
+        )
+
+  // --- Composition -----------------------------------------------------------
 
   return h(
     'div',
@@ -259,46 +561,43 @@ export function portfolioView(): HTMLElement {
         eyebrow: 'Portfolio',
         title: 'Positions',
         className: 'panel-positions',
-        actions: () =>
-          adding()
-            ? addForm()
-            : h(
-                'button',
-                {
-                  class: 'btn btn-subtle btn-sm',
-                  attr: { type: 'button' },
-                  on: { click: () => adding.set(true) },
-                },
-                icon('plus', { size: 12 }),
-                h('span', { text: 'Add lot' }),
-              ),
+        actions: headerActions,
         meta: h('span', {
           class: 'meta',
           text: 'Holdings are stored in this browser only. Nothing is transmitted to any server, including this one.',
         }),
       },
+      scopeBar,
       () => {
-        const lots = store.snapshot().lots
-        if (lots.length === 0) {
+        const hasAny = lots().length > 0 || imported().length > 0
+        if (!hasAny) {
           return emptyState({
             title: 'No positions',
-            detail:
-              'Add a lot to see value, day P&L, gain and allocation. Multiple lots of the same symbol combine into one position with a share-weighted average cost.',
-            action: h(
-              'button',
-              {
-                class: 'btn btn-primary btn-sm',
-                attr: { type: 'button' },
-                on: { click: () => adding.set(true) },
-              },
-              h('span', { text: 'Add your first lot' }),
-            ),
+            detail: canImport
+              ? 'Import a positions export from your institution, or add a lot by hand. Imported holdings keep the institution’s own values for reconciliation; LES Markets prices them independently where it can.'
+              : 'Add a lot to see value, day P&L, gain and allocation. Multiple lots of the same symbol combine into one position with a share-weighted average cost.',
+            action: canImport
+              ? h(
+                  'a',
+                  { class: 'btn btn-primary btn-sm', attr: { href: '/portfolio/import' } },
+                  h('span', { text: 'Import positions' }),
+                )
+              : h(
+                  'button',
+                  {
+                    class: 'btn btn-primary btn-sm',
+                    attr: { type: 'button' },
+                    on: { click: () => adding.set(true) },
+                  },
+                  h('span', { text: 'Add your first lot' }),
+                ),
           })
         }
 
         const state = resource.state()
-        if (state.data === null && state.status === 'loading')
-          return skeletonRows(lots.length + 2, { height: 22 })
+        if (state.data === null && state.status === 'loading') {
+          return skeletonRows(lots().length + imported().length + 2, { height: 22 })
+        }
         if (state.data === null) {
           return errorState({
             error: state.error,
@@ -307,72 +606,170 @@ export function portfolioView(): HTMLElement {
           })
         }
 
-        const positions = buildPositions({
-          lots,
-          quotes: new Map(state.data.quotes.map((q) => [q.symbol, q])),
-          instruments: new Map(state.data.instruments.map((i) => [i.symbol, i])),
-        })
+        const quotes = new Map(state.data.quotes.map((q) => [q.symbol, q]))
+        const instruments = new Map(state.data.instruments.map((i) => [i.symbol, i]))
+        const rows = rowsFor(quotes, instruments).map((r) => ({
+          ...r,
+          ...(r.symbol && quotes.get(r.symbol) ? { quote: quotes.get(r.symbol) as Quote } : {}),
+        }))
+
+        if (rows.length === 0) {
+          return emptyState({
+            title: 'Nothing in this account',
+            detail: 'Choose another account, or import a more recent export.',
+          })
+        }
 
         return h(
           'div',
           { class: 'pf-body' },
-          summaryStrip(positions, state.data.quotes),
-          positionsTable(positions, new Map(state.data.quotes.map((q) => [q.symbol, q]))),
+          summaryStrip(rows, state.data.quotes),
+          positionsTable(rows),
         )
       },
     ),
 
     () => {
       const state = resource.state()
-      const lots = store.snapshot().lots
-      if (lots.length === 0 || state.data === null) return null
-      const positions = buildPositions({
-        lots,
-        quotes: new Map(state.data.quotes.map((q) => [q.symbol, q])),
-        instruments: new Map(state.data.instruments.map((i) => [i.symbol, i])),
-      })
+      if (state.data === null) return null
+      const quotes = new Map(state.data.quotes.map((q) => [q.symbol, q]))
+      const instruments = new Map(state.data.instruments.map((i) => [i.symbol, i]))
+      const rows = rowsFor(quotes, instruments)
+      if (rows.length === 0) return null
+
+      const visibleLots = scope() === ALL || scope() === MANUAL ? lots() : []
+
       return h(
         'div',
         { class: 'pf-lower' },
-        allocationPanel(positions),
-        panel(
-          {
-            title: 'Lots',
-            className: 'panel-lots',
-            meta: h('span', { class: 'meta', text: 'Individual purchases behind each position.' }),
-          },
-          h(
-            'div',
-            { class: 'lot-list' },
-            ...lots.map((lot) =>
+        allocationPanel(rows),
+        visibleLots.length > 0
+          ? panel(
+              {
+                title: 'Lots',
+                className: 'panel-lots',
+                meta: h('span', {
+                  class: 'meta',
+                  text: 'Individual purchases you entered. Imported positions carry a position-level cost basis with no lot detail — a positions export contains none.',
+                }),
+              },
               h(
                 'div',
-                { class: 'lot-row' },
-                h('span', { class: 'ticker', text: lot.symbol }),
-                h('span', { class: 'num', text: `${lot.shares} sh` }),
-                h('span', { class: 'num meta', text: `@ ${fmtPrice(lot.costBasis)}` }),
-                h('span', {
-                  class: 'num meta',
-                  text: fmtMoney(lot.shares * lot.costBasis, { decimals: 0 }),
-                }),
-                h(
-                  'button',
-                  {
-                    class: 'row-action',
-                    attr: { type: 'button' },
-                    aria: { label: `Remove lot of ${lot.symbol}` },
-                    on: {
-                      click: () => {
-                        store.removeLot(lot.id)
-                        void resource.refresh()
+                { class: 'lot-list' },
+                ...visibleLots.map((lot) =>
+                  h(
+                    'div',
+                    { class: 'lot-row' },
+                    h('span', { class: 'ticker', text: lot.symbol }),
+                    h('span', { class: 'num', text: `${lot.shares} sh` }),
+                    h('span', { class: 'num meta', text: `@ ${fmtPrice(lot.costBasis)}` }),
+                    h('span', {
+                      class: 'num meta',
+                      text: fmtMoney(lot.shares * lot.costBasis, { decimals: 0 }),
+                    }),
+                    h(
+                      'button',
+                      {
+                        class: 'row-action',
+                        attr: { type: 'button' },
+                        aria: { label: `Remove lot of ${lot.symbol}` },
+                        on: {
+                          click: () => {
+                            store.removeLot(lot.id)
+                            void resource.refresh()
+                          },
+                        },
                       },
-                    },
-                  },
-                  icon('close', { size: 11 }),
+                      icon('close', { size: 11 }),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            )
+          : null,
+        accountsPanel(),
+      )
+    },
+  )
+}
+
+/**
+ * Imported accounts, and how to forget one.
+ *
+ * Removal lives here rather than in a settings screen because this is where the
+ * consequence is visible. It is two deliberate steps — a plan that states
+ * exactly what will be destroyed, then the removal — and it never touches
+ * watchlists, research or hand-entered lots.
+ */
+function accountsPanel(): HTMLElement | null {
+  const snapshots = store.snapshots()
+  if (snapshots.length === 0) return null
+
+  const confirming = signal<string | null>(null)
+
+  return panel(
+    {
+      title: 'Imported accounts',
+      className: 'panel-accounts',
+      meta: h('span', {
+        class: 'meta',
+        text: 'Imported from a file you exported. Not a live connection — re-import to refresh.',
+      }),
+    },
+    h(
+      'div',
+      { class: 'account-list' },
+      ...store.accounts().map((account) =>
+        h(
+          'div',
+          { class: 'account-row' },
+          h(
+            'div',
+            { class: 'account-identity' },
+            h('span', { class: 'account-name truncate', text: account.name }),
+            h('span', { class: 'account-mask num', text: account.maskedNumber }),
           ),
+          h('span', { class: 'account-type meta', text: account.type.replace(/_/g, ' ') }),
+          h('span', { class: 'account-tax meta', text: account.taxTreatment.replace(/_/g, ' ') }),
+          h('button', {
+            class: 'btn btn-ghost btn-sm',
+            attr: { type: 'button' },
+            text: 'Remove',
+            on: { click: () => confirming.set(confirming() === account.id ? null : account.id) },
+          }),
+        ),
+      ),
+    ),
+    () => {
+      const id = confirming()
+      if (!id) return null
+      const plan = store.planAccountRemoval({ kind: 'account', id })
+      if (!plan) return null
+
+      return h(
+        'div',
+        { class: 'account-confirm' },
+        h('p', { class: 'account-confirm-text', text: plan.summary }),
+        h(
+          'div',
+          { class: 'account-confirm-actions' },
+          h('button', {
+            class: 'btn btn-ghost btn-sm',
+            attr: { type: 'button' },
+            text: 'Keep it',
+            on: { click: () => confirming.set(null) },
+          }),
+          h('button', {
+            class: 'btn btn-danger btn-sm',
+            attr: { type: 'button' },
+            text: 'Remove permanently',
+            on: {
+              click: () => {
+                store.removeAccountData({ kind: 'account', id })
+                confirming.set(null)
+              },
+            },
+          }),
         ),
       )
     },

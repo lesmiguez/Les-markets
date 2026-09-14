@@ -2481,3 +2481,487 @@
   color: var(--text-tertiary);
   max-width: 68ch;
 }
+
+/* ---------------------------------------------------------------------------
+   Account import
+   --------------------------------------------------------------------------
+
+   Restrained on purpose. This screen is where someone decides whether to let
+   a file change what their portfolio says they own, and the design's whole job
+   is to make the three numbers that matter — accepted, needing review,
+   rejected — impossible to walk past. Nothing here competes with them.
+   ------------------------------------------------------------------------ */
+
+.import-chooser {
+  display: grid;
+  gap: var(--s-9);
+  max-width: 64ch;
+}
+
+.import-drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--s-2);
+  padding: var(--s-14) var(--s-9);
+  border-radius: var(--r-xl);
+  background: var(--surface-secondary);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+  cursor: pointer;
+  color: var(--text-tertiary);
+  transition:
+    background var(--t-fast) var(--ease-out),
+    box-shadow var(--t-fast) var(--ease-out);
+}
+
+.import-drop:hover,
+.import-drop:focus-within {
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator-accent);
+}
+
+.import-file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.import-drop-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.import-drop-hint {
+  font-size: var(--fs-sm);
+}
+
+.import-privacy {
+  display: grid;
+  gap: var(--s-4);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.import-privacy p {
+  margin: 0;
+}
+
+.import-format {
+  padding-bottom: var(--s-6);
+  border-bottom: var(--hairline) solid var(--separator-faint);
+}
+
+.import-format-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-6) var(--s-12);
+}
+
+.import-field {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.import-field-value {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+  max-width: 34ch;
+}
+
+.import-format.is-varied .import-field-value {
+  color: var(--warn);
+}
+
+.import-format-note {
+  margin: var(--s-6) 0 0;
+  padding: var(--s-5) var(--s-6);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.import-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-6) var(--s-12);
+  padding: var(--s-8) 0;
+}
+
+.import-stat {
+  display: grid;
+  gap: var(--s-1);
+}
+
+.import-stat-value {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.import-stat.is-warn .import-stat-value {
+  color: var(--warn);
+}
+
+.import-classes {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  flex: 1 1 100%;
+}
+
+.import-pending,
+.import-duplicate {
+  margin: 0 0 var(--s-8);
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.import-duplicate {
+  padding: var(--s-5) var(--s-6);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--text-secondary);
+}
+
+.import-actions {
+  display: flex;
+  gap: var(--s-4);
+}
+
+.data-table.is-import .cell-account,
+.data-table.is-import .cell-security {
+  max-width: 22ch;
+  color: var(--text-secondary);
+}
+
+.data-row.is-unresolved {
+  background: var(--warn-soft);
+}
+
+.kind-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-xs);
+  background: var(--fill-hover);
+  color: var(--text-tertiary);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.kind-tag.is-money_market,
+.kind-tag.is-cash {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.kind-tag.is-unclassified {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.import-status {
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.04em;
+  color: var(--text-quaternary);
+}
+
+.import-status.is-review {
+  color: var(--warn);
+}
+
+.cell-status {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  white-space: nowrap;
+}
+
+.import-detail {
+  padding: var(--s-6) var(--s-2) var(--s-8);
+}
+
+.import-detail-why {
+  margin: 0 0 var(--s-6);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.import-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--s-5) var(--s-9);
+}
+
+.import-detail-cell {
+  display: grid;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+}
+
+.import-detail-note {
+  margin: var(--s-7) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.import-outcomes {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-outcome {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 12rem) 1fr;
+  gap: var(--s-6);
+  align-items: baseline;
+  padding: var(--s-4) 0;
+  border-bottom: var(--hairline) solid var(--separator-faint);
+  font-size: var(--fs-sm);
+}
+
+.import-outcome-line {
+  font-size: var(--fs-xs);
+  color: var(--text-quaternary);
+  font-variant-numeric: tabular-nums;
+}
+
+.import-outcome-label {
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+
+.import-outcome-reason {
+  color: var(--text-tertiary);
+}
+
+.import-outcome.is-rejected .import-outcome-label {
+  color: var(--neg);
+}
+
+.import-outcome.is-needs_review .import-outcome-label {
+  color: var(--warn);
+}
+
+.import-refused {
+  display: grid;
+  gap: var(--s-7);
+  justify-items: start;
+  max-width: 72ch;
+}
+
+.import-refused-message {
+  margin: 0;
+  font-size: var(--fs-base);
+  color: var(--text-primary);
+  line-height: 1.55;
+}
+
+.import-refused-headers {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-6);
+  border-radius: var(--r-sm);
+  background: var(--surface-well);
+  width: 100%;
+}
+
+.import-refused-headers code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+/* ---------------------------------------------------------------------------
+   Ownership attribution — deliberately quieter than the price chip
+   ------------------------------------------------------------------------ */
+
+.own-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-xs);
+  background: var(--fill-hover);
+  color: var(--text-quaternary);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex: none;
+}
+
+.own-chip.is-synthetic {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.prov-chip.is-unavailable {
+  color: var(--text-quaternary);
+  opacity: 0.6;
+}
+
+/* ---------------------------------------------------------------------------
+   Portfolio — account scope, dual attribution, imported accounts
+   ------------------------------------------------------------------------ */
+
+.pf-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding-bottom: var(--s-7);
+  margin-bottom: var(--s-2);
+  border-bottom: var(--hairline) solid var(--separator-faint);
+}
+
+.pf-scope-tab {
+  height: 26px;
+  padding: 0 var(--s-6);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  transition:
+    background var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+
+.pf-scope-tab:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+
+.pf-scope-tab.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.pf-head-actions {
+  display: flex;
+  gap: var(--s-4);
+}
+
+.cell-attribution {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  white-space: nowrap;
+}
+
+.cell-account {
+  max-width: 18ch;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.value-basis {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  color: var(--text-quaternary);
+  letter-spacing: 0.03em;
+}
+
+.data-row.is-unvalued .cell-num {
+  color: var(--text-quaternary);
+}
+
+.ticker.is-none {
+  color: var(--text-quaternary);
+}
+
+.account-list {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.account-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: var(--s-8);
+  align-items: center;
+  padding: var(--s-5) 0;
+  border-bottom: var(--hairline) solid var(--separator-faint);
+}
+
+.account-identity {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.account-name {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+
+.account-mask {
+  font-size: var(--fs-xs);
+  color: var(--text-quaternary);
+}
+
+.account-type,
+.account-tax {
+  font-size: var(--fs-xs);
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.account-confirm {
+  margin-top: var(--s-7);
+  padding: var(--s-7);
+  border-radius: var(--r-md);
+  background: var(--neg-soft);
+}
+
+.account-confirm-text {
+  margin: 0 0 var(--s-6);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.account-confirm-actions {
+  display: flex;
+  gap: var(--s-4);
+}
+
+.btn-danger {
+  background: var(--neg);
+  color: #ffffff;
+}
+
+.btn-danger:hover {
+  filter: brightness(0.94);
+}
+
+@media (max-width: 680px) {
+  .import-outcome {
+    grid-template-columns: 1fr;
+    gap: var(--s-1);
+  }
+
+  .account-row {
+    grid-template-columns: 1fr auto;
+    gap: var(--s-4);
+  }
+}
