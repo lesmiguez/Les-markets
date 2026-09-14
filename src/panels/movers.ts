@@ -14,6 +14,7 @@ import { api } from '../providers/client.ts'
 import { panel } from '../components/panel.ts'
 import { emptyState, errorState, skeletonRows } from '../components/states.ts'
 import type { Mover, MoverCategory } from '../domain/types.ts'
+import { TRACKED_COMPANY_COUNT } from '../providers/demo/universe.ts'
 
 const TABS: Array<{ id: MoverCategory; label: string }> = [
   { id: 'gainers', label: 'Gainers' },
@@ -26,6 +27,28 @@ const TITLE: Record<MoverCategory, string> = {
   losers: 'Lagging',
   active: 'Most active',
 }
+
+/**
+ * What this list is actually a list of.
+ *
+ * A genuine "top movers" ranking is drawn from thousands of listings. This one
+ * ranks the companies LES | Markets follows, which is a real fact about a small
+ * set and a false one about the US market. No configured source covers the
+ * whole market — Alpaca's free tier has no screener and FRED publishes index
+ * levels rather than constituents — so the honest fix is to name the universe
+ * rather than to widen the claim.
+ */
+const UNIVERSE_NOTE = `Ranked within the ${TRACKED_COMPANY_COUNT} companies LES Markets follows — not the whole US market.`
+
+/**
+ * The same claim, short enough for a column.
+ *
+ * Market Pulse shows three of these panels side by side, and the full sentence
+ * repeated three times wraps to two lines each and reads as clutter — which is
+ * how a qualifier stops being read. The clause that must survive is "not the
+ * whole market"; the rest goes to the tooltip.
+ */
+const UNIVERSE_NOTE_SHORT = `${TRACKED_COMPANY_COUNT} tracked companies — not the whole market`
 
 export interface MoversOptions {
   area?: string
@@ -90,10 +113,15 @@ export function moversPanel(options: MoversOptions = {}): HTMLElement {
 
   return panel(
     {
-      title: options.fixed ? TITLE[options.fixed] : 'Top movers',
+      title: options.fixed ? TITLE[options.fixed] : 'Movers, tracked universe',
       area: options.area ?? 'movers',
       className: `panel-movers${options.fixed ? ` is-${options.fixed}` : ''}`,
       flush: true,
+      meta: h('span', {
+        class: 'panel-note',
+        text: options.fixed ? UNIVERSE_NOTE_SHORT : UNIVERSE_NOTE,
+        attr: { title: UNIVERSE_NOTE },
+      }),
       ...(options.fixed
         ? {}
         : {

@@ -28,6 +28,9 @@ import { SecClient } from './live/secClient.ts'
 import { AlpacaClient } from './live/alpacaClient.ts'
 import { AlpacaMarketProvider } from './live/alpaca.ts'
 import { FEEDS } from './live/alpacaFeed.ts'
+import { FredMarketProvider } from './live/fredMarket.ts'
+import { NavProvider } from './live/nav.ts'
+import { MarketRouter, type MarketRoutes } from './live/marketRouter.ts'
 
 /** What configuration asks of a slot, as opposed to what it ends up doing. */
 export type SlotPreference = 'auto' | 'live' | 'demo'
@@ -39,6 +42,7 @@ export interface RegistryConfig {
   secUserAgent?: string
   alpacaKeyId?: string
   alpacaSecretKey?: string
+  tiingoApiKey?: string
   anthropicApiKey?: string
   marketVendor?: string
   fundamentalsVendor?: string
@@ -100,6 +104,7 @@ export class ProviderRegistry {
   private sec: SecClient | null | undefined
   /** Held so the status page can report which feed is answering. */
   private alpaca: AlpacaClient | null = null
+  private marketRouter: MarketRouter | null = null
 
   private readonly config: RegistryConfig
 
@@ -220,7 +225,7 @@ export class ProviderRegistry {
       const reason = this.reasons.get(slot)
       const lastError = this.errors.get(slot)
       const feedDetail =
-        slot === 'market' && liveProvider && this.alpaca ? this.marketDetail() : null
+        slot === 'market' && liveProvider && this.marketRouter ? this.marketDetail() : null
       return {
         slot,
         providerId: active.id,
@@ -244,14 +249,28 @@ export class ProviderRegistry {
    * prices come from, and which parts of the slot those prices reach.
    */
   private marketDetail(): { detail: string; scope: string } {
-    const feed = this.alpaca?.feedFor('current') ?? 'iex'
-    const descriptor = FEEDS[feed]
-    const quality = descriptor.delayMinutes > 0 ? 'DELAYED' : 'LIVE'
-    return {
-      detail: `${quality} · ${descriptor.label}`,
-      scope:
-        'Stocks and ETFs only — company pages, watchlists, portfolio marks and price charts. Index levels, futures, FX, breadth, sectors, the heat map and movers are not carried by Alpaca and remain synthetic.',
-    }
+    const router = this.marketRouter
+    const configured = router?.availability().filter((a) => a.configured) ?? []
+
+    // The equity feed leads the badge because it is the only route that can be
+    // live at all; everything else is a published daily figure. Where no equity
+    // feed is configured the badge says EOD rather than borrowing a liveness
+    // none of the remaining routes has.
+    const detail = this.alpaca
+      ? (() => {
+          const descriptor = FEEDS[this.alpaca.feedFor('current')]
+          return `${descriptor.delayMinutes > 0 ? 'DELAYED' : 'LIVE'} · ${descriptor.label}`
+        })()
+      : configured.length > 0
+        ? 'EOD · published sources'
+        : 'DEMO'
+
+    const scope =
+      configured.length > 0
+        ? `${configured.map((a) => a.detail).join('; ')}. Breadth, sectors, the heat map and movers describe the tracked universe rather than the US market, and stay synthetic.`
+        : 'Nothing is configured; every figure in this slot is synthetic.'
+
+    return { detail, scope }
   }
 
   /** True when every slot is serving a fresh live answer. */
@@ -371,24 +390,67 @@ export class ProviderRegistry {
       return
     }
 
-    if (!this.config.alpacaKeyId || !this.config.alpacaSecretKey) {
-      this.skip(
-        'market',
-        'ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY are not set. Add both to .env to serve live stock and ETF prices. Index levels, futures and FX stay synthetic in every configuration — Alpaca does not carry them.',
+    // Each route is optional and independent. A configuration with a FRED key
+    // and no Alpaca key serves real index closes beside synthetic equities —
+    // an odd mix, but an honest one, and better than refusing everything
+    // because one credential is missing.
+    const routes: MarketRoutes = { demo: DEMO.market }
+    const missing: string[] = []
+
+    if (this.config.alpacaKeyId && this.config.alpacaSecretKey) {
+      try {
+        const client = new AlpacaClient({
+          keyId: this.config.alpacaKeyId,
+          secretKey: this.config.alpacaSecretKey,
+        })
+        this.alpaca = client
+        routes.alpaca = new AlpacaMarketProvider(client, DEMO.market)
+      } catch (err) {
+        missing.push(err instanceof Error ? err.message : String(err))
+      }
+    } else {
+      missing.push(
+        'ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY are not set, so US stock and ETF prices are synthetic.',
       )
+    }
+
+    if (this.config.fredApiKey) {
+      try {
+        routes.fred = new FredMarketProvider(this.config.fredApiKey)
+      } catch (err) {
+        missing.push(err instanceof Error ? err.message : String(err))
+      }
+    } else {
+      missing.push('FRED_API_KEY is not set, so index levels, the VIX, WTI and gold are synthetic.')
+    }
+
+    if (this.config.tiingoApiKey) {
+      try {
+        routes.nav = new NavProvider(this.config.tiingoApiKey)
+      } catch (err) {
+        missing.push(err instanceof Error ? err.message : String(err))
+      }
+    } else {
+      missing.push('TIINGO_API_KEY is not set, so mutual funds report no NAV.')
+    }
+
+    // The 10-year tile reads the curve the macro slot already serves, so the
+    // ribbon and the Macro screen can never quote different yields.
+    const macro = this.live.macro
+    if (macro) routes.curve = () => macro.yieldCurve(['1D'])
+
+    const router = new MarketRouter(routes)
+    this.marketRouter = router
+
+    // Nothing configured at all is not a partly-live slot; it is the demo
+    // engine with extra steps, and it should report itself as such.
+    if (!routes.alpaca && !routes.fred && !routes.nav && !routes.curve) {
+      this.skip('market', missing.join(' '))
       return
     }
 
-    try {
-      const client = new AlpacaClient({
-        keyId: this.config.alpacaKeyId,
-        secretKey: this.config.alpacaSecretKey,
-      })
-      this.alpaca = client
-      this.live.market = new AlpacaMarketProvider(client, DEMO.market)
-    } catch (err) {
-      this.skip('market', err instanceof Error ? err.message : String(err))
-    }
+    this.live.market = router
+    if (missing.length > 0) this.reasons.set('market', missing.join(' '))
   }
 
   /**

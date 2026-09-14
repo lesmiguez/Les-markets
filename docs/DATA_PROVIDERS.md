@@ -21,7 +21,7 @@ synthetic equities is a normal configuration, not a broken one.
 
 | Slot | Serves | Status in this build |
 | --- | --- | --- |
-| `market` | Quotes, price history, sectors, movers, heat map, breadth | **Partly live: Alpaca.** US stocks and ETFs are real; indices, futures, FX and every market-wide statistic stay demo — see §3 |
+| `market` | Quotes, price history, sectors, movers, heat map, breadth | **Partly live, four routes.** Alpaca for US stocks and ETFs; FRED for index closes, VIX, WTI and gold; Tiingo for mutual fund NAV; the Treasury curve for the 10-year. Market-wide statistics stay demo — see §3 |
 | `fundamentals` | Statements, valuation multiples, profiles | **Live-ready: SEC company facts.** Statements are real; multiples need a price source |
 | `macro` | Treasury curve, macro catalogue | **Live-ready: FRED + U.S. Treasury** |
 | `news` | Headlines and related securities | **Demo.** Needs a licensed feed |
@@ -107,6 +107,46 @@ stays synthetic and why, is in [ALPACA_MARKET_DATA.md](ALPACA_MARKET_DATA.md).
 
 No orders are ever placed. The adapter reads `/v2/stocks` and nothing else.
 
+### Index levels, volatility and reference prices — FRED
+
+No extra configuration: the same `FRED_API_KEY` that serves the macro screens
+also supplies the daily published closes behind the market ribbon.
+
+| Ribbon tile | Series | Publisher |
+| --- | --- | --- |
+| S&P 500 | `SP500` | S&P Dow Jones Indices |
+| Nasdaq 100 | `NASDAQ100` | Nasdaq OMX |
+| Dow Jones | `DJIA` | S&P Dow Jones Indices |
+| VIX | `VIXCLS` | CBOE |
+| WTI Crude | `DCOILWTICO` | U.S. Energy Information Administration |
+| Gold | `GOLDPMGBD228NLBM` | ICE Benchmark Administration (LBMA) |
+| Broad Dollar | `DTWEXBGS` | Federal Reserve Board |
+
+Every one is `EOD`, never `live`: FRED posts a session's close on the following
+business morning, so during a session these are the previous close and the
+provenance note says so. No market session is attached — a London gold auction
+does not happen inside a Nasdaq session.
+
+Two tiles have **no source at all** and say so rather than showing a proxy:
+
+- **Russell 2000** — FTSE Russell withdrew all 36 Russell series from FRED on
+  4 October 2019 and licenses index levels commercially. IWM is not a substitute.
+- **ICE U.S. Dollar Index (DXY)** — licensed by ICE. The Federal Reserve's Broad
+  Dollar Index is a genuinely different index (26 currencies against six,
+  reweighted annually against weights frozen in 1973), so it appears under its
+  own name rather than standing in for DXY.
+
+### Mutual fund NAV — Tiingo
+
+```bash
+# https://www.tiingo.com — free tier is sufficient
+TIINGO_API_KEY=
+```
+
+Unconfigured by default. Without a key mutual funds report no price rather than
+a fabricated one. Full provider comparison in
+[MUTUAL_FUNDS.md](MUTUAL_FUNDS.md).
+
 ### Filings — SEC EDGAR
 
 ```bash
@@ -179,6 +219,9 @@ is usually the deciding factor.
 | Source | Cost | Data | Licence reality |
 | --- | --- | --- | --- |
 | **Alpaca** | Free tier; ~$99/mo for SIP | US stocks and ETFs: trades, quotes, bars | **Wired up; see §2.** Free tier gives real-time IEX and 15-minute consolidated SIP. No index, futures or FX data at any tier |
+| **FRED** | Free | Daily closes for the S&P 500, Nasdaq-100, Dow, VIX, WTI, LBMA gold, Fed broad dollar | **Wired up; see §2.** EOD only, published next business morning. S&P Dow Jones caps redistributed history at 10 years. No Russell series since 2019 |
+| **Tiingo** | Free (non-commercial); ~$30/mo personal | ~33,000 US mutual funds and CEFs, NAV to the 1970s | **Wired up; see §2.** The only free-tier source found that actually carries Fidelity funds |
+| **EODHD** | Free 20 calls/day; from ~$60/mo | 20,000+ US funds with NAV and fundamentals | Viable second choice for mutual funds; see MUTUAL_FUNDS.md |
 | **SEC `companyfacts`** | Free | Reported financials, XBRL, full history | Public domain. **Statements only — no prices.** Already wired up; see §2 |
 | **IEX (DEEP/TOPS)** | Free tier | IEX-only trades and quotes | Real, but a single venue — not consolidated tape. Fine for a sanity check, not for valuation |
 | **Nasdaq Data Link** | Free and paid tables | EOD prices, fundamentals | Per-table licences; some prohibit redistribution. Read the specific table's terms |
@@ -361,5 +404,11 @@ adapter's `identity.attribution`:
   the Treasury."
 - **SEC EDGAR** — "Filing data from the U.S. Securities and Exchange Commission."
 - **Alpaca** — "Market data provided by Alpaca Markets."
+- **Tiingo** — "Mutual fund NAV data provided by Tiingo."
+
+Index levels redistributed through FRED are attributed to their originating
+publisher — S&P Dow Jones Indices, Nasdaq OMX, CBOE, the EIA, ICE Benchmark
+Administration — rather than to FRED, which is the pipe rather than the
+author.
 
 Any vendor you add should declare its own, and its `termsUrl`.

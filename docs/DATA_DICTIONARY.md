@@ -965,7 +965,144 @@ synthetic and labelled `DEMO`.
 
 ---
 
-## 6. Freshness
+## 6. Index levels, volatility and reference prices — FRED
+
+FRED is not a market-data vendor and this section does not pretend otherwise.
+What it supplies is the **published daily close** of a handful of series that
+are otherwise licensed and expensive. Every figure sourced here is `EOD`:
+there is no code path that produces `live`, no market session is attached
+(a London gold auction does not happen inside a Nasdaq session), and `asOf`
+is the date FRED reports rather than the date we asked.
+
+FRED posts a session's close on the **following business morning**. During
+Monday's session the newest S&P observation is Friday's close, and the change
+shown is Friday-against-Thursday — a true statement about a completed session,
+not a stale statement about today. The provenance note says so in as many words.
+
+| Series | Instrument | Published by | History available |
+| --- | --- | --- | --- |
+| `SP500` | S&P 500 Index | S&P Dow Jones Indices LLC | 10 years |
+| `NASDAQ100` | Nasdaq-100 Index | Nasdaq OMX Group | 10 years |
+| `NASDAQCOM` | Nasdaq Composite Index | Nasdaq OMX Group | 10 years |
+| `DJIA` | Dow Jones Industrial Average | S&P Dow Jones Indices LLC | 10 years |
+| `VIXCLS` | CBOE Volatility Index | CBOE | Full series |
+| `DCOILWTICO` | WTI Crude Oil — Cushing spot | U.S. Energy Information Administration | Full series |
+| `GOLDPMGBD228NLBM` | Gold — LBMA PM auction price | ICE Benchmark Administration (LBMA Gold Price) | Full series |
+| `DTWEXBGS` | Nominal Broad U.S. Dollar Index | Board of Governors of the Federal Reserve System | Full series |
+
+The originating agency is named rather than FRED alone: the S&P 500 is S&P Dow
+Jones Indices' product and attributing it to the Federal Reserve Bank of St.
+Louis would be wrong in a way that matters. Where a licence caps how much
+history FRED may redistribute, the chart says so rather than leaving a reader
+to conclude the index began in that year.
+
+---
+
+## 7. Mutual fund NAV
+
+A mutual fund is not a stock with a slower ticker. It has no continuous market,
+no bid, no ask, no intraday high, and no volume in the sense a stock has one;
+orders placed during the day all execute at the same price, the NAV struck after
+the close from the fund's own holdings.
+
+So a NAV observation carries only a level, a change against the previous NAV,
+and the date it was struck. `open`, `high`, `low`, `volume` and
+`dayRange` are absent rather than zero — they do not exist, and a zero would
+suggest a failed fetch. Quality is `eod`, and there is no feed and no session.
+
+The published (unadjusted) close is used rather than the distribution-adjusted
+one: `adjClose` is right for computing a total return and wrong for
+answering "what was the NAV on Tuesday", which is the number the fund published
+and a brokerage statement shows.
+
+**The provider is Tiingo**, and it is unconfigured by default. Without
+`TIINGO_API_KEY` mutual funds report no price at all. That is deliberate: the
+demo engine has no mutual fund universe, and inventing a NAV for a fund someone
+actually holds would produce a portfolio total wrong by an amount nobody could
+see. `docs/MUTUAL_FUNDS.md` records the providers considered and why.
+
+---
+
+## 8. Instrument routing
+
+LES | Markets decides what an instrument *is* before asking anyone what it is
+worth. Routing is deterministic and total: every symbol resolves to exactly one
+provider, decided by its class, with no "try the next source" fallthrough.
+
+That ordering is the load-bearing part. An equity API answers for `SPY`,
+`DIA` and `GLD` perfectly happily, and a router that discovered its source
+by trying providers in turn would serve those answers under the labels
+"S&P 500", "Dow Jones" and "Gold". Classifying first makes the refusal a
+property of the symbol rather than an accident of which call failed.
+
+| Symbol | Instrument | Class | What a price means | Route | Provider id |
+| --- | --- | --- | --- | --- | --- |
+| `SPX` | S&P 500 Index | index | Published daily level | FRED | `SP500` |
+| `NDX` | Nasdaq-100 Index | index | Published daily level | FRED | `NASDAQ100` |
+| `COMP` | Nasdaq Composite Index | index | Published daily level | FRED | `NASDAQCOM` |
+| `DJI` | Dow Jones Industrial Average | index | Published daily level | FRED | `DJIA` |
+| `RUT` | Russell 2000 Index | index | Published daily level | — | — |
+| `VIX` | CBOE Volatility Index | volatility | Published daily level | FRED | `VIXCLS` |
+| `CL` | WTI Crude Oil — Cushing spot | commodity | Published daily level | FRED | `DCOILWTICO` |
+| `GC` | Gold — LBMA PM auction price | commodity | Published daily level | FRED | `GOLDPMGBD228NLBM` |
+| `DXY` | ICE U.S. Dollar Index | currency | Continuous last sale | — | — |
+| `DTWEXBGS` | Nominal Broad U.S. Dollar Index | currency | Published daily level | FRED | `DTWEXBGS` |
+| `US10Y` | U.S. 10-Year Treasury Par Yield | rate | Published daily level | U.S. Treasury | — |
+
+Symbols not listed are classified by convention: five letters ending in X is a
+US mutual fund ticker (FXAIX, FSKAX, VTSAX) and routes to the NAV provider;
+anything else matching a US listing pattern is treated as a stock or ETF and
+routes to Alpaca. A symbol matching neither is refused rather than assumed.
+
+### What each instrument is not
+
+The substitutions below are all *nearly* right, which is what makes them
+dangerous — nothing looks wrong. Each is refused by name.
+
+| Instrument | Is not |
+| --- | --- |
+| S&P 500 | SPY, IVV or VOO. Those are funds that track this index; they trade at their own prices, carry expense ratios, and are worth roughly a tenth of the index level. |
+| Nasdaq 100 | The Nasdaq Composite (COMP), which covers every Nasdaq listing and sits at a different level, nor QQQ, which is a fund tracking this index. |
+| Nasdaq Composite | The Nasdaq-100 (NDX), a 100-name subset at a different level. |
+| Dow Jones | DIA, the fund that tracks it. |
+| Russell 2000 | IWM, the fund that tracks it. |
+| VIX | VIXY, VXX or UVXY. Those hold VIX futures and decay over time; they do not track the index level. |
+| WTI Crude | The NYMEX front-month WTI futures contract, which is a dated contract with its own roll behaviour, nor USO, which is a fund holding those futures. |
+| Gold | COMEX front-month gold futures, spot XAU/USD as quoted intraday, or GLD, which is a fund holding bullion. |
+| Dollar (DXY) | The Federal Reserve's Broad Dollar Index (DTWEXBGS), which covers 26 currencies with annually updated weights and sits at a different level, nor UUP, a fund tracking DXY futures. |
+| Broad Dollar | The ICE U.S. Dollar Index (DXY), which uses six currencies with weights frozen in 1973 and sits at a materially different level. |
+| 10Y Treasury | The 10-year note's traded price, or a constant-maturity yield from a different vendor's curve. |
+
+### Deliberate gaps
+
+| Instrument | Why there is no source |
+| --- | --- |
+| Russell 2000 Index | FTSE Russell withdrew all 36 Russell series from FRED on 4 October 2019, and licenses index levels commercially. No free, redistribution-safe source exists. A licensed FTSE Russell feed, or a vendor that resells one, would be needed. IWM is not a substitute. |
+| ICE U.S. Dollar Index | ICE licenses the index commercially and there is no free, redistribution-safe source. The Federal Reserve Broad Dollar Index is available under its own name (DTWEXBGS) and is a genuinely different index, so it is offered as a distinct instrument rather than substituted for this one. |
+
+An unavailable instrument keeps its place on the ribbon and in tables, showing
+an em dash with the reason on hover. Dropping the tile would quietly narrow what
+a reader believes they are watching.
+
+---
+
+## 9. The market ribbon, instrument by instrument
+
+| Tile | Symbol | What it actually is | Source | Provenance shown |
+| --- | --- | --- | --- | --- |
+| S&P 500 | `SPX` | The S&P 500 index level at the close, as published by S&P Dow Jones Indices and redistributed by FRED. A float-adjusted market-cap weighted index of 500 large US companies. | FRED `SP500` | `EOD · S&P Dow Jones Indices LLC` |
+| Nasdaq 100 | `NDX` | The Nasdaq-100 index level at the close: the 100 largest non-financial companies listed on Nasdaq, modified market-cap weighted. Published by Nasdaq, redistributed by FRED. | FRED `NASDAQ100` | `EOD · Nasdaq OMX Group` |
+| Russell 2000 | `RUT` | The Russell 2000 index level: the smallest 2,000 companies in the Russell 3000, market-cap weighted. Published by FTSE Russell. | — | `DEMO` / unavailable |
+| Dow Jones | `DJI` | The Dow Jones Industrial Average at the close: 30 large US companies, price-weighted. Published by S&P Dow Jones Indices, redistributed by FRED. | FRED `DJIA` | `EOD · S&P Dow Jones Indices LLC` |
+| 10Y Treasury | `US10Y` | The 10-year point on the U.S. Treasury daily par yield curve, published each business day by the Treasury from bid-side quotes at approximately 15:30 ET. | U.S. Treasury | `EOD · U.S. Treasury` |
+| VIX | `VIX` | CBOE's Volatility Index at the close: 30-day expected volatility of the S&P 500, implied by SPX option prices, in annualised percentage points. Published by CBOE, redistributed by FRED. | FRED `VIXCLS` | `EOD · CBOE` |
+| WTI Crude | `CL` | Cushing, Oklahoma WTI spot price FOB, US dollars per barrel, as assessed daily by the U.S. Energy Information Administration and redistributed by FRED. | FRED `DCOILWTICO` | `EOD · U.S. Energy Information Administration` |
+| Gold | `GC` | The LBMA Gold Price PM auction result, US dollars per troy ounce, administered by ICE Benchmark Administration and redistributed by FRED. Struck once daily in London at 15:00 BST. | FRED `GOLDPMGBD228NLBM` | `EOD · ICE Benchmark Administration (LBMA Gold Price)` |
+| Broad Dollar | `DTWEXBGS` | The Federal Reserve Board's nominal broad trade-weighted dollar index: the dollar against 26 partner currencies, weighted by each partner's share of US goods and services trade, reweighted annually. Index, January 2006 = 100. | FRED `DTWEXBGS` | `EOD · Board of Governors of the Federal Reserve System` |
+
+---
+
+## 10. Freshness
 
 How long a retrieved value may be served before it is fetched again. The
 governing question is not how fresh would be nice, but **how often does the
@@ -976,6 +1113,8 @@ make it fresher, because the Treasury publishes it once a business day.
 | --- | --- | --- | --- |
 | Quotes | 15 seconds | continuous during market hours | The only class where the source genuinely changes second to second. Short enough that a displayed price is current, long enough that a page with eight panels does not make eight identical requests. |
 | Quotes, market closed | 10 minutes | not at all — the last print is final until the next session | Once the session has closed the last trade cannot change, so polling every fifteen seconds spends an entire rate-limit budget re-fetching a number that is settled. Ten minutes is enough to notice the next session opening. |
+| Mutual fund NAV | 1 hour | once per business day, struck after the close | A fund computes its NAV once, in the evening, from that day's closing holdings. Polling it like an equity quote would make 240 requests a day against a number that changes once — and against a provider whose free tier is metered in requests per hour. An hour is short enough that the evening strike appears the same evening. |
+| Index levels and daily fixings | 30 minutes | once per business day, published the following morning | FRED posts a session's close on the next business morning, so the value is settled and cannot change until then. Half an hour exists only so the morning publication appears without a restart — refetching faster returns an identical number. |
 | Price history | 5 minutes | continuous, but only the last bar moves | Everything before the current bar is settled history. Only the most recent bar can change, and not by enough to matter inside five minutes. |
 | Sectors, movers, breadth | 2 minutes | continuous during market hours | Aggregates over many instruments. They move, but a ranking that reshuffles every fifteen seconds is noise rather than information. |
 | Treasury par curve | 30 minutes | once each business day, published around 18:00 ET | The Treasury publishes one file a day. Refetching more often than this returns the identical file; the half hour exists only so the evening publication appears without a restart. |
@@ -995,10 +1134,16 @@ that slot was in, when it was retrieved, and when it expires.
 
 ---
 
-## 7. What is not here
+## 11. What is not here
 
-News and AI commentary are served by the demo engine in this build, as are
-index levels, futures, FX and every market-wide statistic — see §5. All of them
-are labelled `DEMO` wherever they appear. They are not documented in this file
-because nothing in them is an observation of the world. See
-`docs/DATA_PROVIDERS.md` for what each slot would need to go live.
+News and AI commentary are served by the demo engine in this build, and so is
+every market-wide statistic — breadth, sector performance, the heat map and
+"top movers". No configured source covers the US market: Alpaca's free tier has
+no screener and FRED publishes index levels rather than constituents. What
+could be computed from the instruments that *are* covered is a statistic about
+the companies this application follows, which is a different thing wearing the
+same name, so those panels name their universe and stay `DEMO`.
+
+Also absent: the Russell 2000 and the ICE U.S. Dollar Index, for the licensing
+reasons in §8. See `docs/DATA_PROVIDERS.md` for what each slot would need to
+go live.

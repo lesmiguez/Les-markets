@@ -61,6 +61,7 @@ import {
   type SnapshotsResponse,
 } from './alpacaNormalise.ts'
 import { describeSession, nextSessionChange, sessionAt } from './marketSession.ts'
+import { isAlpacaRouted } from '../../domain/instruments.ts'
 
 const IDENTITY: ProviderIdentity = {
   id: 'alpaca',
@@ -71,41 +72,22 @@ const IDENTITY: ProviderIdentity = {
 }
 
 /**
- * Symbols this provider must not attempt.
- *
- * Not a performance optimisation — a guard. Alpaca would answer `GET
- * /v2/stocks/DIA/snapshot` perfectly happily, and that answer must never reach
- * a tile labelled "Dow Jones". Listing the instruments by name makes the
- * refusal explicit rather than leaving it to whether a request happens to fail.
- */
-const NOT_EQUITIES: ReadonlySet<string> = new Set([
-  // Index levels — licensed, and not what an ETF on the same theme is worth.
-  'SPX',
-  'NDX',
-  'RUT',
-  'DJI',
-  'VIX',
-  // Futures.
-  'CL',
-  'GC',
-  // Rates and FX.
-  'US10Y',
-  'DXY',
-])
-
-/**
  * Whether Alpaca is the right source for a symbol.
  *
- * Deliberately conservative: anything on the exclusion list, anything that does
- * not look like a US equity ticker, and anything the caller has told us is not
- * an equity goes to the demo engine instead.
+ * One line, because the decision is not this file's to make. The instrument
+ * registry classifies every symbol before any request is issued, and Alpaca is
+ * the declared route only for US stocks and ETFs. An index, a fixing, a mutual
+ * fund or a symbol nobody recognises routes elsewhere — or nowhere.
+ *
+ * It matters that the refusal lives in the registry rather than in a list here.
+ * Alpaca would answer `GET /v2/stocks/DIA/snapshot` perfectly happily, and that
+ * answer must never reach a tile labelled "Dow Jones"; a guard that depends on
+ * remembering to add each new index to a set in an adapter is a guard that will
+ * eventually be forgotten.
  */
 export function isAlpacaEligible(symbol: string, assetClass?: Instrument['assetClass']): boolean {
-  const upper = symbol.toUpperCase()
-  if (NOT_EQUITIES.has(upper)) return false
   if (assetClass && assetClass !== 'equity' && assetClass !== 'etf') return false
-  // US tickers: letters, optionally a class suffix such as BRK.B.
-  return /^[A-Z]{1,5}(\.[A-Z])?$/.test(upper)
+  return isAlpacaRouted(symbol)
 }
 
 export class AlpacaMarketProvider implements MarketDataProvider {

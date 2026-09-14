@@ -313,3 +313,20 @@
 [data-sector='Unclassified'] {
   --sector-color: #a9b0bc;
 }
+
+/* The instant a row's figure describes, where that is not "now" — a fund's NAV
+   date, a previous session's last trade. Sits under the company line, smaller
+   and quieter than it: a reader scanning prices should not be slowed by it,
+   and a reader questioning one should find it without hunting. */
+.ticker-asof {
+  display: block;
+  font-size: var(--fs-2xs, var(--fs-xs));
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A row with no source keeps its place in the table and recedes. */
+.data-row.is-unavailable td {
+  color: var(--text-tertiary);
+}

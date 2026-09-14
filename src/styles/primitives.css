@@ -85,6 +85,16 @@
   min-width: 0;
 }
 
+/* A qualifier on what a panel is claiming — which universe a ranking covers,
+   what a figure excludes. Quiet enough not to compete with the title, present
+   enough that nobody reads the title without it. */
+.panel-note {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  line-height: var(--lh-snug, 1.35);
+}
+
 .panel-meta-row {
   display: flex;
   align-items: center;

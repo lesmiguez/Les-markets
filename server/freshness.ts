@@ -27,6 +27,8 @@ const HOUR = 60 * MINUTE
 export type DataClass =
   | 'quote'
   | 'quoteClosed'
+  | 'nav'
+  | 'referencePrice'
   | 'series'
   | 'marketStructure'
   | 'macroCurve'
@@ -64,6 +66,22 @@ export const FRESHNESS: Record<DataClass, FreshnessPolicy> = {
     cadence: 'not at all — the last print is final until the next session',
     rationale:
       'Once the session has closed the last trade cannot change, so polling every fifteen seconds spends an entire rate-limit budget re-fetching a number that is settled. Ten minutes is enough to notice the next session opening.',
+  },
+  nav: {
+    id: 'nav',
+    label: 'Mutual fund NAV',
+    ttl: HOUR,
+    cadence: 'once per business day, struck after the close',
+    rationale:
+      "A fund computes its NAV once, in the evening, from that day's closing holdings. Polling it like an equity quote would make 240 requests a day against a number that changes once — and against a provider whose free tier is metered in requests per hour. An hour is short enough that the evening strike appears the same evening.",
+  },
+  referencePrice: {
+    id: 'referencePrice',
+    label: 'Index levels and daily fixings',
+    ttl: 30 * MINUTE,
+    cadence: 'once per business day, published the following morning',
+    rationale:
+      "FRED posts a session's close on the next business morning, so the value is settled and cannot change until then. Half an hour exists only so the morning publication appears without a restart — refetching faster returns an identical number.",
   },
   series: {
     id: 'series',

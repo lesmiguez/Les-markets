@@ -292,6 +292,7 @@ describe('no credential can reach a browser', () => {
     'APCA-API-KEY-ID',
     'APCA-API-SECRET-KEY',
     'data.alpaca.markets',
+    'api.tiingo.com',
     'api.stlouisfed.org',
     'data.sec.gov',
     'home.treasury.gov',

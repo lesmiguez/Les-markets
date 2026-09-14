@@ -45,9 +45,12 @@ function loadEnv() {
 const env = loadEnv()
 
 /** Never print a secret, including inside a URL a failure might echo. */
-const SECRETS = [env.FRED_API_KEY, env.ALPACA_API_KEY_ID, env.ALPACA_API_SECRET_KEY].filter(
-  (s) => s && s.length > 4,
-)
+const SECRETS = [
+  env.FRED_API_KEY,
+  env.ALPACA_API_KEY_ID,
+  env.ALPACA_API_SECRET_KEY,
+  env.TIINGO_API_KEY,
+].filter((s) => s && s.length > 4)
 const scrub = (text) =>
   SECRETS.reduce((acc, secret) => acc.split(secret).join('«redacted»'), String(text))
 
@@ -310,10 +313,160 @@ async function checkAlpaca() {
   )
 }
 
+// --- FRED reference prices ---------------------------------------------------
+
+/**
+ * The published daily closes behind the market ribbon.
+ *
+ * Every one of these is EOD by construction, so what this checks is not
+ * liveness but *existence and shape*: that the series id still resolves, that
+ * FRED still publishes it, and how far behind today the newest observation is.
+ * The last of those is the number worth reading — a series that has not
+ * updated in a week has been retired, and the first sign is here.
+ */
+async function checkReferencePrices() {
+  if (!env.FRED_API_KEY) return { skip: 'FRED_API_KEY is not set — see .env.example' }
+
+  const { INSTRUMENTS } = await import('../src/domain/instruments.ts')
+  const { SERIES_ATTRIBUTION } = await import('../src/providers/live/fredMarket.ts')
+
+  const routed = INSTRUMENTS.filter((d) => d.route === 'fred')
+  const failures = []
+  const reports = []
+
+  for (const definition of routed) {
+    const seriesId = definition.providerSymbol
+    const url = new URL('https://api.stlouisfed.org/fred/series/observations')
+    url.searchParams.set('series_id', seriesId)
+    url.searchParams.set('api_key', env.FRED_API_KEY)
+    url.searchParams.set('file_type', 'json')
+    url.searchParams.set('sort_order', 'desc')
+    url.searchParams.set('limit', '5')
+
+    try {
+      const body = await (await fetchWithTimeout(url.toString())).json()
+      const usable = (body.observations ?? []).filter((o) => o.value !== '.' && o.value !== '')
+      const latest = usable[0]
+      assert(latest, 'no usable observations returned')
+
+      const ageDays = Math.round((Date.now() - Date.parse(`${latest.date}T00:00:00Z`)) / 86_400_000)
+      // Five business days is a long weekend plus a holiday. Beyond that a
+      // series has probably stopped rather than merely lagged.
+      const stale = ageDays > 9 ? ` STALE?` : ''
+      reports.push(
+        `${definition.shortName} ${Number(latest.value)} (${latest.date}, ${ageDays}d${stale})`,
+      )
+      assert(
+        SERIES_ATTRIBUTION[seriesId],
+        `${seriesId} has no attribution — it would be credited to FRED rather than its publisher`,
+      )
+    } catch (err) {
+      failures.push(`${seriesId}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  if (failures.length > 0) {
+    throw new Error(`${failures.length} of ${routed.length} failed — ${failures.join('; ')}`)
+  }
+  return `EOD, all ${routed.length} series resolve — ${reports.join(', ')}`
+}
+
+// --- Mutual fund NAV ---------------------------------------------------------
+
+async function checkNav() {
+  if (!env.TIINGO_API_KEY) {
+    return {
+      skip: 'TIINGO_API_KEY is not set — mutual funds report no NAV. See docs/MUTUAL_FUNDS.md',
+    }
+  }
+
+  const { NavProvider } = await import('../src/providers/live/nav.ts')
+  const provider = new NavProvider(env.TIINGO_API_KEY)
+
+  // Three Fidelity index funds. Examples, not holdings.
+  const symbols = ['FXAIX', 'FSKAX', 'FZROX']
+  const quotes = await provider.quotes(symbols)
+  assert(quotes.length > 0, `none of ${symbols.join(', ')} returned a NAV`)
+
+  const reports = []
+  for (const quote of quotes) {
+    const date = quote.provenance.asOf.slice(0, 10)
+    assert(quote.provenance.quality === 'eod', `${quote.symbol} is not marked EOD`)
+    assert(!quote.provenance.feed, `${quote.symbol} carries a feed label; a fund has no venue`)
+    assert(!quote.provenance.session, `${quote.symbol} carries a market session`)
+    // The fields a fund does not have must be absent rather than zero.
+    for (const field of ['open', 'high', 'low', 'volume', 'dayRange']) {
+      assert(
+        quote[field] === undefined,
+        `${quote.symbol} reports ${field}, which a once-daily NAV does not have`,
+      )
+    }
+    reports.push(`${quote.symbol} ${quote.last.toFixed(2)} NAV ${date}`)
+  }
+
+  const missing = symbols.filter((s) => !quotes.some((q) => q.symbol === s))
+  return (
+    `EOD NAV, ${quotes.length}/${symbols.length} covered — ${reports.join(', ')}` +
+    (missing.length > 0 ? ` (not covered: ${missing.join(', ')})` : '')
+  )
+}
+
+// --- Routing -----------------------------------------------------------------
+
+/**
+ * Routing, checked without touching the network.
+ *
+ * Included in this script rather than left to the unit tests because the thing
+ * being confirmed is what *this configuration* will do — which instruments are
+ * reachable, which report unavailable, and whether anything is about to be
+ * asked of a provider that should never see it.
+ */
+async function checkRouting() {
+  const { INSTRUMENTS, RIBBON_SYMBOLS, routeFor } = await import('../src/domain/instruments.ts')
+
+  const configured = {
+    alpaca: Boolean(env.ALPACA_API_KEY_ID && env.ALPACA_API_SECRET_KEY),
+    fred: Boolean(env.FRED_API_KEY),
+    nav: Boolean(env.TIINGO_API_KEY),
+    treasury: (env.TREASURY_ENABLED ?? 'true') !== 'false',
+  }
+
+  // The refusal that matters most, asserted directly.
+  for (const symbol of ['SPY', 'QQQ', 'DIA', 'IWM', 'GLD', 'USO', 'UUP']) {
+    assert(routeFor(symbol).route === 'alpaca', `${symbol} does not route as an ordinary listing`)
+  }
+  for (const definition of INSTRUMENTS) {
+    if (definition.assetClass === 'equity' || definition.assetClass === 'etf') continue
+    assert(
+      routeFor(definition.symbol).route !== 'alpaca',
+      `${definition.symbol} would reach an equity API`,
+    )
+  }
+
+  const unroutable = RIBBON_SYMBOLS.filter((symbol) => {
+    const route = routeFor(symbol).route
+    return route === 'unavailable' || configured[route] === false
+  })
+
+  const on = Object.entries(configured)
+    .filter(([, v]) => v)
+    .map(([k]) => k)
+  const off = Object.entries(configured)
+    .filter(([, v]) => !v)
+    .map(([k]) => k)
+
+  return (
+    `routes configured: ${on.join(', ') || 'none'}` +
+    (off.length > 0 ? `; unconfigured: ${off.join(', ')}` : '') +
+    `; ribbon tiles without a source: ${unroutable.length === 0 ? 'none' : unroutable.join(', ')}`
+  )
+}
+
 // --- Run ---------------------------------------------------------------------
 
 console.log('\n  LES | Markets — live source verification\n')
-console.log('  Each source is contacted once. Nothing is written, and no credential is printed.\n')
+console.log('  Each source is contacted once. Nothing is written, and no credential is printed.')
+console.log('  A skipped source is unconfigured, which is a valid state rather than a failure.\n')
 
 await check('U.S. Treasury par curve', checkTreasury)
 await check('FRED', checkFred)
@@ -321,6 +474,9 @@ await check('SEC ticker index', checkSecTickers)
 await check('SEC company facts (AAPL)', () => checkSecFacts('AAPL'))
 await check('SEC company facts (CAT)', () => checkSecFacts('CAT'))
 await check('Alpaca market data', checkAlpaca)
+await check('FRED reference prices', checkReferencePrices)
+await check('Mutual fund NAV', checkNav)
+await check('Instrument routing', checkRouting)
 
 const failed = results.filter((r) => r.status === 'fail')
 const skipped = results.filter((r) => r.status === 'skip')

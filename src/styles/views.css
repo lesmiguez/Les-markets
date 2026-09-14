@@ -95,6 +95,19 @@
   background: var(--fill-hover);
 }
 
+/* An instrument nobody licenses freely keeps its place on the ribbon and says
+   nothing. Receding rather than alarming: this is a permanent, understood gap,
+   not a fault, and a warning colour would have the reader looking for a
+   problem to fix. */
+.strip-tile.is-unavailable .strip-last,
+.strip-tile.is-unavailable .strip-change {
+  color: var(--text-quaternary, var(--text-tertiary));
+}
+
+.strip-tile.is-unavailable .strip-change {
+  font-size: var(--fs-xs);
+}
+
 .strip-head {
   display: flex;
   align-items: center;
@@ -2449,4 +2462,22 @@
 
 .panel-macro-ranges {
   background-image: none;
+}
+
+/* The summary strip plus the qualification under it. A portfolio holding both
+   stocks and mutual funds is not marked at one instant, and the total has to
+   say so — quietly, under the figures rather than beside them, because it
+   qualifies every number in the strip rather than any one of them. */
+.pf-summary-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.pf-mark-note {
+  margin: 0;
+  padding: 0 var(--panel-pad-x) var(--s-8);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal, 1.45);
+  color: var(--text-tertiary);
+  max-width: 68ch;
 }

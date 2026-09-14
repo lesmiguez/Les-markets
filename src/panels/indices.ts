@@ -14,14 +14,12 @@ import { api } from '../providers/client.ts'
 import { panel } from '../components/panel.ts'
 import { errorState, skeletonRows } from '../components/states.ts'
 import type { Quote } from '../domain/types.ts'
+import { HOME_INDEX_SYMBOLS, describe } from '../domain/instruments.ts'
 
-const ROWS: Array<{ symbol: string; label: string }> = [
-  { symbol: 'SPX', label: 'S&P 500' },
-  { symbol: 'NDX', label: 'Nasdaq 100' },
-  { symbol: 'DJI', label: 'Dow Jones' },
-  { symbol: 'RUT', label: 'Russell 2000' },
-  { symbol: 'VIX', label: 'VIX' },
-]
+const ROWS: Array<{ symbol: string; label: string }> = HOME_INDEX_SYMBOLS.map((symbol) => ({
+  symbol,
+  label: describe(symbol)?.shortName ?? symbol,
+}))
 
 export function indicesPanel(options: { area?: string } = {}): HTMLElement {
   const symbols = ROWS.map((r) => r.symbol)
@@ -48,6 +46,27 @@ export function indicesPanel(options: { area?: string } = {}): HTMLElement {
         class: `cell-num num ${direction(quote.changePct)}`,
         text: fmtPct(quote.changePct),
       }),
+    )
+
+  const unavailableRow = (symbol: string, label: string): HTMLElement =>
+    h(
+      'tr',
+      {
+        class: 'data-row is-unavailable',
+        attr: {
+          title:
+            describe(symbol)?.unavailableReason ?? `No source is currently available for ${label}.`,
+        },
+      },
+      h(
+        'td',
+        { class: 'cell-symbol' },
+        h('span', { class: 'ticker', text: symbol }),
+        h('span', { class: 'ticker-sub truncate', text: label }),
+      ),
+      h('td', { class: 'cell-num num', text: '—' }),
+      h('td', { class: 'cell-num num', text: '—' }),
+      h('td', { class: 'cell-num num', text: '—' }),
     )
 
   return panel(
@@ -90,9 +109,11 @@ export function indicesPanel(options: { area?: string } = {}): HTMLElement {
         h(
           'tbody',
           {},
+          // A row with no source keeps its place and says so. Removing it
+          // would silently narrow what the reader believes they are watching.
           ...ROWS.map(({ symbol, label }) => {
             const quote = quotes.get(symbol)
-            return quote ? row(quote, label) : null
+            return quote ? row(quote, label) : unavailableRow(symbol, label)
           }),
         ),
       )

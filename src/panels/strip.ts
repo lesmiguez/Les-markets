@@ -16,24 +16,40 @@ import { sparkline } from '../charts/sparkline.ts'
 import { skeletonBlock } from '../components/states.ts'
 import { teachButton } from '../components/teach.ts'
 import type { QuoteWithSpark } from '../domain/types.ts'
+import { RIBBON_SYMBOLS, describe } from '../domain/instruments.ts'
 
-/** Display names and formatting rules, keyed by symbol. */
-const DISPLAY: Record<
-  string,
-  { name: string; decimals: number; prefix?: string; suffix?: string; href?: string }
-> = {
-  SPX: { name: 'S&P 500', decimals: 2 },
-  NDX: { name: 'NASDAQ', decimals: 2 },
-  RUT: { name: 'Russell 2000', decimals: 2 },
-  DJI: { name: 'Dow Jones', decimals: 2 },
-  US10Y: { name: '10Y Treasury', decimals: 2, suffix: '%', href: '/macro/rates' },
-  VIX: { name: 'VIX', decimals: 2 },
-  CL: { name: 'WTI Crude', decimals: 2, prefix: '$', href: '/macro/commodities' },
-  GC: { name: 'Gold', decimals: 2, prefix: '$', href: '/macro/commodities' },
-  DXY: { name: 'DXY', decimals: 2, href: '/macro/fx' },
+/**
+ * Where a tile leads. A routing concern, so it stays here; everything else a
+ * tile needs — the label, the decimals, the currency prefix — comes from the
+ * instrument registry, which is the one place that knows what these are.
+ */
+const LINKS: Record<string, string> = {
+  US10Y: '/macro/rates',
+  CL: '/macro/commodities',
+  GC: '/macro/commodities',
+  DTWEXBGS: '/macro/fx',
 }
 
-const ORDER = ['SPX', 'NDX', 'RUT', 'DJI', 'US10Y', 'VIX', 'CL', 'GC', 'DXY']
+const ORDER = RIBBON_SYMBOLS
+
+interface TileDisplay {
+  name: string
+  decimals: number
+  prefix?: string
+  suffix?: string
+  href?: string
+}
+
+function displayFor(symbol: string): TileDisplay {
+  const definition = describe(symbol)
+  return {
+    name: definition?.shortName ?? symbol,
+    decimals: definition?.decimals ?? 2,
+    ...(definition?.currencySymbol ? { prefix: definition.currencySymbol } : {}),
+    ...(definition?.unit ? { suffix: definition.unit } : {}),
+    ...(LINKS[symbol] ? { href: LINKS[symbol] } : {}),
+  }
+}
 
 export function marketStrip(): HTMLElement {
   const resource = createResource((signal) => api.market.strip(ORDER, signal), {
@@ -44,7 +60,7 @@ export function marketStrip(): HTMLElement {
   onCleanup(resource.dispose)
 
   const cell = (quote: QuoteWithSpark): HTMLElement => {
-    const display = DISPLAY[quote.symbol] ?? { name: quote.symbol, decimals: 2 }
+    const display = displayFor(quote.symbol)
     const dir = direction(quote.changePct)
     // Rate moves are conventionally read in basis points, not percent.
     const isRate = quote.symbol === 'US10Y'
@@ -86,6 +102,36 @@ export function marketStrip(): HTMLElement {
       : h('div', { class: `strip-tile is-${dir}` }, ...body)
   }
 
+  /**
+   * A tile with no source behind it.
+   *
+   * Deliberately quiet — an em dash where the level would be — because this is
+   * a normal state for an instrument nobody licenses freely, not an error. The
+   * title attribute carries the reason for anyone who hovers.
+   */
+  const missingCell = (symbol: string): HTMLElement => {
+    const display = displayFor(symbol)
+    const definition = describe(symbol)
+    return h(
+      'div',
+      {
+        class: 'strip-tile is-flat is-unavailable',
+        attr: {
+          title:
+            definition?.unavailableReason ??
+            `No source is currently available for ${display.name}.`,
+        },
+      },
+      h('div', { class: 'strip-head' }, h('span', { class: 'strip-name', text: display.name })),
+      h(
+        'div',
+        { class: 'strip-figures' },
+        h('span', { class: 'strip-last num', text: '—' }),
+        h('span', { class: 'strip-change num', text: 'no source' }),
+      ),
+    )
+  }
+
   return h(
     'div',
     { class: 'market-strip', role: 'region', aria: { label: 'Market overview' } },
@@ -99,16 +145,20 @@ export function marketStrip(): HTMLElement {
         )
       }
 
+      // A symbol the provider could not answer keeps its place on the ribbon
+      // rather than vanishing from it. Dropping the tile would quietly shrink
+      // the row from nine readings to eight, and a reader who was watching
+      // small caps would simply stop seeing them without ever being told.
       const quotes = state.data
-      const ordered = ORDER.map((symbol) => quotes.find((q) => q.symbol === symbol)).filter(
-        (q): q is QuoteWithSpark => q !== undefined,
-      )
 
       return [
         state.error
           ? h('div', { class: 'strip-stale', title: state.error.message, text: 'stale' })
           : null,
-        ...ordered.map(cell),
+        ...ORDER.map((symbol) => {
+          const quote = quotes.find((q) => q.symbol === symbol)
+          return quote ? cell(quote) : missingCell(symbol)
+        }),
       ]
     },
   )

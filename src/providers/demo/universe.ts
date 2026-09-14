@@ -892,8 +892,8 @@ export const BENCHMARKS: readonly BenchmarkSeed[] = [
   },
   {
     symbol: 'NDX',
-    name: 'Nasdaq 100 Index',
-    shortName: 'NASDAQ',
+    name: 'Nasdaq-100 Index',
+    shortName: 'Nasdaq 100',
     assetClass: 'index',
     base: 20450,
     vol: 0.19,
@@ -922,7 +922,7 @@ export const BENCHMARKS: readonly BenchmarkSeed[] = [
   },
   {
     symbol: 'US10Y',
-    name: 'U.S. 10-Year Treasury Yield',
+    name: 'U.S. 10-Year Treasury Par Yield',
     shortName: '10Y Treasury',
     assetClass: 'rate',
     base: 4.18,
@@ -943,7 +943,7 @@ export const BENCHMARKS: readonly BenchmarkSeed[] = [
   },
   {
     symbol: 'CL',
-    name: 'WTI Crude Oil (front month)',
+    name: 'WTI Crude Oil — Cushing spot',
     shortName: 'WTI Crude',
     assetClass: 'commodity',
     base: 71.4,
@@ -954,7 +954,7 @@ export const BENCHMARKS: readonly BenchmarkSeed[] = [
   },
   {
     symbol: 'GC',
-    name: 'Gold (front month)',
+    name: 'Gold — LBMA PM auction price',
     shortName: 'Gold',
     assetClass: 'commodity',
     base: 2648,
@@ -965,20 +965,46 @@ export const BENCHMARKS: readonly BenchmarkSeed[] = [
   },
   {
     symbol: 'DXY',
-    name: 'U.S. Dollar Index',
-    shortName: 'DXY',
+    name: 'ICE U.S. Dollar Index',
+    shortName: 'Dollar (DXY)',
     assetClass: 'currency',
     base: 103.6,
     vol: 0.08,
     marketBeta: -0.22,
     decimals: 2,
   },
+  {
+    symbol: 'DTWEXBGS',
+    name: 'Nominal Broad U.S. Dollar Index',
+    shortName: 'Broad Dollar',
+    assetClass: 'currency',
+    base: 121.4,
+    vol: 0.07,
+    marketBeta: -0.2,
+    decimals: 2,
+  },
 ]
 
 export const BENCHMARK_BY_SYMBOL = new Map(BENCHMARKS.map((b) => [b.symbol, b]))
 
+/*
+ * These names are kept identical to `src/domain/instruments.ts` by a test.
+ * A reader switching between demo and live data must not see an instrument
+ * quietly rename itself — and the two files exist for different reasons, so
+ * nothing but a test stops them drifting apart.
+ */
+
 /** The market strip, in display order. */
 export const STRIP_SYMBOLS: readonly string[] = BENCHMARKS.map((b) => b.symbol)
+
+/**
+ * How many companies this application actually follows.
+ *
+ * Exported so the interface can name the universe rather than implying a
+ * bigger one. "The biggest gainer among 90 names we happen to track" and "the
+ * day's top gainer" are different claims, and only one of them is true here.
+ */
+export const TRACKED_COMPANY_COUNT: number = COMPANIES.length
 
 /** The equity index table on the home page. */
 export const INDEX_SYMBOLS: readonly string[] = ['SPX', 'NDX', 'DJI', 'RUT', 'VIX']

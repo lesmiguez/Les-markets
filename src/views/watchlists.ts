@@ -21,6 +21,7 @@ import { panel } from '../components/panel.ts'
 import { emptyState, errorState, skeletonRows } from '../components/states.ts'
 import { rangeBar } from '../components/value.ts'
 import { icon } from '../shell/icons.ts'
+import { observationNote, subLabel } from '../components/instrument.ts'
 
 const STATUS_OPTIONS: Array<{ id: ThesisStatus; label: string }> = [
   { id: 'none', label: '—' },
@@ -257,8 +258,15 @@ export function watchlistsView(): HTMLElement {
                     }),
                     h('span', {
                       class: 'ticker-sub truncate',
-                      text: funda?.profile.instrument.name ?? '',
+                      text: subLabel(entry.symbol, funda?.profile.instrument.name),
                     }),
+                    // What instant the row's figure describes, where it is not
+                    // "now". A fund's NAV and a stock's last trade look
+                    // identical in a table; only this says which is which.
+                    (() => {
+                      const note = observationNote(quotes.get(entry.symbol))
+                      return note ? h('span', { class: 'ticker-asof', text: note }) : null
+                    })(),
                   ),
                   h('td', { class: 'cell-num num', text: fmtPrice(quote?.last) }),
                   h('td', {

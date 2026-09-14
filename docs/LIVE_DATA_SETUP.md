@@ -111,28 +111,36 @@ A `✓` means it works. A `✗` prints what went wrong. The most common causes:
 **Real prices** appear on company pages, watchlists, your portfolio, and every
 price chart. Those are actual trades.
 
-**Some things stay marked `DEMO`, and this is deliberate.** The strip along the
-top — S&P 500, Nasdaq, Dow, VIX, oil, gold, the dollar, the 10-year — and the
-whole Market Pulse page (sector performance, the heat map, top movers, breadth)
-remain synthetic.
+**The strip along the top is real too, but it is yesterday's close.** The S&P
+500, Nasdaq 100, Dow, VIX, WTI crude, gold and the broad dollar index come from
+the Federal Reserve's FRED service using the same free key as the Macro screens
+— so they need no extra setup, and they are labelled `EOD` rather than `LIVE`.
 
-The reason is worth a paragraph, because otherwise it looks like something is
-broken.
+That distinction is worth understanding. FRED publishes a day's closing level
+on the *following* business morning. So while the market is open, the S&P tile
+shows Friday's close, and the move shown is Friday against Thursday. It is a
+true statement about a completed session, not a stale statement about today,
+and the tooltip says exactly that.
 
-Alpaca sells data on **stocks and funds**. It does not sell the S&P 500 index
-itself — that number is licensed by S&P Dow Jones, and the same is true of the
-Nasdaq-100, the Dow, the Russell 2000 and the VIX. There *is* a fund called SPY
-that tracks the S&P 500 closely, and a great many applications show SPY's price
-under the heading "S&P 500". They are not the same number. This one will not do
-that. Where the real thing is not available, the panel says `DEMO`.
+**Two tiles stay empty, showing a dash.** This is deliberate and permanent:
 
-The same goes for "Top Movers". A genuine top-movers list is drawn from
-thousands of stocks. This application follows 89 companies. The biggest riser
-among 89 is a real fact about a small list, not the day's top mover, and
-labelling it as one would be inventing a statistic.
+- **Russell 2000** — FTSE Russell stopped allowing FRED to carry its index
+  levels in 2019, and licenses them commercially. IWM is a fund that tracks the
+  Russell 2000; it is not the Russell 2000, so it is not shown under that name.
+- **Dollar (DXY)** — the ICE Dollar Index is licensed by ICE. The Federal
+  Reserve publishes its own dollar index, which is genuinely different: 26
+  currencies instead of six, reweighted every year instead of frozen since 1973,
+  sitting at a different level. That one *is* shown, under its own name, "Broad
+  Dollar" — not as a stand-in for DXY.
 
-`docs/ALPACA_MARKET_DATA.md` has the full list of what changes and what does
-not.
+**Market Pulse stays synthetic.** Sector performance, the heat map, breadth and
+the movers lists are claims about the whole US market, and no free source covers
+it: Alpaca's free tier has no screener and FRED publishes index levels rather
+than constituents. What could be computed is a ranking within the ~90 companies
+LES | Markets follows, which is a real fact about a small list and a false one
+about the market — so those panels name their universe and stay `DEMO`.
+
+`docs/ALPACA_MARKET_DATA.md` and `docs/DATA_DICTIONARY.md` have the full detail.
 
 ### About the feed label
 
@@ -160,10 +168,42 @@ we fetched it.
 
 ---
 
+## Mutual funds — Tiingo
+
+Only needed if you hold mutual funds — Fidelity index funds and the like.
+Everything else works without it.
+
+1. Register at **https://www.tiingo.com**. The free tier is enough.
+2. Copy the API token from your account page.
+3. In `.env`:
+   ```
+   TIINGO_API_KEY=your token here
+   ```
+4. Restart.
+
+A mutual fund works differently from a stock, and LES | Markets shows it
+differently. There is no continuous market in fund shares: the fund computes one
+price — its net asset value — after the close each business day, and every order
+placed that day executes at it. So a fund row shows the NAV and the date it was
+struck, and shows no intraday price, no bid or ask, no volume and no day range.
+Those are not missing; they do not exist.
+
+In your portfolio, a line under the totals tells you when any holding is
+NAV-priced. That matters most for Day P&L: in a portfolio holding both, that
+figure is your stocks' move since this morning plus your funds' move since the
+night before last.
+
+**Without a key, mutual funds show no price at all** rather than a made-up one —
+a fabricated NAV would make your portfolio total wrong by an amount you could
+not see. `docs/MUTUAL_FUNDS.md` explains the provider choice.
+
+---
+
 ## Economic data — FRED
 
-Free, instant, and makes the Macro section real: inflation, employment, GDP,
-rates and the rest.
+Free, instant, and does two jobs: it makes the Macro section real — inflation,
+employment, GDP, rates — **and** it supplies the index levels, VIX, oil and gold
+on the strip at the top of every screen.
 
 1. Create an account at **https://fredaccount.stlouisfed.org/apikeys** and
    request an API key. It is issued immediately.

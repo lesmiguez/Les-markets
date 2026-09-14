@@ -12,6 +12,7 @@ import { onCleanup, signal } from '../core/signal.ts'
 import { createResource } from '../core/async.ts'
 import { direction, fmtMoney, fmtMoneyCompact, fmtPct, fmtPrice } from '../core/format.ts'
 import { allocate, buildPositions, summarise } from '../calc/portfolio.ts'
+import { markConsistency, observationNote, subLabel } from '../components/instrument.ts'
 import type { AllocationSlice, Instrument, Position, Quote } from '../domain/types.ts'
 import { api } from '../providers/client.ts'
 import { store } from '../persistence/store.ts'
@@ -98,8 +99,13 @@ export function portfolioView(): HTMLElement {
       }),
     )
 
-  const summaryStrip = (positions: Position[]): HTMLElement => {
+  const summaryStrip = (positions: Position[], quotes: readonly Quote[]): HTMLElement => {
     const summary = summarise(positions)
+    // A portfolio holding both stocks and mutual funds has no single instant it
+    // is marked at, and a total printed without saying so implies one. Day P&L
+    // is where this bites hardest: a fund contributes yesterday's NAV move to a
+    // figure a reader will take as today's.
+    const consistency = markConsistency(quotes)
     // Total value is the figure someone opens this page to see. Everything else
     // is context for it, and is sized accordingly.
     const cell = (label: string, value: string, cls = '', hero = false): HTMLElement =>
@@ -112,20 +118,25 @@ export function portfolioView(): HTMLElement {
 
     return h(
       'div',
-      { class: 'pf-summary-strip' },
-      cell('Total value', fmtMoney(summary.totalValue, { decimals: 0 }), '', true),
-      cell(
-        'Day P&L',
-        `${fmtMoney(summary.dayPnl, { signed: true, decimals: 0 })}  ${fmtPct(summary.dayPnlPct)}`,
-        summary.dayPnl >= 0 ? 'up' : 'down',
+      { class: 'pf-summary-block' },
+      h(
+        'div',
+        { class: 'pf-summary-strip' },
+        cell('Total value', fmtMoney(summary.totalValue, { decimals: 0 }), '', true),
+        cell(
+          'Day P&L',
+          `${fmtMoney(summary.dayPnl, { signed: true, decimals: 0 })}  ${fmtPct(summary.dayPnlPct)}`,
+          summary.dayPnl >= 0 ? 'up' : 'down',
+        ),
+        cell(
+          'Total gain / loss',
+          `${fmtMoney(summary.totalGainLoss, { signed: true, decimals: 0 })}  ${fmtPct(summary.totalGainLossPct)}`,
+          summary.totalGainLoss >= 0 ? 'up' : 'down',
+        ),
+        cell('Cost basis', fmtMoney(summary.totalCost, { decimals: 0 })),
+        cell('Positions', String(summary.positionCount)),
       ),
-      cell(
-        'Total gain / loss',
-        `${fmtMoney(summary.totalGainLoss, { signed: true, decimals: 0 })}  ${fmtPct(summary.totalGainLossPct)}`,
-        summary.totalGainLoss >= 0 ? 'up' : 'down',
-      ),
-      cell('Cost basis', fmtMoney(summary.totalCost, { decimals: 0 })),
-      cell('Positions', String(summary.positionCount)),
+      consistency ? h('p', { class: 'pf-mark-note', text: consistency.note }) : null,
     )
   }
 
@@ -173,7 +184,10 @@ export function portfolioView(): HTMLElement {
     )
   }
 
-  const positionsTable = (positions: Position[]): HTMLElement =>
+  // Quotes are threaded through rather than folded into `Position`, which is a
+  // calculation result and deliberately carries no provenance: the moment it
+  // did, a caller could read a price off it without the claim attached to it.
+  const positionsTable = (positions: Position[], quotes: Map<string, Quote>): HTMLElement =>
     h(
       'div',
       { class: 'table-scroll' },
@@ -207,7 +221,13 @@ export function portfolioView(): HTMLElement {
                 'td',
                 { class: 'cell-symbol' },
                 h('a', { class: 'ticker', attr: { href: `/company/${p.symbol}` }, text: p.symbol }),
-                h('span', { class: 'ticker-sub truncate', text: p.name }),
+                h('span', { class: 'ticker-sub truncate', text: subLabel(p.symbol, p.name) }),
+                // A fund marked at yesterday's NAV sitting beside a stock
+                // marked seconds ago is the case this line exists for.
+                (() => {
+                  const note = observationNote(quotes.get(p.symbol))
+                  return note ? h('span', { class: 'ticker-asof', text: note }) : null
+                })(),
               ),
               h('td', {
                 class: 'cell-num num',
@@ -293,7 +313,12 @@ export function portfolioView(): HTMLElement {
           instruments: new Map(state.data.instruments.map((i) => [i.symbol, i])),
         })
 
-        return h('div', { class: 'pf-body' }, summaryStrip(positions), positionsTable(positions))
+        return h(
+          'div',
+          { class: 'pf-body' },
+          summaryStrip(positions, state.data.quotes),
+          positionsTable(positions, new Map(state.data.quotes.map((q) => [q.symbol, q]))),
+        )
       },
     ),
 

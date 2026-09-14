@@ -12,12 +12,30 @@ import type { DataPoint, Provenance } from './provenance.ts'
 // Instruments
 // -----------------------------------------------------------------------------
 
+/**
+ * What kind of thing an instrument is.
+ *
+ * This is not a cosmetic label. It decides which provider is asked, what a
+ * "price" even means for the instrument, and what the interface is allowed to
+ * display beside it — a mutual fund has no intraday volume, an index has no
+ * bid, and a fund that tracks an index is not that index. Everything in
+ * `src/domain/instruments.ts` keys off this.
+ */
 export type AssetClass =
+  /** A listed company's common stock. */
   | 'equity'
-  | 'index'
+  /** An exchange-traded fund. Trades continuously; is not the thing it tracks. */
   | 'etf'
+  /** An open-end mutual fund. Priced once a business day at NAV. */
+  | 'mutual_fund'
+  /** A published index level. Not tradable, and not an ETF on the same theme. */
+  | 'index'
+  /** A volatility index — an index, but read so differently it routes apart. */
+  | 'volatility'
+  /** A yield or policy rate, quoted in percent. */
   | 'rate'
   | 'commodity'
+  /** An exchange rate or a currency index. */
   | 'currency'
   | 'crypto'
   | 'cash'

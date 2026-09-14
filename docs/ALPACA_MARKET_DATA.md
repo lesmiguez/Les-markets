@@ -48,7 +48,7 @@ Several prominent parts of the interface stay marked `DEMO` **on purpose**.
 
 | Where | Why |
 | --- | --- |
-| The market ribbon (S&P 500, Nasdaq-100, Dow, Russell 2000, VIX, WTI, gold, dollar index, 10-year) | Every one of these is an index, a future, a rate or a currency. Alpaca carries none of them |
+| The market ribbon | Every tile is an index, a fixing, a rate or a currency, and Alpaca carries none of them. **These are no longer demo**: as of Phase 2B they come from FRED and the Treasury as `EOD` observations, or report no source at all. See [DATA_DICTIONARY.md](DATA_DICTIONARY.md) §6 and §9 |
 | Market Pulse — breadth, sector performance, the heat map, top movers | These are claims about the whole market. This application follows 89 companies. The biggest riser among 89 names is not the day's top mover, and presenting it as one would be inventing a statistic |
 | Today's Read | It narrates the market, using the figures above. Mixing a real AAPL print into a paragraph about a synthetic S&P move would produce a paragraph that is true in one clause and false in the next |
 
@@ -60,9 +60,14 @@ common way a market application starts lying, and it is refused explicitly:
 `RUT`, `DJI`, `VIX`, `CL`, `GC`, `US10Y` and `DXY` by name and sends them to
 the demo engine whatever Alpaca would have answered.
 
-Getting these genuinely live needs index data licensed from S&P Dow Jones,
-Nasdaq, FTSE Russell and CBOE, or a vendor that resells it. That is a
-different provider, not a different query.
+Getting these genuinely *live* needs index data licensed from S&P Dow Jones,
+Nasdaq, FTSE Russell and CBOE, or a vendor that resells it. That is a different
+provider, not a different query. What Phase 2B added instead is the published
+daily close of most of them, free, through FRED — a real `EOD` observation
+rather than a synthetic live one.
+
+Mutual funds are likewise outside Alpaca entirely; they are priced at NAV by a
+separate route. See [MUTUAL_FUNDS.md](MUTUAL_FUNDS.md).
 
 ---
 

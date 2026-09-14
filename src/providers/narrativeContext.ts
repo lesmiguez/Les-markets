@@ -19,11 +19,17 @@ import type {
   NarrativeContext,
   NewsProvider,
 } from './types.ts'
+import { RIBBON_SYMBOLS } from '../domain/instruments.ts'
 
-/** The instruments the briefing is grounded on. */
-const STRIP = ['SPX', 'NDX', 'RUT', 'DJI', 'VIX', 'CL', 'GC', 'DXY', 'US10Y'] as const
+/**
+ * The instruments the briefing is grounded on — the ribbon, exactly.
+ *
+ * Taken from the registry rather than re-listed, so the briefing can never
+ * describe a market the ribbon above it is not showing.
+ */
+const STRIP = RIBBON_SYMBOLS
 const INDICES = new Set(['SPX', 'NDX', 'RUT', 'DJI', 'VIX'])
-const COMMODITIES = new Set(['CL', 'GC', 'DXY'])
+const COMMODITIES = new Set(['CL', 'GC', 'DXY', 'DTWEXBGS'])
 
 export interface NarrativeSources {
   market: MarketDataProvider

@@ -86,6 +86,7 @@ export function loadConfig(root: string): ServerConfig {
       ...(env['SEC_USER_AGENT'] ? { secUserAgent: env['SEC_USER_AGENT'] } : {}),
       ...(env['ALPACA_API_KEY_ID'] ? { alpacaKeyId: env['ALPACA_API_KEY_ID'] } : {}),
       ...(env['ALPACA_API_SECRET_KEY'] ? { alpacaSecretKey: env['ALPACA_API_SECRET_KEY'] } : {}),
+      ...(env['TIINGO_API_KEY'] ? { tiingoApiKey: env['TIINGO_API_KEY'] } : {}),
       ...(env['ANTHROPIC_API_KEY'] ? { anthropicApiKey: env['ANTHROPIC_API_KEY'] } : {}),
       ...(env['MARKET_DATA_VENDOR'] ? { marketVendor: env['MARKET_DATA_VENDOR'] } : {}),
       ...(env['FUNDAMENTALS_VENDOR'] ? { fundamentalsVendor: env['FUNDAMENTALS_VENDOR'] } : {}),
@@ -108,6 +109,10 @@ export function loadConfig(root: string): ServerConfig {
       ...(env['CACHE_TTL_FUNDAMENTALS']
         ? { fundamentals: num(env['CACHE_TTL_FUNDAMENTALS'], 21600) }
         : {}),
+      ...(env['CACHE_TTL_NAV'] ? { nav: num(env['CACHE_TTL_NAV'], 3600) } : {}),
+      ...(env['CACHE_TTL_REFERENCE_PRICE']
+        ? { referencePrice: num(env['CACHE_TTL_REFERENCE_PRICE'], 1800) }
+        : {}),
     } satisfies FreshnessOverrides,
   }
 }
@@ -120,6 +125,7 @@ export function secretsPresent(root: string): Record<string, boolean> {
     SEC_USER_AGENT: Boolean(env['SEC_USER_AGENT']),
     ALPACA_API_KEY_ID: Boolean(env['ALPACA_API_KEY_ID']),
     ALPACA_API_SECRET_KEY: Boolean(env['ALPACA_API_SECRET_KEY']),
+    TIINGO_API_KEY: Boolean(env['TIINGO_API_KEY']),
     ANTHROPIC_API_KEY: Boolean(env['ANTHROPIC_API_KEY']),
     MARKET_DATA_API_KEY: Boolean(env['MARKET_DATA_API_KEY']),
     FUNDAMENTALS_API_KEY: Boolean(env['FUNDAMENTALS_API_KEY']),

@@ -167,6 +167,7 @@ export function assertNoSecrets(text, label) {
     ['data.sec.gov', 'the SEC data host'],
     ['home.treasury.gov', 'the Treasury file host'],
     ['data.alpaca.markets', 'the Alpaca market-data host'],
+    ['api.tiingo.com', 'the Tiingo NAV host'],
     ['APCA-API-KEY-ID', "Alpaca's credential header"],
     ['APCA-API-SECRET-KEY', "Alpaca's credential header"],
     ['company_tickers.json', "the SEC's ticker index"],

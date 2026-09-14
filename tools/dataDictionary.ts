@@ -22,6 +22,12 @@ import {
 import { TENOR_YEARS, TREASURY_TENORS, type MacroCategory } from '../src/domain/types.ts'
 import { CONCEPT_RULES } from '../src/providers/live/secConcepts.ts'
 import { FEEDS, preferredFeed, createEntitlementState } from '../src/providers/live/alpacaFeed.ts'
+import {
+  INSTRUMENTS,
+  RIBBON_SYMBOLS,
+  describe as describeInstrument,
+} from '../src/domain/instruments.ts'
+import { HISTORY_LIMIT_YEARS, SERIES_ATTRIBUTION } from '../src/providers/live/fredMarket.ts'
 import { BAR_POLICY } from '../src/providers/live/alpacaNormalise.ts'
 import { freshnessPolicies, macroSeriesTtl } from '../server/freshness.ts'
 
@@ -176,6 +182,53 @@ export function renderDataDictionary(): string {
       ([tf, policy]) =>
         `| ${tf} | ${policy.timeframe} | ${policy.lookbackDays} days | \`${policy.intent}\` |`,
     )
+    .join('\n')
+
+  const ROUTE_LABEL: Record<string, string> = {
+    alpaca: 'Alpaca',
+    fred: 'FRED',
+    nav: 'NAV provider',
+    treasury: 'U.S. Treasury',
+    demo: 'Demo engine',
+    unavailable: '—',
+  }
+  const BEHAVIOUR_LABEL: Record<string, string> = {
+    continuous: 'Continuous last sale',
+    nav: 'NAV, once per business day',
+    daily_reference: 'Published daily level',
+  }
+
+  const ribbonRows = RIBBON_SYMBOLS.map((symbol) => {
+    const d = describeInstrument(symbol)
+    if (!d) return `| ${symbol} | — | — | — | — |`
+    const provenance =
+      d.route === 'unavailable'
+        ? '`DEMO` / unavailable'
+        : d.route === 'alpaca'
+          ? '`LIVE · IEX` in session, `EOD · IEX` after'
+          : `\`EOD · ${SERIES_ATTRIBUTION[d.providerSymbol ?? ''] ?? 'U.S. Treasury'}\``
+    return `| ${cell(d.shortName)} | \`${d.symbol}\` | ${cell(d.definition)} | ${ROUTE_LABEL[d.route]}${d.providerSymbol && d.route === 'fred' ? ` \`${d.providerSymbol}\`` : ''} | ${provenance} |`
+  }).join('\n')
+
+  const instrumentRows = INSTRUMENTS.map(
+    (d) =>
+      `| \`${d.symbol}\` | ${cell(d.name)} | ${d.assetClass} | ${BEHAVIOUR_LABEL[d.quoteBehaviour]} | ${ROUTE_LABEL[d.route]} | ${d.providerSymbol ? `\`${d.providerSymbol}\`` : '—'} |`,
+  ).join('\n')
+
+  const notSameRows = INSTRUMENTS.filter((d) => d.notTheSameAs)
+    .map((d) => `| ${cell(d.shortName)} | ${cell(d.notTheSameAs as string)} |`)
+    .join('\n')
+
+  const unavailableRows = INSTRUMENTS.filter((d) => d.route === 'unavailable')
+    .map((d) => `| ${cell(d.name)} | ${cell(d.unavailableReason as string)} |`)
+    .join('\n')
+
+  const fredMarketRows = INSTRUMENTS.filter((d) => d.route === 'fred')
+    .map((d) => {
+      const id = d.providerSymbol as string
+      const limit = HISTORY_LIMIT_YEARS[id]
+      return `| \`${id}\` | ${cell(d.name)} | ${cell(SERIES_ATTRIBUTION[id] ?? 'Federal Reserve Bank of St. Louis')} | ${limit ? `${limit} years` : 'Full series'} |`
+    })
     .join('\n')
 
   const macroFreshnessRows = (['daily', 'weekly', 'monthly', 'quarterly'] as const)
@@ -443,7 +496,108 @@ synthetic and labelled \`DEMO\`.
 
 ---
 
-## 6. Freshness
+## 6. Index levels, volatility and reference prices — FRED
+
+FRED is not a market-data vendor and this section does not pretend otherwise.
+What it supplies is the **published daily close** of a handful of series that
+are otherwise licensed and expensive. Every figure sourced here is \`EOD\`:
+there is no code path that produces \`live\`, no market session is attached
+(a London gold auction does not happen inside a Nasdaq session), and \`asOf\`
+is the date FRED reports rather than the date we asked.
+
+FRED posts a session's close on the **following business morning**. During
+Monday's session the newest S&P observation is Friday's close, and the change
+shown is Friday-against-Thursday — a true statement about a completed session,
+not a stale statement about today. The provenance note says so in as many words.
+
+| Series | Instrument | Published by | History available |
+| --- | --- | --- | --- |
+${fredMarketRows}
+
+The originating agency is named rather than FRED alone: the S&P 500 is S&P Dow
+Jones Indices' product and attributing it to the Federal Reserve Bank of St.
+Louis would be wrong in a way that matters. Where a licence caps how much
+history FRED may redistribute, the chart says so rather than leaving a reader
+to conclude the index began in that year.
+
+---
+
+## 7. Mutual fund NAV
+
+A mutual fund is not a stock with a slower ticker. It has no continuous market,
+no bid, no ask, no intraday high, and no volume in the sense a stock has one;
+orders placed during the day all execute at the same price, the NAV struck after
+the close from the fund's own holdings.
+
+So a NAV observation carries only a level, a change against the previous NAV,
+and the date it was struck. \`open\`, \`high\`, \`low\`, \`volume\` and
+\`dayRange\` are absent rather than zero — they do not exist, and a zero would
+suggest a failed fetch. Quality is \`eod\`, and there is no feed and no session.
+
+The published (unadjusted) close is used rather than the distribution-adjusted
+one: \`adjClose\` is right for computing a total return and wrong for
+answering "what was the NAV on Tuesday", which is the number the fund published
+and a brokerage statement shows.
+
+**The provider is Tiingo**, and it is unconfigured by default. Without
+\`TIINGO_API_KEY\` mutual funds report no price at all. That is deliberate: the
+demo engine has no mutual fund universe, and inventing a NAV for a fund someone
+actually holds would produce a portfolio total wrong by an amount nobody could
+see. \`docs/MUTUAL_FUNDS.md\` records the providers considered and why.
+
+---
+
+## 8. Instrument routing
+
+LES | Markets decides what an instrument *is* before asking anyone what it is
+worth. Routing is deterministic and total: every symbol resolves to exactly one
+provider, decided by its class, with no "try the next source" fallthrough.
+
+That ordering is the load-bearing part. An equity API answers for \`SPY\`,
+\`DIA\` and \`GLD\` perfectly happily, and a router that discovered its source
+by trying providers in turn would serve those answers under the labels
+"S&P 500", "Dow Jones" and "Gold". Classifying first makes the refusal a
+property of the symbol rather than an accident of which call failed.
+
+| Symbol | Instrument | Class | What a price means | Route | Provider id |
+| --- | --- | --- | --- | --- | --- |
+${instrumentRows}
+
+Symbols not listed are classified by convention: five letters ending in X is a
+US mutual fund ticker (FXAIX, FSKAX, VTSAX) and routes to the NAV provider;
+anything else matching a US listing pattern is treated as a stock or ETF and
+routes to Alpaca. A symbol matching neither is refused rather than assumed.
+
+### What each instrument is not
+
+The substitutions below are all *nearly* right, which is what makes them
+dangerous — nothing looks wrong. Each is refused by name.
+
+| Instrument | Is not |
+| --- | --- |
+${notSameRows}
+
+### Deliberate gaps
+
+| Instrument | Why there is no source |
+| --- | --- |
+${unavailableRows}
+
+An unavailable instrument keeps its place on the ribbon and in tables, showing
+an em dash with the reason on hover. Dropping the tile would quietly narrow what
+a reader believes they are watching.
+
+---
+
+## 9. The market ribbon, instrument by instrument
+
+| Tile | Symbol | What it actually is | Source | Provenance shown |
+| --- | --- | --- | --- | --- |
+${ribbonRows}
+
+---
+
+## 10. Freshness
 
 How long a retrieved value may be served before it is fetched again. The
 governing question is not how fresh would be nice, but **how often does the
@@ -463,12 +617,18 @@ that slot was in, when it was retrieved, and when it expires.
 
 ---
 
-## 7. What is not here
+## 11. What is not here
 
-News and AI commentary are served by the demo engine in this build, as are
-index levels, futures, FX and every market-wide statistic — see §5. All of them
-are labelled \`DEMO\` wherever they appear. They are not documented in this file
-because nothing in them is an observation of the world. See
-\`docs/DATA_PROVIDERS.md\` for what each slot would need to go live.
+News and AI commentary are served by the demo engine in this build, and so is
+every market-wide statistic — breadth, sector performance, the heat map and
+"top movers". No configured source covers the US market: Alpaca's free tier has
+no screener and FRED publishes index levels rather than constituents. What
+could be computed from the instruments that *are* covered is a statistic about
+the companies this application follows, which is a different thing wearing the
+same name, so those panels name their universe and stay \`DEMO\`.
+
+Also absent: the Russell 2000 and the ICE U.S. Dollar Index, for the licensing
+reasons in §8. See \`docs/DATA_PROVIDERS.md\` for what each slot would need to
+go live.
 `
 }
