@@ -361,7 +361,14 @@ async function checkReferencePrices() {
         `${seriesId} has no attribution — it would be credited to FRED rather than its publisher`,
       )
     } catch (err) {
-      failures.push(`${seriesId}: ${err instanceof Error ? err.message : String(err)}`)
+      const message = err instanceof Error ? err.message : String(err)
+      // FRED answers 400, not 404, for a series id it does not hold — which is
+      // how a withdrawn series looks. Saying so turns a puzzling status code
+      // into an actionable one.
+      const hint = message.includes('400')
+        ? ' (FRED returns 400 for a series that does not exist — it may have been withdrawn by its publisher)'
+        : ''
+      failures.push(`${seriesId}: ${message}${hint}`)
     }
   }
 
@@ -384,30 +391,50 @@ async function checkNav() {
   const provider = new NavProvider(env.TIINGO_API_KEY)
 
   // Three Fidelity index funds. Examples, not holdings.
+  //
+  // Probed one at a time rather than through `quotes`, which settles its
+  // symbols independently and is therefore silent about *why* a fund produced
+  // nothing. "None of them returned a NAV" is not a diagnosis; the HTTP status
+  // and Tiingo's own sentence are.
   const symbols = ['FXAIX', 'FSKAX', 'FZROX']
-  const quotes = await provider.quotes(symbols)
-  assert(quotes.length > 0, `none of ${symbols.join(', ')} returned a NAV`)
+  const ok = []
+  const failures = []
 
-  const reports = []
-  for (const quote of quotes) {
-    const date = quote.provenance.asOf.slice(0, 10)
-    assert(quote.provenance.quality === 'eod', `${quote.symbol} is not marked EOD`)
-    assert(!quote.provenance.feed, `${quote.symbol} carries a feed label; a fund has no venue`)
-    assert(!quote.provenance.session, `${quote.symbol} carries a market session`)
-    // The fields a fund does not have must be absent rather than zero.
-    for (const field of ['open', 'high', 'low', 'volume', 'dayRange']) {
-      assert(
-        quote[field] === undefined,
-        `${quote.symbol} reports ${field}, which a once-daily NAV does not have`,
-      )
+  for (const symbol of symbols) {
+    try {
+      const { quote, observations } = await provider.probe(symbol)
+      const date = quote.provenance.asOf.slice(0, 10)
+
+      assert(quote.provenance.quality === 'eod', `${symbol} is not marked EOD`)
+      assert(!quote.provenance.feed, `${symbol} carries a feed label; a fund has no venue`)
+      assert(!quote.provenance.session, `${symbol} carries a market session`)
+      // The fields a fund does not have must be absent rather than zero.
+      for (const field of ['open', 'high', 'low', 'volume', 'dayRange']) {
+        assert(
+          quote[field] === undefined,
+          `${symbol} reports ${field}, which a once-daily NAV does not have`,
+        )
+      }
+
+      ok.push(`${symbol} ${quote.last.toFixed(2)} NAV ${date} (${observations} rows)`)
+    } catch (err) {
+      const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : 'error'
+      failures.push(`${symbol}: [${code}] ${err instanceof Error ? err.message : String(err)}`)
     }
-    reports.push(`${quote.symbol} ${quote.last.toFixed(2)} NAV ${date}`)
   }
 
-  const missing = symbols.filter((s) => !quotes.some((q) => q.symbol === s))
+  if (ok.length === 0) {
+    // Every fund failed. Report the reasons rather than the count — this is the
+    // line that tells the owner whether the plan, the coverage or the key is
+    // the problem.
+    throw new Error(
+      `no fund returned a NAV. ${failures.join(' | ')} — if these are entitlement or coverage refusals, see docs/MUTUAL_FUNDS.md for the replacement-provider path.`,
+    )
+  }
+
   return (
-    `EOD NAV, ${quotes.length}/${symbols.length} covered — ${reports.join(', ')}` +
-    (missing.length > 0 ? ` (not covered: ${missing.join(', ')})` : '')
+    `EOD NAV, ${ok.length}/${symbols.length} priced — ${ok.join(', ')}` +
+    (failures.length > 0 ? ` | not priced: ${failures.join(' | ')}` : '')
   )
 }
 

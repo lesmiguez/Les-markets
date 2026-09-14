@@ -60,8 +60,23 @@ export const SERIES_ATTRIBUTION: Record<string, string> = {
   NASDAQCOM: 'Nasdaq OMX Group',
   VIXCLS: 'CBOE',
   DCOILWTICO: 'U.S. Energy Information Administration',
-  GOLDPMGBD228NLBM: 'ICE Benchmark Administration (LBMA Gold Price)',
   DTWEXBGS: 'Board of Governors of the Federal Reserve System',
+}
+
+/**
+ * Series this adapter used to carry and no longer can.
+ *
+ * Kept as a record rather than deleted, because the useful fact is not that the
+ * identifier is absent from a table — it is *why*, and that a future reader
+ * should not add it back. FRED answers HTTP 400 for a series id it does not
+ * hold, which is what live verification caught.
+ */
+export const WITHDRAWN_SERIES: Record<string, string> = {
+  GOLDPMGBD228NLBM:
+    'LBMA Gold Price PM. ICE Benchmark Administration withdrew its data from FRED — the daily series in January 2022, the remaining history in March 2025. FRED returns HTTP 400 for it. No FRED series replaces it at daily frequency.',
+  GOLDAMGBD228NLBM: 'LBMA Gold Price AM. Withdrawn alongside the PM auction series.',
+  RU2000PR:
+    'Russell 2000. FTSE Russell withdrew all 36 Russell series from FRED on 4 October 2019.',
 }
 
 /**

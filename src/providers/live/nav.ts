@@ -180,6 +180,15 @@ export class NavProvider {
   private readonly apiKey: string
   private readonly limiter = new RateLimiter(REQUESTS_PER_SECOND)
   private readonly inFlight = new Map<string, Promise<NavObservation[]>>()
+  /**
+   * Why each fund last failed.
+   *
+   * `quotes` settles its symbols independently so one uncovered fund does not
+   * empty a watchlist — which is right, and which used to mean the reason was
+   * discarded along with the rejection. A row that shows no NAV has to be able
+   * to say why, and "none of them returned a NAV" is not a diagnosis.
+   */
+  private readonly failures = new Map<string, string>()
 
   constructor(apiKey: string) {
     if (!apiKey) {
@@ -208,18 +217,64 @@ export class NavProvider {
     }
   }
 
+  /** Why this fund has no NAV, if it was asked for and refused. */
+  lastFailure(symbol: string): string | undefined {
+    return this.failures.get(symbol.toUpperCase())
+  }
+
   async quotes(symbols: readonly string[]): Promise<Quote[]> {
     const retrievedAt = new Date().toISOString()
-    const settled = await Promise.allSettled(
+    const settled = await Promise.all(
       symbols.map(async (symbol) => {
         const definition = describe(symbol)
         if (!definition) return null
-        // Eight days covers a long holiday weekend and still finds a prior NAV.
-        const observations = await this.history(definition.symbol, 8)
-        return toNavQuote(definition, observations, retrievedAt)
+        try {
+          // Eight days covers a long holiday weekend and still finds a prior NAV.
+          const observations = await this.history(definition.symbol, 8)
+          this.failures.delete(definition.symbol)
+          return toNavQuote(definition, observations, retrievedAt)
+        } catch (err) {
+          this.failures.set(definition.symbol, err instanceof Error ? err.message : String(err))
+          return null
+        }
       }),
     )
-    return settled.flatMap((r) => (r.status === 'fulfilled' && r.value !== null ? [r.value] : []))
+    return settled.filter((q): q is Quote => q !== null)
+  }
+
+  /**
+   * One fund, with nothing swallowed.
+   *
+   * `quotes` is deliberately forgiving because a watchlist should survive one
+   * bad symbol. Diagnosis needs the opposite: the exact status, and Tiingo's
+   * own sentence about it. This is what `npm run verify:live` calls, and it is
+   * the only path that lets an owner find out whether a fund is uncovered,
+   * outside their plan, or merely absent from the window.
+   */
+  async probe(symbol: string): Promise<{ quote: Quote; observations: number }> {
+    const definition = describe(symbol)
+    if (!definition) {
+      throw new ProviderError({
+        code: 'unsupported',
+        message: `${symbol} is not a symbol LES Markets classifies as a mutual fund.`,
+        provider: NAV_PROVIDER_NAME,
+        retryable: false,
+      })
+    }
+
+    const retrievedAt = new Date().toISOString()
+    const observations = await this.history(definition.symbol, 8)
+    const quote = toNavQuote(definition, observations, retrievedAt)
+    if (!quote) {
+      throw new ProviderError({
+        code: 'single_observation',
+        message: `Tiingo returned only ${observations.length} NAV row(s) for ${definition.symbol}; a change needs two.`,
+        provider: NAV_PROVIDER_NAME,
+        impact: 'This fund shows no NAV rather than a change of zero.',
+        retryable: false,
+      })
+    }
+    return { quote, observations: observations.length }
   }
 
   /**
@@ -288,13 +343,15 @@ export class NavProvider {
 
     // Calendar days, padded for weekends and holidays: a request for eight
     // trading days that asked for eight calendar days would come back short
-    // over a long weekend.
-    const start = new Date(Date.now() - Math.ceil(days * 1.6) * 86_400_000)
+    // over a long weekend. The padding is generous because the cost of asking
+    // for too much is a few extra rows, and the cost of asking for too little
+    // is an empty response that looks like missing coverage.
+    const startDate = new Date(Date.now() - Math.ceil(days * 2) * 86_400_000)
       .toISOString()
       .slice(0, 10)
 
     const url = new URL(`${BASE}/daily/${encodeURIComponent(symbol.toLowerCase())}/prices`)
-    url.searchParams.set('startDate', start)
+    url.searchParams.set('startDate', startDate)
     url.searchParams.set('format', 'json')
 
     const controller = new AbortController()
@@ -327,7 +384,45 @@ export class NavProvider {
     }
 
     if (!response.ok) throw await this.describeFailure(response, symbol)
-    return parseNav((await response.json()) as TiingoDailyRow[])
+
+    const observations = parseNav((await response.json()) as TiingoDailyRow[])
+
+    // An empty 200 is its own failure, and used to be invisible: the array
+    // parsed to nothing, the quote came back null, and the fund simply vanished
+    // from the watchlist with no error anywhere. Tiingo answers this way for a
+    // ticker it recognises but holds no rows for in the window — which is a
+    // different problem from a 404, and the two need telling apart.
+    if (observations.length === 0) {
+      throw new ProviderError({
+        code: 'no_data',
+        message: `Tiingo returned no NAV rows for ${symbol.toUpperCase()} since ${startDate}. The ticker was accepted, so this is a coverage or date-window problem rather than an unknown symbol.`,
+        provider: NAV_PROVIDER_NAME,
+        impact: 'This fund shows no NAV rather than an estimated one.',
+        retryable: false,
+      })
+    }
+
+    return observations
+  }
+
+  /**
+   * What Tiingo said, as opposed to what we inferred from the status code.
+   *
+   * Tiingo returns its own explanation in a JSON `detail` or `message` field,
+   * and that sentence is usually the whole answer — "not permitted on your
+   * current plan" and "ticker not found" arrive under the same status on
+   * different days. Discarding it, which this adapter used to do, turned every
+   * diagnosis into guesswork.
+   */
+  private explain(body: string): string {
+    try {
+      const parsed = JSON.parse(body) as { detail?: unknown; message?: unknown; error?: unknown }
+      const said = parsed.detail ?? parsed.message ?? parsed.error
+      if (typeof said === 'string' && said.trim().length > 0) return said.trim()
+    } catch {
+      // Not JSON. The raw text is still better than nothing.
+    }
+    return body.trim()
   }
 
   /**
@@ -337,14 +432,33 @@ export class NavProvider {
    * owner must fix — and "this fund is not covered", which is a fact about the
    * symbol and not a fault. Reporting the second as an outage would send
    * someone looking for a problem in their configuration.
+   *
+   * Every branch carries Tiingo's own words through. A 403 can mean a rejected
+   * key *or* an endpoint the plan does not include, and those need opposite
+   * responses; only the body distinguishes them.
    */
   private async describeFailure(response: Response, symbol: string): Promise<ProviderError> {
-    const body = scrub((await response.text().catch(() => '')).slice(0, 300), [this.apiKey])
+    const raw = scrub((await response.text().catch(() => '')).slice(0, 400), [this.apiKey])
+    const said = this.explain(raw)
+    const suffix = said ? ` Tiingo said: "${said}"` : ''
 
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       return new ProviderError({
         code: 'bad_credentials',
-        message: 'Tiingo rejected the credentials. Check TIINGO_API_KEY in .env.',
+        message: `Tiingo rejected the credentials. Check TIINGO_API_KEY in .env.${suffix}`,
+        provider: NAV_PROVIDER_NAME,
+        impact: 'Mutual funds report no price rather than a fabricated one.',
+        retryable: false,
+      })
+    }
+
+    if (response.status === 403) {
+      // Deliberately not called "bad credentials". A 403 on a key that works
+      // elsewhere means the plan does not cover this request, and telling the
+      // owner to check their key would send them to fix something that is fine.
+      return new ProviderError({
+        code: 'not_permitted',
+        message: `Tiingo refused ${symbol.toUpperCase()} with 403. The key was accepted but this request is not permitted — usually a plan or entitlement limit rather than a wrong key.${suffix}`,
         provider: NAV_PROVIDER_NAME,
         impact: 'Mutual funds report no price rather than a fabricated one.',
         retryable: false,
@@ -354,7 +468,7 @@ export class NavProvider {
     if (response.status === 404) {
       return new ProviderError({
         code: 'not_covered',
-        message: `${symbol.toUpperCase()} is not in Tiingo's mutual fund coverage.`,
+        message: `${symbol.toUpperCase()} is not in Tiingo's coverage.${suffix}`,
         provider: NAV_PROVIDER_NAME,
         impact: 'This fund shows no NAV rather than an estimated one.',
         retryable: false,
@@ -364,8 +478,7 @@ export class NavProvider {
     if (response.status === 429) {
       return new ProviderError({
         code: 'rate_limited',
-        message:
-          "Tiingo's request allowance is exhausted. NAV updates once a day, so the cached value remains correct.",
+        message: `Tiingo's request allowance is exhausted. NAV updates once a day, so the cached value remains correct.${suffix}`,
         provider: NAV_PROVIDER_NAME,
         impact: 'The last retrieved NAV is served until the allowance resets.',
         retryable: true,
@@ -374,7 +487,7 @@ export class NavProvider {
 
     return new ProviderError({
       code: `http_${response.status}`,
-      message: scrub(`Tiingo returned ${response.status}. ${body}`, [this.apiKey]),
+      message: `Tiingo returned ${response.status}.${suffix || ` ${raw}`}`,
       provider: NAV_PROVIDER_NAME,
       impact: 'Mutual fund NAV cannot be refreshed.',
       retryable: response.status >= 500,

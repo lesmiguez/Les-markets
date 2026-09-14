@@ -112,9 +112,9 @@ A `✓` means it works. A `✗` prints what went wrong. The most common causes:
 price chart. Those are actual trades.
 
 **The strip along the top is real too, but it is yesterday's close.** The S&P
-500, Nasdaq 100, Dow, VIX, WTI crude, gold and the broad dollar index come from
-the Federal Reserve's FRED service using the same free key as the Macro screens
-— so they need no extra setup, and they are labelled `EOD` rather than `LIVE`.
+500, Nasdaq 100, Dow, VIX, WTI crude and the broad dollar index come from the
+Federal Reserve's FRED service using the same free key as the Macro screens —
+so they need no extra setup, and they are labelled `EOD` rather than `LIVE`.
 
 That distinction is worth understanding. FRED publishes a day's closing level
 on the *following* business morning. So while the market is open, the S&P tile
@@ -122,11 +122,15 @@ shows Friday's close, and the move shown is Friday against Thursday. It is a
 true statement about a completed session, not a stale statement about today,
 and the tooltip says exactly that.
 
-**Two tiles stay empty, showing a dash.** This is deliberate and permanent:
+**Three tiles stay empty, showing a dash.** This is deliberate and permanent:
 
 - **Russell 2000** — FTSE Russell stopped allowing FRED to carry its index
   levels in 2019, and licenses them commercially. IWM is a fund that tracks the
   Russell 2000; it is not the Russell 2000, so it is not shown under that name.
+- **Gold** — the London gold auction price used to be on FRED. Its administrator
+  withdrew it: the daily series in 2022, the remaining history in March 2025.
+  There is no free daily gold price left on FRED. GLD is a fund that holds
+  bullion, not the gold price, so it is not shown under that name either.
 - **Dollar (DXY)** — the ICE Dollar Index is licensed by ICE. The Federal
   Reserve publishes its own dollar index, which is genuinely different: 26
   currencies instead of six, reweighted every year instead of frozen since 1973,

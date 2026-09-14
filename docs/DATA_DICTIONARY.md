@@ -987,7 +987,6 @@ not a stale statement about today. The provenance note says so in as many words.
 | `DJIA` | Dow Jones Industrial Average | S&P Dow Jones Indices LLC | 10 years |
 | `VIXCLS` | CBOE Volatility Index | CBOE | Full series |
 | `DCOILWTICO` | WTI Crude Oil — Cushing spot | U.S. Energy Information Administration | Full series |
-| `GOLDPMGBD228NLBM` | Gold — LBMA PM auction price | ICE Benchmark Administration (LBMA Gold Price) | Full series |
 | `DTWEXBGS` | Nominal Broad U.S. Dollar Index | Board of Governors of the Federal Reserve System | Full series |
 
 The originating agency is named rather than FRED alone: the S&P 500 is S&P Dow
@@ -1044,7 +1043,7 @@ property of the symbol rather than an accident of which call failed.
 | `RUT` | Russell 2000 Index | index | Published daily level | — | — |
 | `VIX` | CBOE Volatility Index | volatility | Published daily level | FRED | `VIXCLS` |
 | `CL` | WTI Crude Oil — Cushing spot | commodity | Published daily level | FRED | `DCOILWTICO` |
-| `GC` | Gold — LBMA PM auction price | commodity | Published daily level | FRED | `GOLDPMGBD228NLBM` |
+| `GC` | Gold — LBMA PM auction price | commodity | Published daily level | — | — |
 | `DXY` | ICE U.S. Dollar Index | currency | Continuous last sale | — | — |
 | `DTWEXBGS` | Nominal Broad U.S. Dollar Index | currency | Published daily level | FRED | `DTWEXBGS` |
 | `US10Y` | U.S. 10-Year Treasury Par Yield | rate | Published daily level | U.S. Treasury | — |
@@ -1078,6 +1077,7 @@ dangerous — nothing looks wrong. Each is refused by name.
 | Instrument | Why there is no source |
 | --- | --- |
 | Russell 2000 Index | FTSE Russell withdrew all 36 Russell series from FRED on 4 October 2019, and licenses index levels commercially. No free, redistribution-safe source exists. A licensed FTSE Russell feed, or a vendor that resells one, would be needed. IWM is not a substitute. |
+| Gold — LBMA PM auction price | ICE Benchmark Administration withdrew its data from FRED — the daily LBMA Gold Price series went in January 2022 and the remaining history was removed in March 2025 at IBA's request. GOLDPMGBD228NLBM now returns HTTP 400 because the series no longer exists. FRED carries no daily gold price to replace it; the monthly IMF/World Bank commodity series is a different instrument at a different cadence and is not substituted here. A licensed LBMA or World Gold Council feed would be needed. GLD is not a substitute. |
 | ICE U.S. Dollar Index | ICE licenses the index commercially and there is no free, redistribution-safe source. The Federal Reserve Broad Dollar Index is available under its own name (DTWEXBGS) and is a genuinely different index, so it is offered as a distinct instrument rather than substituted for this one. |
 
 An unavailable instrument keeps its place on the ribbon and in tables, showing
@@ -1097,7 +1097,7 @@ a reader believes they are watching.
 | 10Y Treasury | `US10Y` | The 10-year point on the U.S. Treasury daily par yield curve, published each business day by the Treasury from bid-side quotes at approximately 15:30 ET. | U.S. Treasury | `EOD · U.S. Treasury` |
 | VIX | `VIX` | CBOE's Volatility Index at the close: 30-day expected volatility of the S&P 500, implied by SPX option prices, in annualised percentage points. Published by CBOE, redistributed by FRED. | FRED `VIXCLS` | `EOD · CBOE` |
 | WTI Crude | `CL` | Cushing, Oklahoma WTI spot price FOB, US dollars per barrel, as assessed daily by the U.S. Energy Information Administration and redistributed by FRED. | FRED `DCOILWTICO` | `EOD · U.S. Energy Information Administration` |
-| Gold | `GC` | The LBMA Gold Price PM auction result, US dollars per troy ounce, administered by ICE Benchmark Administration and redistributed by FRED. Struck once daily in London at 15:00 BST. | FRED `GOLDPMGBD228NLBM` | `EOD · ICE Benchmark Administration (LBMA Gold Price)` |
+| Gold | `GC` | The LBMA Gold Price PM auction result, US dollars per troy ounce, administered by ICE Benchmark Administration. Struck once daily in London at 15:00 BST. | — | `DEMO` / unavailable |
 | Broad Dollar | `DTWEXBGS` | The Federal Reserve Board's nominal broad trade-weighted dollar index: the dollar against 26 partner currencies, weighted by each partner's share of US goods and services trade, reweighted annually. Index, January 2006 = 100. | FRED `DTWEXBGS` | `EOD · Board of Governors of the Federal Reserve System` |
 
 ---

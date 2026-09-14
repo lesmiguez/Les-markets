@@ -44,6 +44,14 @@ The requirement: current and historical NAV for US open-end mutual funds,
 including Fidelity's index funds, from a source that permits this use, without
 scraping.
 
+> ### ⚠ Live verification has not yet succeeded
+>
+> On the owner's machine, with a valid `TIINGO_API_KEY`, `npm run verify:live`
+> reported **no NAV for FXAIX, FSKAX or FZROX**. The adapter at the time
+> swallowed the reason, so the cause is not yet known — see §7, which records
+> what was wrong with the diagnosis and what to run now. Treat the coverage
+> claims below as the vendor's, not as verified by us.
+
 ### Selected — Tiingo
 
 | | |
@@ -57,10 +65,17 @@ scraping.
 | **Distributions / splits** | Available through separate corporate-actions endpoints; not used here |
 | **Auth** | Token, sent as an `Authorization` header |
 
-**Why it wins.** It is the only candidate that is simultaneously free at
-personal scale, deep in history, explicit about non-commercial use, and actually
-carrying the funds in question. Its NAV is a real published NAV rather than a
-fund's tracking ETF or a modelled price.
+**Why it was chosen.** It is the only candidate that is simultaneously free at
+personal scale, deep in history, explicit about non-commercial use, and — per
+its own coverage statements — carrying the funds in question. Its NAV is a real
+published NAV rather than a fund's tracking ETF or a modelled price.
+
+**What is not yet confirmed.** Every figure in the table above comes from
+Tiingo's published coverage and pricing material. None of it has been confirmed
+against the live API for these three tickers, and the one live attempt returned
+nothing. Vendor coverage pages describe the whole catalogue; what a *particular
+plan* may request is a separate question, and it is the question §7 exists to
+settle.
 
 **A caution about the free tier.** Reports of Tiingo's free allowance differ —
 figures seen while researching this ranged from 1,000 requests a day down to 25.
@@ -164,6 +179,90 @@ allowance is doing.
 npm run verify:live
 ```
 
-The mutual fund line reports the fund tested, the NAV, and the date it was
-struck — or `SKIP` if no key is configured, which is not a failure. It never
-prints the key.
+The mutual fund line reports each fund tested, its NAV and the date it was
+struck — or, for any fund that failed, the HTTP status and **Tiingo's own
+sentence about why**. It never prints the key.
+
+---
+
+## 7. The failed live verification, and how it is now diagnosed
+
+### What happened
+
+`npm run verify:live` on the owner's machine, with a valid key, reported:
+
+```
+✗ Mutual fund NAV
+  none of FXAIX, FSKAX, FZROX returned a NAV
+```
+
+That message is useless, and that was a defect in this adapter rather than a
+fact about Tiingo.
+
+### Why it was useless
+
+Three faults, all now fixed:
+
+1. **An empty `200` was silent.** Tiingo answering `[]` parsed to zero
+   observations, which produced a `null` quote, which was filtered out. A fund
+   could disappear with no error raised anywhere.
+2. **`quotes()` discarded every rejection.** It settles each symbol
+   independently so that one bad fund does not empty a watchlist — correct —
+   but it threw the reason away with the row.
+3. **Tiingo's own explanation was read and dropped.** `describeFailure` read the
+   response body and then ignored it. A `403` was reported as "check your key",
+   which is actively misleading if the key is fine and the *plan* is the
+   problem.
+
+### What now happens
+
+- An empty response raises `no_data`, naming the symbol and the window.
+- A `403` raises `not_permitted` — "the key was accepted but this request is not
+  permitted" — and is no longer confused with a bad key.
+- Every error carries Tiingo's own sentence: `Tiingo said: "…"`.
+- `NavProvider.probe()` exists for verification and swallows nothing.
+- `verify:live` probes each fund separately and prints the status per fund.
+
+### What to run next
+
+```bash
+npm run verify:live
+```
+
+The mutual fund line will now say which of these it is:
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| `[not_permitted] … 403 …` | The key works; the plan does not cover this request | Check the plan's entitlements, or move to the replacement path below |
+| `[not_covered] … Ticker not found …` | Tiingo does not carry this ticker | Replacement path below |
+| `[no_data] … no NAV rows …` | Ticker accepted, no rows in the window | Likely a coverage gap; report the exact message |
+| `[rate_limited] …` | Allowance exhausted | Wait for the reset and re-run |
+| `[bad_credentials] … 401 …` | The key really is wrong | Re-copy it from the Tiingo account page |
+
+To check one fund by hand without this application (replace `$TOKEN`; the
+command reads it from your environment rather than printing it):
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -H "Authorization: Token $TIINGO_API_KEY" \
+  "https://api.tiingo.com/tiingo/daily/fxaix/prices?startDate=2026-08-01"
+```
+
+### If Tiingo turns out not to serve these funds
+
+Do not work around it. In order of preference:
+
+1. **EODHD** — 20,000+ US funds with NAV. Free tier is 20 calls/day; mutual fund
+   fundamentals sit on a paid tier from roughly $20–60/month. The closest
+   drop-in: the adapter interface would not change, only the transport.
+2. **Twelve Data** — supports mutual funds, but the useful depth is paid.
+3. **Financial Modeling Prep** — fund endpoints exist; NAV history depth and
+   quality are unverified.
+4. **A paid Tiingo tier** — if the free plan is the only obstacle, this is the
+   smallest change of all.
+
+Not acceptable: scraping Fidelity or Yahoo, deriving a NAV from a tracking ETF,
+or carrying yesterday's NAV forward as though it were today's. Until a provider
+is confirmed, the correct state is the one the application already implements —
+mutual funds report **no price**, and the portfolio total is short by the value
+of those holdings rather than wrong by an invisible amount.

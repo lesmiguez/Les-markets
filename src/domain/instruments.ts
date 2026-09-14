@@ -286,16 +286,21 @@ export const INSTRUMENTS: readonly InstrumentDefinition[] = [
     shortName: 'Gold',
     assetClass: 'commodity',
     quoteBehaviour: 'daily_reference',
-    route: 'fred',
-    providerSymbol: 'GOLDPMGBD228NLBM',
+    // Was `fred` with series GOLDPMGBD228NLBM until live verification returned
+    // HTTP 400 for it. See `unavailableReason`: the series is not merely stale,
+    // it no longer exists, and FRED answers 400 for a series id it does not
+    // hold. Nothing replaces it, so this tile shows a dash.
+    route: 'unavailable',
     currency: 'USD',
     calendar: 'us_business_day',
     decimals: 2,
     currencySymbol: '$',
     definition:
-      'The LBMA Gold Price PM auction result, US dollars per troy ounce, administered by ICE Benchmark Administration and redistributed by FRED. Struck once daily in London at 15:00 BST.',
+      'The LBMA Gold Price PM auction result, US dollars per troy ounce, administered by ICE Benchmark Administration. Struck once daily in London at 15:00 BST.',
     notTheSameAs:
       'COMEX front-month gold futures, spot XAU/USD as quoted intraday, or GLD, which is a fund holding bullion.',
+    unavailableReason:
+      "ICE Benchmark Administration withdrew its data from FRED — the daily LBMA Gold Price series went in January 2022 and the remaining history was removed in March 2025 at IBA's request. GOLDPMGBD228NLBM now returns HTTP 400 because the series no longer exists. FRED carries no daily gold price to replace it; the monthly IMF/World Bank commodity series is a different instrument at a different cadence and is not substituted here. A licensed LBMA or World Gold Council feed would be needed. GLD is not a substitute.",
   },
 
   // ---------------------------------------------------------------------------

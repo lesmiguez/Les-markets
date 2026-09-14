@@ -119,7 +119,6 @@ also supplies the daily published closes behind the market ribbon.
 | Dow Jones | `DJIA` | S&P Dow Jones Indices |
 | VIX | `VIXCLS` | CBOE |
 | WTI Crude | `DCOILWTICO` | U.S. Energy Information Administration |
-| Gold | `GOLDPMGBD228NLBM` | ICE Benchmark Administration (LBMA) |
 | Broad Dollar | `DTWEXBGS` | Federal Reserve Board |
 
 Every one is `EOD`, never `live`: FRED posts a session's close on the following
@@ -127,10 +126,16 @@ business morning, so during a session these are the previous close and the
 provenance note says so. No market session is attached — a London gold auction
 does not happen inside a Nasdaq session.
 
-Two tiles have **no source at all** and say so rather than showing a proxy:
+Three tiles have **no source at all** and say so rather than showing a proxy:
 
 - **Russell 2000** — FTSE Russell withdrew all 36 Russell series from FRED on
   4 October 2019 and licenses index levels commercially. IWM is not a substitute.
+- **Gold** — ICE Benchmark Administration withdrew its data from FRED: the daily
+  LBMA Gold Price series in January 2022, the remaining history in March 2025.
+  `GOLDPMGBD228NLBM` now returns **HTTP 400** — the series no longer exists.
+  FRED has no daily gold price to replace it, and the monthly IMF/World Bank
+  commodity average is a different instrument at a different cadence, so it is
+  not substituted. GLD is not a substitute either.
 - **ICE U.S. Dollar Index (DXY)** — licensed by ICE. The Federal Reserve's Broad
   Dollar Index is a genuinely different index (26 currencies against six,
   reweighted annually against weights frozen in 1973), so it appears under its

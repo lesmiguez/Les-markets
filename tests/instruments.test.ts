@@ -195,6 +195,25 @@ describe('commodity labels match the data behind them', () => {
     assert.match(gold.notTheSameAs ?? '', /GLD/)
     assert.doesNotMatch(gold.name, /front month/i)
   })
+
+  test('gold has no source, because the one it had was withdrawn', () => {
+    // Live verification returned HTTP 400 for GOLDPMGBD228NLBM: ICE Benchmark
+    // Administration pulled its data out of FRED, so the series does not exist
+    // rather than merely being stale. The tile shows a dash.
+    const decision = routeFor('GC')
+    assert.equal(decision.route, 'unavailable')
+    assert.match(decision.reason ?? '', /ICE Benchmark Administration/)
+    assert.match(decision.reason ?? '', /HTTP 400/)
+    assert.equal(definitionFor('GC')?.providerSymbol, undefined)
+  })
+
+  test('no monthly commodity average is quietly promoted into a daily tile', () => {
+    // The remaining FRED gold series are monthly IMF/World Bank averages. A
+    // month-over-month change sitting in a row of daily closes would be a
+    // different statistic wearing the ribbon's clothes.
+    assert.match(definitionFor('GC')?.unavailableReason ?? '', /monthly/i)
+    assert.match(definitionFor('GC')?.unavailableReason ?? '', /not substituted/i)
+  })
 })
 
 describe('quote behaviour drives what may be displayed', () => {
@@ -233,7 +252,7 @@ describe('routing is deterministic and total', () => {
   test('the provider symbol is what the provider calls it, not what we do', () => {
     assert.equal(routeFor('SPX').providerSymbol, 'SP500')
     assert.equal(routeFor('VIX').providerSymbol, 'VIXCLS')
-    assert.equal(routeFor('GC').providerSymbol, 'GOLDPMGBD228NLBM')
+    assert.equal(routeFor('CL').providerSymbol, 'DCOILWTICO')
     // Where they agree, they agree.
     assert.equal(routeFor('AAPL').providerSymbol, 'AAPL')
   })

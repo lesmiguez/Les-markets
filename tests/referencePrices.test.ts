@@ -46,7 +46,10 @@ import type { YieldCurveSet } from '../src/domain/types.ts'
 const RETRIEVED = '2026-06-15T14:32:10Z'
 
 const spx = definitionFor('SPX')!
-const gold = definitionFor('GC')!
+// WTI rather than gold: gold's FRED series was withdrawn by ICE Benchmark
+// Administration and the instrument is now `unavailable`, so it has no series
+// id to build provenance from. WTI is the remaining non-equity daily fixing.
+const wti = definitionFor('CL')!
 const fund = definitionFor('FXAIX') ?? {
   symbol: 'FXAIX',
   displaySymbol: 'FXAIX',
@@ -143,10 +146,7 @@ describe('a published close never claims to be live', () => {
     // A London gold auction does not happen inside a Nasdaq session, and an
     // index close is not a print on a venue. Attaching a session would put
     // "Market open" beside a number that was struck yesterday.
-    assert.equal(
-      referenceProvenance(gold, 'GOLDPMGBD228NLBM', latest, RETRIEVED).session,
-      undefined,
-    )
+    assert.equal(referenceProvenance(wti, 'DCOILWTICO', latest, RETRIEVED).session, undefined)
     assert.equal(referenceProvenance(spx, 'SP500', latest, RETRIEVED).session, undefined)
   })
 
@@ -175,10 +175,10 @@ describe('a published close never claims to be live', () => {
     // Federal Reserve Bank of St. Louis would be wrong in a way that matters.
     assert.match(referenceProvenance(spx, 'SP500', latest, RETRIEVED).source, /S&P Dow Jones/)
     assert.match(
-      referenceProvenance(gold, 'GOLDPMGBD228NLBM', latest, RETRIEVED).source,
-      /ICE Benchmark Administration/,
+      referenceProvenance(wti, 'DCOILWTICO', latest, RETRIEVED).source,
+      /Energy Information Administration/,
     )
-    for (const definition of [spx, gold]) {
+    for (const definition of [spx, wti]) {
       assert.ok(SERIES_ATTRIBUTION[definition.providerSymbol as string])
     }
   })
@@ -517,5 +517,186 @@ describe('the 10-year reads the curve rather than a second source', () => {
   test('a curve missing the tenor yields nothing rather than interpolating', () => {
     const empty: YieldCurveSet = { ...curve(4.28), current: { ...curve(4.28).current, points: [] } }
     assert.equal(tenYearQuote('US10Y', empty), null)
+  })
+})
+
+// -----------------------------------------------------------------------------
+
+describe('a withdrawn series cannot quietly come back', () => {
+  test('no instrument routes to a series a publisher has pulled', async () => {
+    // The gold tile shipped pointing at GOLDPMGBD228NLBM on the strength of a
+    // search result rather than a live check, and FRED answered HTTP 400 —
+    // it returns 400, not 404, for a series id it does not hold. This is the
+    // test that would have caught it at the point someone added it back.
+    const { WITHDRAWN_SERIES } = await import('../src/providers/live/fredMarket.ts')
+    const { INSTRUMENTS } = await import('../src/domain/instruments.ts')
+
+    for (const definition of INSTRUMENTS) {
+      const id = definition.providerSymbol
+      if (!id) continue
+      assert.ok(
+        !(id in WITHDRAWN_SERIES),
+        `${definition.symbol} routes to ${id}, which was withdrawn: ${WITHDRAWN_SERIES[id]}`,
+      )
+    }
+  })
+
+  test('each withdrawal records why, so nobody re-adds it from memory', async () => {
+    const { WITHDRAWN_SERIES } = await import('../src/providers/live/fredMarket.ts')
+    assert.ok(Object.keys(WITHDRAWN_SERIES).length > 0)
+    for (const [id, reason] of Object.entries(WITHDRAWN_SERIES)) {
+      assert.ok(reason.length > 40, `${id} has no usable explanation`)
+    }
+    assert.match(WITHDRAWN_SERIES['GOLDPMGBD228NLBM'] ?? '', /ICE Benchmark Administration/)
+  })
+
+  test('every FRED-routed series has an attribution, and vice versa', async () => {
+    // The two tables drifting apart is how an instrument ends up credited to
+    // FRED rather than to the agency that produced it.
+    const { SERIES_ATTRIBUTION } = await import('../src/providers/live/fredMarket.ts')
+    const { INSTRUMENTS } = await import('../src/domain/instruments.ts')
+
+    const routed = INSTRUMENTS.filter((d) => d.route === 'fred').map(
+      (d) => d.providerSymbol as string,
+    )
+    for (const id of routed) {
+      assert.ok(SERIES_ATTRIBUTION[id], `${id} is routed but has no attribution`)
+    }
+    for (const id of Object.keys(SERIES_ATTRIBUTION)) {
+      assert.ok(routed.includes(id), `${id} is attributed but nothing routes to it`)
+    }
+  })
+})
+
+describe('a fund that cannot be priced says why', () => {
+  const realFetch = globalThis.fetch
+  const TOKEN = 'zzTIINGOzzTESTTOKENzz9999'
+
+  const stub = (responder: () => Response): void => {
+    globalThis.fetch = (async () => responder()) as typeof fetch
+  }
+
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+
+  const json = (body: unknown, status: number): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+
+  test('an empty response is an error, not a silently missing row', async () => {
+    // The failure that made "none of FXAIX, FSKAX, FZROX returned a NAV"
+    // impossible to diagnose: Tiingo answered 200 with `[]`, the array parsed
+    // to nothing, the quote came back null, and the fund vanished with no
+    // error recorded anywhere.
+    stub(() => json([], 200))
+    await assert.rejects(
+      () => new NavProvider(TOKEN).probe('FXAIX'),
+      (err: unknown) => {
+        assert.ok(err instanceof ProviderError)
+        assert.equal(err.code, 'no_data')
+        assert.match(err.message, /FXAIX/)
+        assert.match(err.message, /coverage or date-window/)
+        return true
+      },
+    )
+  })
+
+  test('a 403 is reported as an entitlement problem, not a wrong key', async () => {
+    // A key that works elsewhere and is refused here means the plan does not
+    // cover the request. Telling the owner to check their key would send them
+    // to fix something that is already correct.
+    stub(() => json({ detail: 'You do not have permission to access this resource.' }, 403))
+    await assert.rejects(
+      () => new NavProvider(TOKEN).probe('FXAIX'),
+      (err: unknown) => {
+        assert.ok(err instanceof ProviderError)
+        assert.equal(err.code, 'not_permitted')
+        assert.match(err.message, /plan or entitlement/)
+        assert.doesNotMatch(err.message, /Check TIINGO_API_KEY/)
+        return true
+      },
+    )
+  })
+
+  test("Tiingo's own sentence survives into the error", async () => {
+    // The single most useful diagnostic, and it used to be read and discarded.
+    stub(() => json({ detail: 'Error: Ticker fxaix not found.' }, 404))
+    await assert.rejects(
+      () => new NavProvider(TOKEN).probe('FXAIX'),
+      (err: unknown) => {
+        assert.ok(err instanceof ProviderError)
+        assert.equal(err.code, 'not_covered')
+        assert.match(err.message, /Ticker fxaix not found/)
+        return true
+      },
+    )
+  })
+
+  test('a non-JSON body still reaches the reader', async () => {
+    stub(() => new Response('upstream exploded', { status: 500 }))
+    await assert.rejects(
+      () => new NavProvider(TOKEN).probe('FXAIX'),
+      (err: unknown) => {
+        assert.ok(err instanceof ProviderError)
+        assert.match(err.message, /upstream exploded/)
+        return true
+      },
+    )
+  })
+
+  test('quotes stays forgiving but records the reason per fund', async () => {
+    // A watchlist should survive one uncovered fund; the reason should not be
+    // thrown away along with the row.
+    stub(() => json({ detail: 'Ticker not found.' }, 404))
+    const provider = new NavProvider(TOKEN)
+    assert.deepEqual(await provider.quotes(['FXAIX']), [])
+    assert.match(provider.lastFailure('FXAIX') ?? '', /Ticker not found/)
+  })
+
+  test('a successful fetch clears a previous failure', async () => {
+    const provider = new NavProvider(TOKEN)
+    stub(() => json({ detail: 'Ticker not found.' }, 404))
+    await provider.quotes(['FXAIX'])
+    assert.ok(provider.lastFailure('FXAIX'))
+
+    stub(() =>
+      json(
+        [
+          { date: '2026-06-11', close: 215.2 },
+          { date: '2026-06-12', close: 217.35 },
+        ],
+        200,
+      ),
+    )
+    const quotes = await provider.quotes(['FXAIX'])
+    assert.equal(quotes.length, 1)
+    assert.equal(provider.lastFailure('FXAIX'), undefined)
+  })
+
+  test('a single NAV row is refused rather than shown with no change', async () => {
+    stub(() => json([{ date: '2026-06-12', close: 217.35 }], 200))
+    await assert.rejects(
+      () => new NavProvider(TOKEN).probe('FXAIX'),
+      (err: unknown) => err instanceof ProviderError && err.code === 'single_observation',
+    )
+  })
+
+  test('a probe that succeeds reports the NAV and how many rows backed it', async () => {
+    stub(() =>
+      json(
+        [
+          { date: '2026-06-11', close: 215.2 },
+          { date: '2026-06-12', close: 217.35 },
+        ],
+        200,
+      ),
+    )
+    const { quote, observations } = await new NavProvider(TOKEN).probe('FXAIX')
+    assert.equal(quote.last, 217.35)
+    assert.equal(quote.provenance.quality, 'eod')
+    assert.equal(observations, 2)
   })
 })
