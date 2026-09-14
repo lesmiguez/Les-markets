@@ -8,6 +8,14 @@
  * Every response is an envelope carrying the provider mode, which this module
  * records centrally so the status bar can report degradation without every
  * panel having to thread it through.
+ *
+ * **The transport is pluggable.** Everything above the transport — the envelope
+ * handling, the mode signal, the error vocabulary — is identical wherever the
+ * application runs. Only the last step differs: the canonical application talks
+ * HTTP to its own server, and the Claude Artifact build (see `src/artifact/`)
+ * answers the same paths in-process from the demo engine, because an artifact
+ * has no server to talk to. Swapping the transport rather than the client is
+ * what stops the artifact becoming a second implementation of this file.
  */
 
 import { signal, type ReadSignal } from '../core/signal.ts'
@@ -87,23 +95,46 @@ interface RequestOptions {
   slot?: string
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  let response: Response
-  try {
-    response = await fetch(path, {
-      headers: { accept: 'application/json' },
-      ...(options.signal ? { signal: options.signal } : {}),
-    })
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err
-    transportError.set('Cannot reach the LES Markets server.')
-    throw new ApiError(
-      'Cannot reach the LES Markets server.',
-      'offline',
-      'No data can be refreshed.',
-    )
-  }
+/**
+ * How an API path becomes an envelope.
+ *
+ * The one thing that differs between where this application can run. It throws
+ * `ApiError` for a refusal the caller could act on, and anything else for a
+ * transport failure.
+ */
+export interface ApiTransport {
+  /** Human-readable, for diagnostics. */
+  readonly id: string
+  get<T>(path: string, signal?: AbortSignal): Promise<ApiEnvelope<T>>
+  post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<ApiEnvelope<T>>
+}
 
+/** Talk HTTP to this application's own server. The canonical path. */
+export const httpTransport: ApiTransport = {
+  id: 'http',
+
+  async get<T>(path: string, signal?: AbortSignal): Promise<ApiEnvelope<T>> {
+    return readEnvelope<T>(
+      await fetch(path, {
+        headers: { accept: 'application/json' },
+        ...(signal ? { signal } : {}),
+      }),
+    )
+  },
+
+  async post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<ApiEnvelope<T>> {
+    return readEnvelope<T>(
+      await fetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(body),
+        ...(signal ? { signal } : {}),
+      }),
+    )
+  },
+}
+
+async function readEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {
   if (!response.ok) {
     let code = `http_${response.status}`
     let message = `Request failed (${response.status})`
@@ -122,15 +153,51 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     }
     throw new ApiError(message, code, impact)
   }
+  return (await response.json()) as ApiEnvelope<T>
+}
 
-  transportError.set(null)
-  const envelope = (await response.json()) as ApiEnvelope<T>
-  if (options.slot && envelope.meta?.mode) {
-    const slot = options.slot
+let transport: ApiTransport = httpTransport
+
+/**
+ * Replace the transport. Called once, before boot, by a build that cannot use
+ * HTTP — today that is only the Claude Artifact build.
+ */
+export function setApiTransport(next: ApiTransport): void {
+  transport = next
+}
+
+export function apiTransportId(): string {
+  return transport.id
+}
+
+/** Record the provider mode an envelope reported, for the status bar. */
+function recordMode<T>(envelope: ApiEnvelope<T>, slot?: string): ApiEnvelope<T> {
+  if (slot && envelope.meta?.mode) {
     const mode = envelope.meta.mode
     if (modes.peek()[slot] !== mode) modes.update((m) => ({ ...m, [slot]: mode }))
   }
-  return envelope.data
+  return envelope
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  let envelope: ApiEnvelope<T>
+  try {
+    envelope = await transport.get<T>(path, options.signal)
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    // An ApiError is a refusal the caller can act on; anything else means the
+    // transport itself failed, which the shell reports once rather than per panel.
+    if (err instanceof ApiError) throw err
+    transportError.set('Cannot reach the LES Markets server.')
+    throw new ApiError(
+      'Cannot reach the LES Markets server.',
+      'offline',
+      'No data can be refreshed.',
+    )
+  }
+
+  transportError.set(null)
+  return recordMode(envelope, options.slot).data
 }
 
 const qs = (params: Record<string, string | number | undefined>): string => {
@@ -250,16 +317,17 @@ export const api = {
       request('/api/ai/narrative', { slot: 'ai', ...(signal ? { signal } : {}) }),
 
     ask: async (question: string, route?: string, symbol?: string): Promise<AskResult> => {
-      const response = await fetch('/api/ai/ask', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ question, route, symbol }),
-      })
-      if (!response.ok) {
-        throw new ApiError('The assistant could not answer that.', `http_${response.status}`)
+      try {
+        const envelope = await transport.post<AskResult>('/api/ai/ask', {
+          question,
+          route,
+          symbol,
+        })
+        return recordMode(envelope, 'ai').data
+      } catch (err) {
+        if (err instanceof ApiError) throw err
+        throw new ApiError('The assistant could not answer that.', 'ask_failed')
       }
-      const envelope = (await response.json()) as ApiEnvelope<AskResult>
-      return envelope.data
     },
   },
 }

@@ -488,9 +488,20 @@
     grid-template-rows: var(--topbar-h) minmax(0, 1fr);
   }
 
-  /* Provenance moves into the panels on a phone; a status bar of slot chips
-     is not readable at this width and the chips are still on every figure. */
+  /* A row of six provider chips is not readable at this width, so they go —
+     but the DEMO badge stays. It is the one global statement that the figures
+     on screen are synthetic, and the per-value chips that would otherwise
+     carry it are absent from the screens with no market data on them at all
+     (Portfolio, Watchlists, Teach Me). Hiding the whole bar left a phone with
+     nowhere to learn that. */
   .statusbar {
+    justify-content: center;
+    padding: 0 var(--s-6);
+  }
+
+  .statusbar .status-slots,
+  .statusbar .statusbar-spacer,
+  .statusbar .status-group.is-quiet {
     display: none;
   }
 

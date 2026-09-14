@@ -22,6 +22,7 @@ import { TtlCache } from './cache.ts'
 import { freshnessPolicies, macroSeriesTtl, ttlFor, type DataClass } from './freshness.ts'
 import { ProviderRegistry } from '../src/providers/registry.ts'
 import { fredSeries } from '../src/providers/live/fredRegistry.ts'
+import { buildNarrativeContext } from '../src/providers/narrativeContext.ts'
 import type { ApiEnvelope, MoverCategory, Timeframe } from '../src/domain/types.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -446,7 +447,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   // --- AI --------------------------------------------------------------------
   if (pathname === '/api/ai/narrative') {
     await respond(res, 'narrative', 'narrative', async () => {
-      const context = await buildNarrativeContext()
+      const context = await narrativeContext()
       return registry.execute('ai', 'narrative', (p) => p.narrative(context))
     })
     return true
@@ -467,7 +468,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         'narrative',
         { ttlSeconds: ttlFor('narrative', config.freshness), policy: 'narrative' },
         async () => {
-          const context = await buildNarrativeContext()
+          const context = await narrativeContext()
           return registry.execute('ai', 'narrative', (p) => p.narrative(context))
         },
       )
@@ -576,56 +577,13 @@ async function respond<T>(
   }
 }
 
-/**
- * Assemble the grounded context handed to the AI layer.
- * The narrative provider sees only what is here — it cannot reach a provider
- * itself, which is the mechanism that stops it inventing market data.
- */
-async function buildNarrativeContext() {
-  const market = registry.provider('market')
-  const news = registry.provider('news')
-  const macro = registry.provider('macro')
-
-  const [strip, sectors, headlines, curve] = await Promise.all([
-    market.strip(['SPX', 'NDX', 'RUT', 'DJI', 'VIX', 'CL', 'GC', 'DXY', 'US10Y']),
-    market.sectors(),
-    news.latest({ limit: 6 }).catch(() => []),
-    macro.yieldCurve(['1D']).catch(() => null),
-  ])
-
-  const indices = strip.filter((q) => ['SPX', 'NDX', 'RUT', 'DJI', 'VIX'].includes(q.symbol))
-  const commodities = strip.filter((q) => ['CL', 'GC', 'DXY'].includes(q.symbol))
-  const volatility = strip.find((q) => q.symbol === 'VIX')
-
-  const rates = curve
-    ? curve.current.points.map((point) => {
-        const prior = curve.comparisons['1D']?.points.find((p) => p.tenor === point.tenor)
-        return {
-          tenor: point.tenor,
-          yield: point.yield,
-          change: prior ? point.yield - prior.yield : 0,
-        }
-      })
-    : (() => {
-        const ten = strip.find((q) => q.symbol === 'US10Y')
-        return ten ? [{ tenor: '10Y', yield: ten.last, change: ten.change }] : []
-      })()
-
-  // Real advance/decline counts where the provider supplies them, rather than
-  // a proxy derived from sector signs.
-  const breadth = market.breadth ? await market.breadth().catch(() => null) : null
-
-  return {
-    asOf: new Date().toISOString(),
-    indices,
-    sectors,
-    rates,
-    commodities,
-    ...(volatility ? { volatility } : {}),
-    ...(breadth ? { breadth: { advancers: breadth.advancers, decliners: breadth.decliners } } : {}),
-    headlines,
-  }
-}
+/** The providers the briefing is grounded on, from whichever slot is serving. */
+const narrativeContext = () =>
+  buildNarrativeContext({
+    market: registry.provider('market'),
+    news: registry.provider('news'),
+    macro: registry.provider('macro'),
+  })
 
 // -----------------------------------------------------------------------------
 // Server

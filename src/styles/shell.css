@@ -838,3 +838,27 @@ kbd {
   color: var(--text-tertiary);
   font-size: var(--fs-sm);
 }
+
+/*
+ * The provider chips in the status strip are links to Settings. They inherit
+ * nothing from the anchor defaults — no underline, no link colour — because
+ * they read as status, not as prose.
+ */
+a.status-slot {
+  text-decoration: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+/*
+ * The demo badge is a link to Settings — on a phone it is the only one, since
+ * the provider chips are hidden at that width. It must not look like prose.
+ */
+a.status-demo-warning {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.status-demo-warning:hover .status-text {
+  color: var(--text-secondary);
+}

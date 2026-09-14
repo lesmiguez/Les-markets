@@ -27,7 +27,7 @@ const STYLES = path.join(ROOT, 'src', 'styles')
  * Cascade order matters — later files intentionally override earlier ones.
  * Keep this list explicit rather than globbing so the cascade is reviewable.
  */
-const CSS_CASCADE = [
+export const CSS_CASCADE = [
   'tokens.css',
   'reset.css',
   'typography.css',
@@ -39,7 +39,20 @@ const CSS_CASCADE = [
   'responsive.css',
 ]
 
-function run(cmd, args, opts = {}) {
+export const STYLE_DIR = STYLES
+
+/** Concatenate the design system in cascade order. One definition, two builds. */
+export async function bundleCss({ minify = true } = {}) {
+  const parts = []
+  for (const file of CSS_CASCADE) {
+    const src = await readFile(path.join(STYLES, file), 'utf8')
+    parts.push(`/* ${file} */\n${src}`)
+  }
+  const css = parts.join('\n\n')
+  return minify ? minifyCss(css) : css
+}
+
+export function run(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...opts })
     let out = ''
@@ -160,13 +173,7 @@ export async function build({ minify = true, sourcemap = false, quiet = false } 
   await rename(jsPath, path.join(DIST, jsName))
 
   // ---- CSS ------------------------------------------------------------------
-  const parts = []
-  for (const file of CSS_CASCADE) {
-    const src = await readFile(path.join(STYLES, file), 'utf8')
-    parts.push(`/* ${file} */\n${src}`)
-  }
-  let css = parts.join('\n\n')
-  if (minify) css = minifyCss(css)
+  const css = await bundleCss({ minify })
   const cssName = `app.${hash8(css)}.css`
   await writeFile(path.join(DIST, cssName), css, 'utf8')
 

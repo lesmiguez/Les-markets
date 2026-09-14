@@ -9,7 +9,7 @@
 
 import { h, render } from '../core/dom.ts'
 import { createRoot, effect, onCleanup, type Dispose } from '../core/signal.ts'
-import { Router, type RouteMatch } from '../core/router.ts'
+import { Router, type LocationAdapter, type RouteMatch } from '../core/router.ts'
 import { createResource } from '../core/async.ts'
 import { startClock } from '../core/clock.ts'
 import { api, type SystemStatus } from '../providers/client.ts'
@@ -41,7 +41,14 @@ import { emptyState } from '../components/states.ts'
 
 type ViewFactory = () => HTMLElement
 
-export function mountApp(host: HTMLElement): void {
+/**
+ * Mount the application.
+ *
+ * `location` exists for the Claude Artifact build, which cannot use the History
+ * API — see `src/artifact/`. The canonical application passes nothing and gets
+ * real URLs.
+ */
+export function mountApp(host: HTMLElement, options: { location?: LocationAdapter } = {}): void {
   startClock()
 
   const router: Router<ViewFactory> = new Router<ViewFactory>(
@@ -66,6 +73,7 @@ export function mountApp(host: HTMLElement): void {
       { pattern: '/settings', handler: () => () => settingsView() },
     ],
     (match: RouteMatch) => () => notFoundView(match.path),
+    options.location,
   )
 
   // --- Shell-level resources --------------------------------------------------

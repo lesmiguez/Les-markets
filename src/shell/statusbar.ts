@@ -68,13 +68,16 @@ export function statusBar(system: Resource<SystemStatus>): HTMLElement {
         'div',
         { class: 'status-slots' },
         ...status.slots.map((slot) =>
+          // An anchor, not a button: the router intercepts every internal link,
+          // so this navigates in place. `window.location.assign` reloaded the
+          // whole document, which is wasteful in the canonical application and
+          // fatal in the artifact, where there is no server to reload from.
           h(
-            'button',
+            'a',
             {
               class: `status-slot is-${slot.mode}`,
-              attr: { type: 'button' },
+              attr: { href: '/settings' },
               title: `${SLOT_LABEL[slot.slot] ?? slot.slot}: ${slot.providerName}${slot.reason ? `\n\n${slot.reason}` : ''}${slot.lastError ? `\n\nLast error: ${slot.lastError.message}` : ''}`,
-              on: { click: () => window.location.assign('/settings') },
             },
             h('span', { class: `status-dot is-${slot.mode}` }),
             h('span', { class: 'status-slot-label', text: SLOT_LABEL[slot.slot] ?? slot.slot }),
@@ -94,17 +97,23 @@ export function statusBar(system: Resource<SystemStatus>): HTMLElement {
       // would be the exact misstatement this bar exists to prevent.
       const synthetic = status.slots.filter((s) => s.isDemo)
       if (synthetic.length === 0) return null
+      // A link, not a label. On a phone the provider chips are hidden, so this
+      // is the only route to Settings — where the reason each slot is synthetic
+      // is stated, and where Appearance lives.
       return h(
-        'div',
+        'a',
         {
           class: 'status-demo-warning',
+          attr: { href: '/settings' },
           title:
-            'Synthetic data is generated locally for interface development. It is internally consistent and deterministic, but it is not market data and must not be used for any decision.',
+            'Synthetic data is generated locally for interface development. It is internally consistent and deterministic, but it is not market data and must not be used for any decision. Tap for provider status.',
         },
         h('span', { class: 'status-demo-badge', text: 'DEMO DATA' }),
+        // Short enough to survive a phone, where this is the only global
+        // statement that the figures on screen are synthetic.
         h('span', {
           class: 'status-text',
-          text: `${synthetic.length} of ${status.slots.length} providers are serving synthetic data`,
+          text: `${synthetic.length} of ${status.slots.length} providers synthetic`,
         }),
       )
     },

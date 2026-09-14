@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node tools/dev.mjs",
     "build": "node tools/build.mjs",
+    "build:artifact": "node tools/build-artifact.mjs",
     "start": "node server/index.ts",
     "serve": "node tools/build.mjs && node server/index.ts",
     "test": "node tools/test.mjs",
@@ -19,7 +20,7 @@
     "format": "prettier --write \"{src,server,tests,tools}/**/*.{ts,mjs,css,html}\"",
     "format:check": "prettier --check \"{src,server,tests,tools}/**/*.{ts,mjs,css,html}\"",
     "qa:screens": "node tools/qa-screens.mjs",
-    "verify": "npm run typecheck && npm run docs:check && npm run test && npm run build",
+    "verify": "npm run typecheck && npm run docs:check && npm run test && npm run build && npm run build:artifact",
     "verify:live": "node tools/verify-live.mjs"
   },
   "dependencies": {},
