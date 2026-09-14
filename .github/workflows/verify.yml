@@ -1,0 +1,35 @@
+# Full verification on every push.
+#
+# This is the half of the gate the production image cannot run: `tsc` comes
+# from npm, and the image build is deliberately offline so a registry outage
+# cannot stop a deploy. Everything else — the tests, both builds, the
+# documentation freshness check — runs in both places, so a red badge here and
+# a refused image mean the same thing for the same reason.
+name: verify
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Bun is a build-time bundler binary. No Bun code exists in this project.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      # This repository has no dependencies, so there is nothing to install.
+      # TypeScript is the one tool that is not vendored, and it is used only to
+      # typecheck — it never touches the shipped bundle.
+      - run: npm install --no-save typescript@5.9.3
+
+      - run: npm run verify

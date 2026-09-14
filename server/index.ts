@@ -18,6 +18,8 @@ import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
 
 import { loadConfig, secretsPresent } from './env.ts'
+import { AccessGate, isSecureRequest, sweepAttempts } from './access.ts'
+import { applySecurityHeaders, NO_STORE } from './security.ts'
 import { TtlCache } from './cache.ts'
 import { freshnessPolicies, macroSeriesTtl, ttlFor, type DataClass } from './freshness.ts'
 import { ProviderRegistry } from '../src/providers/registry.ts'
@@ -32,10 +34,31 @@ const DIST = path.join(ROOT, 'dist')
 const config = loadConfig(ROOT)
 const registry = new ProviderRegistry(config.registry)
 const cache = new TtlCache()
-const BUILD_ID = randomUUID().slice(0, 8)
+const gate = new AccessGate({
+  ...(config.accessPassphrase ? { passphrase: config.accessPassphrase } : {}),
+  enforced: config.isProduction,
+})
+
+/**
+ * Which build this is.
+ *
+ * A platform that sets a commit SHA gets the real one, which is what makes
+ * "is the deploy live yet?" answerable from `/health`. Otherwise a random id
+ * per process, which still distinguishes one restart from the next.
+ */
+const COMMIT = (
+  process.env['RAILWAY_GIT_COMMIT_SHA'] ??
+  process.env['GIT_COMMIT_SHA'] ??
+  process.env['SOURCE_COMMIT'] ??
+  ''
+).slice(0, 7)
+const BUILD_ID = COMMIT || randomUUID().slice(0, 8)
 const STARTED_AT = new Date().toISOString()
 
-const sweepTimer = setInterval(() => cache.sweep(), 60_000)
+const sweepTimer = setInterval(() => {
+  cache.sweep()
+  sweepAttempts()
+}, 60_000)
 // Do not hold the event loop open for cache maintenance.
 ;(sweepTimer as unknown as { unref?: () => void }).unref?.()
 
@@ -74,6 +97,8 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
   '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain; charset=utf-8',
 }
 
 async function serveStatic(res: ServerResponse, urlPath: string): Promise<boolean> {
@@ -129,9 +154,13 @@ function policyFor(html: string): string {
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",
+    // The home-screen manifest, which iOS and Android fetch as its own type.
+    "manifest-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
+    // No plugins, and no navigating this document anywhere but its own origin.
+    "object-src 'none'",
   ].join('; ')
 }
 
@@ -145,7 +174,7 @@ async function serveIndex(res: ServerResponse): Promise<void> {
 
     res.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
+      'cache-control': NO_STORE,
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'same-origin',
       // The client loads no third-party code and makes no cross-origin
@@ -214,6 +243,33 @@ type Handler = (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const { pathname } = url
+
+  // --- Health ----------------------------------------------------------------
+  /**
+   * Is this process alive and correctly configured?
+   *
+   * Deliberately open — the hosting platform calls it before a deploy goes
+   * live, and it cannot sign in. So it reports only what is safe to say to an
+   * anonymous caller: that the process is up, which build it is, how each
+   * provider slot resolved, and whether access is configured. Never a value,
+   * never an environment variable, never anything about a portfolio.
+   *
+   * `configured` is the one that matters on a first deploy: it answers "did I
+   * set the passphrase?" without the platform having to guess from a 503.
+   */
+  if (pathname === '/health') {
+    const slots = registry.status()
+    sendJson(res, 200, {
+      status: 'ok',
+      build: BUILD_ID,
+      startedAt: STARTED_AT,
+      uptimeSeconds: Math.round((Date.now() - Date.parse(STARTED_AT)) / 1000),
+      time: new Date().toISOString(),
+      access: { enforced: gate.active, configured: gate.configured },
+      providers: Object.fromEntries(slots.map((slot) => [slot.slot, slot.mode])),
+    })
+    return true
+  }
 
   // --- System ----------------------------------------------------------------
   if (pathname === '/api/system/status') {
@@ -603,6 +659,9 @@ const narrativeContext = () =>
 // -----------------------------------------------------------------------------
 
 const handler: Handler = async (req, res, url) => {
+  // Before anything else, including static assets and the document itself.
+  if (!gate.check(req, res, url.pathname).allow) return
+
   if (await handleApi(req, res, url)) return
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -617,6 +676,11 @@ const handler: Handler = async (req, res, url) => {
 
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+  // Set once, at the socket, so the route that forgets them cannot exist.
+  applySecurityHeaders(res, {
+    secure: isSecureRequest(req),
+    production: config.isProduction,
+  })
   handler(req, res, url).catch((err: unknown) => {
     console.error('[les:server]', err)
     if (!res.headersSent)
@@ -631,6 +695,17 @@ server.listen(config.port, config.host, () => {
   console.log(`\n  LES | Markets`)
   console.log(`  CLARITY. CONTEXT. CAPITAL.\n`)
   console.log(`  → http://${config.host}:${config.port}`)
+  console.log(`  build:     ${BUILD_ID}`)
+  // Says which of the three states this process is in, without the value.
+  console.log(
+    `  access:    ${
+      !gate.active
+        ? 'open (development — bound to this machine)'
+        : gate.configured
+          ? 'private (passphrase required)'
+          : 'REFUSING TRAFFIC — LES_ACCESS_PASSPHRASE is not set'
+    }`,
+  )
   console.log(`  providers: ${live}/${slots.length} live`)
   for (const slot of slots) {
     const label = slot.mode.padEnd(8)

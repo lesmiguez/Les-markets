@@ -44,7 +44,7 @@ not one, in production or in development. See
 | `npm run build` | Production bundle into `dist/` |
 | `npm run build:artifact` | Claude Artifact bundle into `artifact/` — see [docs/ARTIFACT_ACCESS.md](docs/ARTIFACT_ACCESS.md) |
 | `npm start` | Serve the built bundle and the API |
-| `npm test` | Run the test suite (480 tests) |
+| `npm test` | Run the test suite |
 | `npm run typecheck` | `tsc --noEmit` over `src/`, `server/` and `tests/` |
 | `npm run docs` | Regenerate `docs/DATA_DICTIONARY.md` from the code |
 | `npm run verify` | typecheck + docs check + test + both builds |
@@ -249,6 +249,9 @@ one that does less:
 - [docs/FIDELITY_CONNECTIVITY.md](docs/FIDELITY_CONNECTIVITY.md) — whether an
   authorised broker connection is feasible, what each provider would require,
   and why a manual import came first
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — putting this on the internet
+  privately: hosting, the access gate, secrets, health checks, and what happens
+  to your imported portfolio when you open the app on a second device
 - [docs/ROADMAP.md](docs/ROADMAP.md) — what comes next, in order
 - [docs/ARCHITECTURE_CHECKPOINT.md](docs/ARCHITECTURE_CHECKPOINT.md) — an
   honest review of the zero-dependency architecture: what earns its keep, what

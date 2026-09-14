@@ -12,7 +12,8 @@
  * Content hashing gives us immutable far-future caching on assets while
  * index.html stays no-store.
  */
-import { mkdir, rm, readFile, writeFile, rename } from 'node:fs/promises'
+import { mkdir, rm, readFile, writeFile, rename, readdir, copyFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
@@ -177,6 +178,12 @@ export async function build({ minify = true, sourcemap = false, quiet = false } 
   const cssName = `app.${hash8(css)}.css`
   await writeFile(path.join(DIST, cssName), css, 'utf8')
 
+  // ---- Static assets --------------------------------------------------------
+  // Everything in `public/` is served from the site root exactly as named:
+  // the manifest and icons are referenced by fixed paths from the document and
+  // from iOS, so unlike the bundles they cannot be content-hashed.
+  await copyPublic()
+
   // ---- HTML -----------------------------------------------------------------
   const template = await readFile(path.join(ROOT, 'src', 'index.html'), 'utf8')
   const html = template
@@ -202,6 +209,17 @@ export async function build({ minify = true, sourcemap = false, quiet = false } 
     )
   }
   return result
+}
+
+/** Copy `public/` into `dist/`, if it exists. Absent is not an error. */
+async function copyPublic() {
+  const source = path.join(ROOT, 'public')
+  if (!existsSync(source)) return []
+  const names = await readdir(source)
+  for (const name of names) {
+    await copyFile(path.join(source, name), path.join(DIST, name))
+  }
+  return names
 }
 
 const invokedDirectly =

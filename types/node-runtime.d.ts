@@ -29,11 +29,13 @@ declare module 'node:http' {
     on(event: 'end', listener: () => void): this
     on(event: 'error', listener: (err: Error) => void): this
     destroy(error?: Error): void
+    readonly socket: { readonly remoteAddress?: string; readonly encrypted?: boolean }
   }
 
   export interface ServerResponse {
     readonly headersSent: boolean
     writeHead(statusCode: number, headers?: Record<string, string | number>): this
+    setHeader(name: string, value: string | number | readonly string[]): this
     end(chunk?: string): void
     on(event: string, listener: (...args: unknown[]) => void): this
     write(chunk: string): boolean
@@ -115,6 +117,13 @@ declare module 'node:crypto' {
     digest(encoding: 'hex' | 'base64'): string
   }
   export function createHash(algorithm: string): Hash
+  export interface Hmac {
+    update(data: string | Uint8Array, inputEncoding?: 'utf8'): Hmac
+    digest(): Uint8Array
+    digest(encoding: 'hex' | 'base64' | 'base64url'): string
+  }
+  export function createHmac(algorithm: string, key: string | Uint8Array): Hmac
+  export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean
 }
 
 declare module 'node:child_process' {

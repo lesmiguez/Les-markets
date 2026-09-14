@@ -17,6 +17,8 @@ export interface ServerConfig {
   host: string
   isProduction: boolean
   isDev: boolean
+  /** The shared passphrase for the private-access gate. Never logged. */
+  accessPassphrase?: string
   registry: RegistryConfig
   /** Per-class freshness overrides; the defaults live in `freshness.ts`. */
   freshness: FreshnessOverrides
@@ -73,12 +75,25 @@ export function loadConfig(root: string): ServerConfig {
   }
 
   const nodeEnv = env['NODE_ENV'] ?? 'development'
+  const isProduction = nodeEnv === 'production'
 
   return {
     port: num(env['PORT'], 4317),
-    host: env['HOST'] ?? '127.0.0.1',
-    isProduction: nodeEnv === 'production',
-    isDev: env['LES_DEV'] === '1' || nodeEnv !== 'production',
+    /**
+     * What the server binds to.
+     *
+     * Loopback in development, so `npm run serve` on a laptop is reachable from
+     * that laptop and nowhere else — including from other machines on a café
+     * network. In production the process sits inside a container whose only
+     * route in is the platform's proxy, and binding to loopback there would
+     * make it unreachable from anything, including the health check.
+     *
+     * `HOST` overrides both, for the case this does not anticipate.
+     */
+    host: env['HOST'] ?? (isProduction ? '0.0.0.0' : '127.0.0.1'),
+    isProduction,
+    ...(env['LES_ACCESS_PASSPHRASE'] ? { accessPassphrase: env['LES_ACCESS_PASSPHRASE'] } : {}),
+    isDev: env['LES_DEV'] === '1' || !isProduction,
     registry: {
       modes,
       ...(env['FRED_API_KEY'] ? { fredApiKey: env['FRED_API_KEY'] } : {}),
@@ -121,6 +136,7 @@ export function loadConfig(root: string): ServerConfig {
 export function secretsPresent(root: string): Record<string, boolean> {
   const env = readEnv(root)
   return {
+    LES_ACCESS_PASSPHRASE: Boolean(env['LES_ACCESS_PASSPHRASE']),
     FRED_API_KEY: Boolean(env['FRED_API_KEY']),
     SEC_USER_AGENT: Boolean(env['SEC_USER_AGENT']),
     ALPACA_API_KEY_ID: Boolean(env['ALPACA_API_KEY_ID']),

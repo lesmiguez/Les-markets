@@ -13,6 +13,23 @@
     <title>LES | Markets</title>
 
     <!--
+      Home-screen install, for iPhone and iPad.
+
+      Deliberately metadata only: a manifest, an icon and a display mode. No
+      service worker, because an offline cache of a markets terminal is a
+      liability — a stale price served from a cache the reader cannot see is
+      precisely the failure this product's provenance model exists to prevent.
+      Added to the Home Screen, it opens full-screen and reloads live.
+    -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="LES Markets" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <!--
       Applies the stored appearance before the first paint. Without this the
       window flashes light while the bundle parses, which is exactly the kind of
       detail the rest of this application is trying not to get wrong. Reads the

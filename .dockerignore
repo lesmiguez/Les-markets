@@ -1,0 +1,17 @@
+# What must never reach the image.
+.env
+.env.*
+!.env.example
+.git
+.github
+
+# Build output and caches are produced inside the image, not copied into it.
+dist
+artifact
+node_modules
+qa
+*.log
+
+# Not needed at runtime. `tests/` and `tools/` are excluded from the *runtime*
+# stage by the Dockerfile's explicit COPY list; they are still available in the
+# build stage, which is what runs the typecheck and the bundler.
