@@ -32,6 +32,8 @@ import {
 import {
   NAV_LOOKBACK_DAYS,
   NavProvider,
+  classifyFailure,
+  explain,
   navProvenance,
   parseNav,
   toNavQuote,
@@ -698,5 +700,119 @@ describe('a fund that cannot be priced says why', () => {
     assert.equal(quote.last, 217.35)
     assert.equal(quote.provenance.quality, 'eod')
     assert.equal(observations, 2)
+  })
+})
+
+// -----------------------------------------------------------------------------
+
+describe('what an upstream refusal actually means', () => {
+  test('a 403 saying "Invalid token." is a bad key, not a plan limit', () => {
+    // The exact response live diagnosis produced. Classified by status alone it
+    // reads as an entitlement limitation, which sent the owner to check a plan
+    // that was never the problem — while the real fault, a mistyped key, went
+    // unnamed.
+    assert.equal(classifyFailure(403, 'Invalid token.'), 'bad_credentials')
+    assert.equal(classifyFailure(403, 'Error: Invalid API key.'), 'bad_credentials')
+    assert.equal(classifyFailure(403, 'The supplied token is not valid'), 'bad_credentials')
+    assert.equal(classifyFailure(403, 'Authentication failed'), 'bad_credentials')
+  })
+
+  test('a 403 about entitlement is still an entitlement limit', () => {
+    // The other half. Widening the credential reading until it swallowed these
+    // would trade one wrong diagnosis for its mirror image.
+    assert.equal(
+      classifyFailure(403, 'You do not have permission to access this resource.'),
+      'not_permitted',
+    )
+    assert.equal(classifyFailure(403, 'This endpoint requires a paid plan.'), 'not_permitted')
+    assert.equal(classifyFailure(403, 'Please upgrade your subscription'), 'not_permitted')
+    assert.equal(classifyFailure(403, 'Your account is not entitled to this data'), 'not_permitted')
+  })
+
+  test('a 401 is a bad key whatever it says', () => {
+    assert.equal(classifyFailure(401, ''), 'bad_credentials')
+    assert.equal(classifyFailure(401, 'Invalid token.'), 'bad_credentials')
+  })
+
+  test('a missing ticker is a fact about the symbol', () => {
+    assert.equal(classifyFailure(404, 'Error: Ticker fxaix not found.'), 'not_covered')
+    assert.equal(classifyFailure(200, 'Unknown ticker'), 'not_covered')
+  })
+
+  test('a rate limit is recognised from either the status or the sentence', () => {
+    assert.equal(classifyFailure(429, ''), 'rate_limited')
+    assert.equal(classifyFailure(200, 'You have hit the rate limit'), 'rate_limited')
+  })
+
+  test('an unrecognised message falls back to the status, not to a guess', () => {
+    // The safe default: a sentence nobody anticipated must not be forced into
+    // one of these buckets. The status is what was trusted before the body was
+    // read, and it stays the fallback.
+    assert.equal(classifyFailure(403, 'Something went sideways'), 'not_permitted')
+    assert.equal(classifyFailure(401, 'Something went sideways'), 'bad_credentials')
+    assert.equal(classifyFailure(500, 'Something went sideways'), 'unclassified')
+    assert.equal(classifyFailure(503, ''), 'unclassified')
+  })
+
+  test('credential wording wins over access wording in one sentence', () => {
+    // "Invalid token — no access" is a key problem that mentions access. The
+    // actionable half is the key, so it is read first.
+    assert.equal(classifyFailure(403, 'Invalid token: you do not have access'), 'bad_credentials')
+  })
+
+  test("Tiingo's sentence is lifted out of whichever field carries it", () => {
+    assert.equal(explain('{"detail":"Invalid token."}'), 'Invalid token.')
+    assert.equal(explain('{"message":"Ticker not found."}'), 'Ticker not found.')
+    assert.equal(explain('{"error":"Rate limit"}'), 'Rate limit')
+    // Not JSON, and not empty: the raw text is still the best available answer.
+    assert.equal(explain('plain text failure'), 'plain text failure')
+    assert.equal(explain(''), '')
+  })
+})
+
+describe('the classifier reaches the error the adapter throws', () => {
+  const realFetch = globalThis.fetch
+  const TOKEN = 'zzTIINGOzzTESTTOKENzz9999'
+
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+
+  const respond = (body: unknown, status: number): void => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch
+  }
+
+  test('403 "Invalid token." tells the owner to check the key', async () => {
+    respond({ detail: 'Invalid token.' }, 403)
+    await assert.rejects(
+      () => new NavProvider(TOKEN).probe('FXAIX'),
+      (err: unknown) => {
+        assert.ok(err instanceof ProviderError)
+        assert.equal(err.code, 'bad_credentials')
+        assert.match(err.message, /TIINGO_API_KEY/)
+        assert.match(err.message, /Invalid token\./)
+        // And must not send them hunting through their plan.
+        assert.doesNotMatch(err.message, /entitlement/)
+        return true
+      },
+    )
+  })
+
+  test('403 about permission still reports an entitlement limit', async () => {
+    respond({ detail: 'You do not have permission to access this resource.' }, 403)
+    await assert.rejects(
+      () => new NavProvider(TOKEN).probe('FXAIX'),
+      (err: unknown) => {
+        assert.ok(err instanceof ProviderError)
+        assert.equal(err.code, 'not_permitted')
+        assert.match(err.message, /plan or entitlement/)
+        assert.doesNotMatch(err.message, /Check TIINGO_API_KEY/)
+        return true
+      },
+    )
   })
 })

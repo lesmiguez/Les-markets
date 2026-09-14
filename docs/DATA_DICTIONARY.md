@@ -1014,11 +1014,22 @@ one: `adjClose` is right for computing a total return and wrong for
 answering "what was the NAV on Tuesday", which is the number the fund published
 and a brokerage statement shows.
 
-**The provider is Tiingo**, and it is unconfigured by default. Without
-`TIINGO_API_KEY` mutual funds report no price at all. That is deliberate: the
-demo engine has no mutual fund universe, and inventing a NAV for a fund someone
-actually holds would produce a portfolio total wrong by an amount nobody could
-see. `docs/MUTUAL_FUNDS.md` records the providers considered and why.
+**The provider is Tiingo**, live-verified on 2026-09-14 for the three funds the
+verification script exercises — FXAIX, FSKAX and FZROX — which returned real EOD
+NAVs dated 2026-09-11. That confirms those symbols on that account; it does not
+confirm every Fidelity fund, and the provider abstraction stays for that reason.
+
+It is unconfigured by default. Without `TIINGO_API_KEY` mutual funds report no
+price at all, and a fund the provider does not carry reports none either. That
+is deliberate: the demo engine has no mutual fund universe, and inventing a NAV
+for a fund someone actually holds would produce a portfolio total wrong by an
+amount nobody could see. `docs/MUTUAL_FUNDS.md` records the providers
+considered and why.
+
+**Current versus stale.** A fund strikes one NAV per trading day, so the newest
+NAV on a Monday morning is Friday's — current, not stale. Staleness is measured
+in *completed trading sessions* rather than elapsed time: two or more missed
+strikes marks the row `stale`, one is within publication lag.
 
 ---
 

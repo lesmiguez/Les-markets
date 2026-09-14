@@ -14,6 +14,29 @@ someone who does not work with code.
 
 ---
 
+## 0. Live verification status
+
+Last full run of `npm run verify:live` against production, from the owner's
+machine with real credentials — **2026-09-14, nine sources verified, zero live-
+source failures.**
+
+| Source | Result |
+| --- | --- |
+| U.S. Treasury par curve | 175 rows, latest 2026-09-11, 14 tenors, 2s10s 0.33pp |
+| FRED macro series | 30 registered series all resolve |
+| SEC ticker index | 10,426 tickers, AAPL → 0000320193 |
+| SEC company facts (AAPL) | 10 annual, 12 quarters, TTM logic succeeded |
+| SEC company facts (CAT) | 10 annual, 12 quarters, TTM logic succeeded |
+| Alpaca market data | Market open, free tier, `LIVE · IEX` single-venue, no SIP entitlement |
+| FRED reference prices | 7/7 — S&P 500, Nasdaq-100, Nasdaq Composite, Dow, VIX, WTI, Broad Dollar |
+| Mutual fund NAV | 3/3 — FXAIX 266.59, FSKAX 210.86, FZROX 26.71, all NAV 2026-09-11 |
+| Instrument routing | alpaca, fred, nav, treasury configured; RUT and GC intentionally unsourced |
+
+Re-run it after adding a key, and after any upstream announces a change. It
+never prints a credential.
+
+---
+
 ## 1. Slots
 
 Six provider slots resolve independently. Running live macro data alongside
@@ -148,6 +171,12 @@ Three tiles have **no source at all** and say so rather than showing a proxy:
 TIINGO_API_KEY=
 ```
 
+**Live-verified 2026-09-14** for the three funds the verification script
+exercises — FXAIX, FSKAX and FZROX — which returned real EOD NAVs for
+2026-09-11. That establishes coverage for those symbols on that account, not for
+every Fidelity fund; any other fund is an open question until asked, which is
+why the provider abstraction stays.
+
 Unconfigured by default. Without a key mutual funds report no price rather than
 a fabricated one. Full provider comparison in
 [MUTUAL_FUNDS.md](MUTUAL_FUNDS.md).
@@ -225,7 +254,7 @@ is usually the deciding factor.
 | --- | --- | --- | --- |
 | **Alpaca** | Free tier; ~$99/mo for SIP | US stocks and ETFs: trades, quotes, bars | **Wired up; see §2.** Free tier gives real-time IEX and 15-minute consolidated SIP. No index, futures or FX data at any tier |
 | **FRED** | Free | Daily closes for the S&P 500, Nasdaq-100, Dow, VIX, WTI, LBMA gold, Fed broad dollar | **Wired up; see §2.** EOD only, published next business morning. S&P Dow Jones caps redistributed history at 10 years. No Russell series since 2019 |
-| **Tiingo** | Free (non-commercial); ~$30/mo personal | ~33,000 US mutual funds and CEFs, NAV to the 1970s | **Wired up; see §2.** The only free-tier source found that actually carries Fidelity funds |
+| **Tiingo** | Free (non-commercial); ~$30/mo personal | ~33,000 US mutual funds and CEFs, NAV to the 1970s | **Wired up and live-verified; see §2.** Confirmed serving EOD NAV for FXAIX, FSKAX and FZROX on the free tier |
 | **EODHD** | Free 20 calls/day; from ~$60/mo | 20,000+ US funds with NAV and fundamentals | Viable second choice for mutual funds; see MUTUAL_FUNDS.md |
 | **SEC `companyfacts`** | Free | Reported financials, XBRL, full history | Public domain. **Statements only — no prices.** Already wired up; see §2 |
 | **IEX (DEEP/TOPS)** | Free tier | IEX-only trades and quotes | Real, but a single venue — not consolidated tape. Fine for a sanity check, not for valuation |

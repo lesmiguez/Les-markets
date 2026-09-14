@@ -83,12 +83,27 @@ What remains of the original scope:
   operating companies. Banks, insurers and REITs tag differently and will
   produce more unavailable cells until rules are added for them.
 
-### 2.2 Equity market data
+### 2.2 Market data — *shipped in Phase 2 / 2B, live-verified*
 
-- A vendor adapter (see [DATA_PROVIDERS.md](DATA_PROVIDERS.md) for the
-  comparison). Delayed data is acceptable and must be labelled `delayed`.
-- Corporate-action adjustment, so a split does not read as a crash
-- Extended-hours handling
+Nine sources verified against production on 2026-09-14, zero live-source
+failures:
+
+- **Alpaca** — US stocks and ETFs, `LIVE · IEX` on the free tier, no SIP
+  entitlement. Split-adjusted history; extended-hours sessions handled.
+- **FRED** — daily published closes for the S&P 500, Nasdaq-100, Nasdaq
+  Composite, Dow, VIX, WTI and the Fed broad dollar index, all `EOD`.
+- **Tiingo** — mutual fund NAV, verified for FXAIX, FSKAX, FZROX.
+- **U.S. Treasury** — the par yield curve, 14 tenors, and the 10-year tile.
+- **SEC** — ticker index and company facts.
+
+Two ribbon instruments have **no legitimate source** and say so rather than
+showing a proxy: the Russell 2000 (FTSE Russell withdrew its series from FRED in
+2019) and gold (ICE Benchmark Administration withdrew the LBMA price series).
+Both are documented in [DATA_DICTIONARY.md](DATA_DICTIONARY.md) §8.
+
+Market-wide statistics — breadth, sectors, the heat map, movers — remain
+synthetic and name their universe, because no configured source covers the US
+market.
 
 ### 2.3 Compare
 

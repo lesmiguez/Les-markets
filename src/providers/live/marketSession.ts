@@ -182,6 +182,51 @@ export function isSameTradingDay(
   return toEastern(observedAt).date === toEastern(now).date
 }
 
+/** Whether a calendar date is one the US equity market trades on. */
+export function isTradingDay(date: string): boolean {
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay()
+  if (weekday === 0 || weekday === 6) return false
+  return !isHoliday(date)
+}
+
+/**
+ * How many trading sessions have *closed* since a given date.
+ *
+ * The question this answers is "should there be a newer observation by now?",
+ * which elapsed hours cannot answer: a Friday NAV read on Monday morning is the
+ * newest NAV that exists, while the same three days spanning midweek would mean
+ * two missed strikes.
+ *
+ * Counts days strictly after `date` whose close has already passed. The day of
+ * `date` itself never counts — an observation cannot be stale relative to its
+ * own session — and today counts only once its close is behind us.
+ *
+ * Bounded at 30 iterations: beyond a month the exact figure stops mattering and
+ * an unbounded loop over a malformed date would not.
+ */
+export function completedSessionsSince(
+  date: string,
+  now: string | number | Date = Date.now(),
+): number {
+  const today = toEastern(now)
+  const nowMinutes = today.minutes
+
+  let count = 0
+  const cursor = new Date(`${date}T12:00:00Z`)
+
+  for (let i = 0; i < 30; i += 1) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+    const day = cursor.toISOString().slice(0, 10)
+    if (day > today.date) break
+    if (!isTradingDay(day)) continue
+    // Today's session only counts once it has actually closed.
+    if (day === today.date && nowMinutes < closeMinutes(day)) continue
+    count += 1
+  }
+
+  return count
+}
+
 /** A plain-language description of the market right now. */
 export function describeSession(session: MarketSession, at: string | number | Date): string {
   const et = toEastern(at)

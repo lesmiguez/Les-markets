@@ -44,13 +44,27 @@ The requirement: current and historical NAV for US open-end mutual funds,
 including Fidelity's index funds, from a source that permits this use, without
 scraping.
 
-> ### ⚠ Live verification has not yet succeeded
+> ### ✓ Live-verified — 11 September 2026 NAVs, read 14 September 2026
 >
-> On the owner's machine, with a valid `TIINGO_API_KEY`, `npm run verify:live`
-> reported **no NAV for FXAIX, FSKAX or FZROX**. The adapter at the time
-> swallowed the reason, so the cause is not yet known — see §7, which records
-> what was wrong with the diagnosis and what to run now. Treat the coverage
-> claims below as the vendor's, not as verified by us.
+> `npm run verify:live` on the owner's machine, against the production API with
+> a valid `TIINGO_API_KEY`, returned end-of-day NAV for all three funds:
+>
+> | Fund | NAV | NAV date | Rows |
+> | --- | --- | --- | --- |
+> | FXAIX — Fidelity 500 Index Fund | 266.59 | 2026-09-11 | 9 |
+> | FSKAX — Fidelity Total Market Index Fund | 210.86 | 2026-09-11 | 9 |
+> | FZROX — Fidelity ZERO Total Market Index Fund | 26.71 | 2026-09-11 | 9 |
+>
+> **What that establishes, exactly:** Tiingo serves EOD NAV history for *these
+> three symbols* on the account in use. It does **not** establish that every
+> Fidelity fund is covered, and this document does not claim it does — the
+> provider abstraction stays in place precisely because any further fund is an
+> open question until it is asked. A fund Tiingo does not carry reports no NAV
+> and says why; it is never estimated.
+>
+> The NAV date is Friday's, read on a Monday, and that is correct rather than
+> stale: a fund strikes one NAV per trading day and Monday's does not exist
+> until Monday evening. See §5 on how the two are told apart.
 
 ### Selected — Tiingo
 
@@ -61,21 +75,24 @@ scraping.
 | **Freshness** | NAV updated overnight, around 00:00 ET, for the previous session |
 | **Cost** | Free tier for personal, non-commercial use; ~$30/month for the personal paid tier; ~$50/month commercial |
 | **Limits** | Metered per hour and per day. The published free-tier ceilings have moved more than once — see the caution below |
-| **Fidelity funds** | Covered |
+| **Fidelity funds** | **Live-verified for FXAIX, FSKAX, FZROX** (2026-09-14). Other funds unverified — the abstraction stays for that reason |
 | **Distributions / splits** | Available through separate corporate-actions endpoints; not used here |
 | **Auth** | Token, sent as an `Authorization` header |
 
-**Why it was chosen.** It is the only candidate that is simultaneously free at
-personal scale, deep in history, explicit about non-commercial use, and — per
-its own coverage statements — carrying the funds in question. Its NAV is a real
-published NAV rather than a fund's tracking ETF or a modelled price.
+**Why it was chosen, and what has since been confirmed.** It was the only
+candidate simultaneously free at personal scale, deep in history, explicit about
+non-commercial use, and claiming to carry these funds. The last of those has now
+been checked rather than assumed: the endpoint this adapter calls returns real
+published NAVs for the three funds above, on the plan in use.
 
-**What is not yet confirmed.** Every figure in the table above comes from
-Tiingo's published coverage and pricing material. None of it has been confirmed
-against the live API for these three tickers, and the one live attempt returned
-nothing. Vendor coverage pages describe the whole catalogue; what a *particular
-plan* may request is a separate question, and it is the question §7 exists to
-settle.
+Its NAV is a real published NAV — not a tracking ETF's price, not a modelled
+figure. The unadjusted close is used, which is the number the fund published and
+a brokerage statement shows; `adjClose` back-adjusts for distributions, which is
+right for a return calculation and wrong for "the NAV on Friday".
+
+**Still taken on the vendor's word:** the ~33,000-fund catalogue size, the
+1970s history depth, and the exact free-tier request ceiling. Those have not
+been exercised here and are not load-bearing for this application.
 
 **A caution about the free tier.** Reports of Tiingo's free allowance differ —
 figures seen while researching this ranged from 1,000 requests a day down to 25.
@@ -158,7 +175,32 @@ report unavailable rather than showing a company's worth of empty rows.
 
 ---
 
-## 5. Caching and rate limits
+## 5. Current NAV versus stale NAV
+
+A fund strikes one NAV per trading day, published that evening. So the newest
+NAV in existence on a Monday morning is **Friday's** — which is exactly what
+live verification returned, and it is current rather than stale.
+
+Elapsed time cannot make this distinction: Friday to Monday is three days and
+zero missed strikes, while Monday to Thursday is three days and two. So the
+test counts **completed trading sessions** since the NAV date
+(`completedSessionsSince` in `src/providers/live/marketSession.ts`, which knows
+the exchange calendar including holidays and half days).
+
+| Sessions closed since the NAV date | Reading | Shown as |
+| --- | --- | --- |
+| 0 | The newest NAV that exists | `NAV Sep 11` |
+| 1 | A strike may not have posted yet — within publication lag | `NAV Sep 11` |
+| 2 or more | Strikes have been missed | `NAV Sep 11 · stale` |
+
+The threshold is two rather than one deliberately. Publication lags by hours and
+can slip past midnight; flagging every such case would train the reader to
+ignore the flag, which costs more than it saves. A portfolio holding a stale NAV
+says so under the totals, separately from the ordinary NAV-priced note.
+
+---
+
+## 6. Caching and rate limits
 
 A NAV changes once per business day, so it is cached for an hour rather than
 for the fifteen seconds an equity quote gets (`server/freshness.ts`, class
@@ -173,7 +215,7 @@ allowance is doing.
 
 ---
 
-## 6. Verifying it
+## 7. Verifying it
 
 ```bash
 npm run verify:live
@@ -185,19 +227,28 @@ sentence about why**. It never prints the key.
 
 ---
 
-## 7. The failed live verification, and how it is now diagnosed
+## 8. How the diagnosis was fixed
+
+This section records a resolved failure, because the way it failed is worth
+keeping.
 
 ### What happened
 
-`npm run verify:live` on the owner's machine, with a valid key, reported:
+`npm run verify:live` first reported:
 
 ```
 ✗ Mutual fund NAV
   none of FXAIX, FSKAX, FZROX returned a NAV
 ```
 
-That message is useless, and that was a defect in this adapter rather than a
-fact about Tiingo.
+The real cause was a mistyped `TIINGO_API_KEY`. Tiingo answered
+`403 {"detail":"Invalid token."}` — but this adapter reported it as
+`[not_permitted]`, an entitlement limitation, sending the owner to check a plan
+that was never at fault while the actual problem went unnamed. Once the key was
+corrected, all three funds priced on the first attempt.
+
+So there were two defects: the message was useless, and when it stopped being
+useless it was wrong.
 
 ### Why it was useless
 
@@ -214,11 +265,32 @@ Three faults, all now fixed:
    which is actively misleading if the key is fine and the *plan* is the
    problem.
 
+### Why it was then wrong
+
+Classifying by HTTP status alone cannot separate "your key is bad" from "your
+plan does not cover this", because Tiingo returns **403 for both**. Status is a
+transport fact; the meaning is in the body.
+
+`classifyFailure(status, message)` now reads Tiingo's own sentence and lets it
+override the status where the meaning is unambiguous, falling back to the status
+where it is not. Signals are broad patterns rather than exact strings, so a
+vendor rewording "Invalid token." to "The supplied token is invalid" does not
+silently reclassify the failure:
+
+| Signal in the message | Classified as | Precedence |
+| --- | --- | --- |
+| invalid / bad / expired / missing **token, API key, credential**; authentication failed | `bad_credentials` | First — most actionable, and wins even inside a sentence that also mentions access |
+| permission, entitlement, subscription, plan, upgrade, paid | `not_permitted` | Second |
+| not found, unknown ticker, unsupported ticker | `not_covered` | Third |
+| rate limit, too many requests, throttled | `rate_limited` | Fourth |
+| *nothing recognised* | falls back to the status code (401 → credentials, 403 → entitlement, 404 → coverage, 429 → rate limit) | Last |
+
 ### What now happens
 
+- **`403 {"detail":"Invalid token."}` → `bad_credentials`**, pointing at
+  `TIINGO_API_KEY` — the case that actually occurred.
+- A genuine `403` about permission or plan still reports `not_permitted`.
 - An empty response raises `no_data`, naming the symbol and the window.
-- A `403` raises `not_permitted` — "the key was accepted but this request is not
-  permitted" — and is no longer confused with a bad key.
 - Every error carries Tiingo's own sentence: `Tiingo said: "…"`.
 - `NavProvider.probe()` exists for verification and swallows nothing.
 - `verify:live` probes each fund separately and prints the status per fund.
@@ -248,9 +320,11 @@ curl -s -o /dev/null -w "%{http_code}\n" \
   "https://api.tiingo.com/tiingo/daily/fxaix/prices?startDate=2026-08-01"
 ```
 
-### If Tiingo turns out not to serve these funds
+### If a fund turns out not to be served
 
-Do not work around it. In order of preference:
+Tiingo is verified for FXAIX, FSKAX and FZROX. Another fund may still be
+uncovered — that is what the abstraction is for. Do not work around it. In
+order of preference:
 
 1. **EODHD** — 20,000+ US funds with NAV. Free tier is 20 calls/day; mutual fund
    fundamentals sit on a paid tier from roughly $20–60/month. The closest
@@ -262,7 +336,7 @@ Do not work around it. In order of preference:
    smallest change of all.
 
 Not acceptable: scraping Fidelity or Yahoo, deriving a NAV from a tracking ETF,
-or carrying yesterday's NAV forward as though it were today's. Until a provider
-is confirmed, the correct state is the one the application already implements —
-mutual funds report **no price**, and the portfolio total is short by the value
-of those holdings rather than wrong by an invisible amount.
+or carrying yesterday's NAV forward as though it were today's. Where a fund
+cannot be priced, the correct state is the one the application already
+implements — it reports **no price**, and the portfolio total is short by the
+value of that holding rather than wrong by an invisible amount.

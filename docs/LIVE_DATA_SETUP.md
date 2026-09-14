@@ -197,9 +197,18 @@ NAV-priced. That matters most for Day P&L: in a portfolio holding both, that
 figure is your stocks' move since this morning plus your funds' move since the
 night before last.
 
+A fund's NAV date is normally **yesterday's, or Friday's on a Monday** — that is
+correct, not a fault. The fund has not struck today's NAV yet. If a NAV falls
+two or more trading days behind, the row says `stale` so you can tell the two
+apart without counting days yourself.
+
 **Without a key, mutual funds show no price at all** rather than a made-up one —
 a fabricated NAV would make your portfolio total wrong by an amount you could
 not see. `docs/MUTUAL_FUNDS.md` explains the provider choice.
+
+This has been checked against the live service: FXAIX, FSKAX and FZROX all
+returned real NAVs. Another fund may not be covered — if so, it will say so
+rather than guessing.
 
 ---
 

@@ -16,6 +16,7 @@ import assert from 'node:assert/strict'
 
 import {
   hasIntradayDetail,
+  isNavStale,
   kindLabel,
   markConsistency,
   observationNote,
@@ -180,5 +181,71 @@ describe('a total made of differently-timed marks says so', () => {
     // An index is not a holding and has no value in the sum.
     const consistency = markConsistency([quote('SPX', '2026-06-16T21:00:00Z', 'eod')], NOW)
     assert.equal(consistency, null)
+  })
+})
+
+describe("a stale NAV is told apart from last night's", () => {
+  // The real observation from live verification: NAV struck Friday
+  // 2026-09-11, read on Monday 2026-09-14. That is the newest NAV that
+  // exists — Monday's is not struck until Monday evening — and flagging it
+  // would train the reader to ignore the flag.
+  const MONDAY_MORNING = Date.parse('2026-09-14T13:45:00Z')
+
+  test("Friday's NAV read on Monday morning is current, not stale", () => {
+    assert.equal(isNavStale('2026-09-11T21:00:00Z', MONDAY_MORNING), false)
+    const note = observationNote(quote('FXAIX', '2026-09-11T21:00:00Z', 'eod'), MONDAY_MORNING)
+    assert.equal(note, 'NAV Sep 11')
+    assert.doesNotMatch(note ?? '', /stale/)
+  })
+
+  test('one missed session is still within publication lag', () => {
+    // Friday's NAV read Tuesday: Monday closed and its strike may not have
+    // posted yet. Silence here is what keeps the flag meaningful elsewhere.
+    assert.equal(isNavStale('2026-09-11T21:00:00Z', Date.parse('2026-09-15T13:45:00Z')), false)
+  })
+
+  test('two missed sessions is a gap, and says so', () => {
+    // Friday's NAV read Wednesday: Monday and Tuesday both closed with no new
+    // strike. That is no longer a lag.
+    const wednesday = Date.parse('2026-09-16T13:45:00Z')
+    assert.equal(isNavStale('2026-09-11T21:00:00Z', wednesday), true)
+    assert.match(
+      observationNote(quote('FXAIX', '2026-09-11T21:00:00Z', 'eod'), wednesday) ?? '',
+      /NAV Sep 11 · stale/,
+    )
+  })
+
+  test('a weekend does not age a NAV', () => {
+    // Friday to Sunday is two calendar days and zero sessions. A rule counting
+    // hours would call this stale every weekend.
+    assert.equal(isNavStale('2026-09-11T21:00:00Z', Date.parse('2026-09-13T16:00:00Z')), false)
+  })
+
+  test("a NAV from its own session's evening is never stale", () => {
+    assert.equal(isNavStale('2026-09-11T21:00:00Z', Date.parse('2026-09-11T23:30:00Z')), false)
+  })
+
+  test('a portfolio holding a stale NAV says so separately', () => {
+    const wednesday = Date.parse('2026-09-16T13:45:00Z')
+    const consistency = markConsistency(
+      [
+        quote('FXAIX', '2026-09-15T21:00:00Z', 'eod'),
+        quote('FZROX', '2026-09-11T21:00:00Z', 'eod'),
+      ],
+      wednesday,
+    )
+    assert.ok(consistency)
+    assert.match(consistency.note, /2 holdings are priced at NAV/)
+    assert.match(consistency.note, /1 of those NAV is older than the last published session/)
+  })
+
+  test('a portfolio of current NAVs carries no staleness claim', () => {
+    const consistency = markConsistency(
+      [quote('FXAIX', '2026-09-11T21:00:00Z', 'eod')],
+      MONDAY_MORNING,
+    )
+    assert.ok(consistency)
+    assert.match(consistency.note, /priced at NAV/)
+    assert.doesNotMatch(consistency.note, /older than the last published session/)
   })
 })

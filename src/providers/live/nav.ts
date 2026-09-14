@@ -12,11 +12,12 @@
  * There is no `series` at intraday resolution, no session, no feed, and no code
  * path that can produce `live`.
  *
- * **On the provider.** Tiingo was selected: it covers roughly 33,000 US mutual
- * funds and closed-end funds including the Fidelity index funds this was built
- * for, carries NAV history back to the 1970s in both adjusted and unadjusted
- * form, and has a free non-commercial tier. `docs/MUTUAL_FUNDS.md` records the
- * alternatives and why each was rejected.
+ * **On the provider.** Tiingo, live-verified on 2026-09-14 against production:
+ * FXAIX, FSKAX and FZROX all returned real EOD NAVs on the free tier. That
+ * confirms those three symbols on that account — not every Fidelity fund, which
+ * is why routing goes through the provider abstraction rather than assuming
+ * coverage. A fund Tiingo does not carry reports no NAV and says why.
+ * `docs/MUTUAL_FUNDS.md` records the alternatives and why each was rejected.
  *
  * **On being unconfigured.** Without a key this adapter does not exist and
  * mutual funds report unavailable. That is the intended behaviour: the demo
@@ -170,6 +171,116 @@ export function toNavQuote(
 const round = (value: number, places: number): number => {
   const factor = 10 ** places
   return Math.round(value * factor) / factor
+}
+
+// -----------------------------------------------------------------------------
+// Failure classification
+// -----------------------------------------------------------------------------
+
+/**
+ * What Tiingo said, as opposed to what we inferred from the status code.
+ *
+ * Tiingo returns its explanation in a JSON `detail`, `message` or `error`
+ * field, and that sentence is usually the whole answer. Discarding it — which
+ * this adapter originally did — turns every diagnosis into guesswork.
+ */
+export function explain(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { detail?: unknown; message?: unknown; error?: unknown }
+    const said = parsed.detail ?? parsed.message ?? parsed.error
+    if (typeof said === 'string' && said.trim().length > 0) return said.trim()
+  } catch {
+    // Not JSON. The raw text is still better than nothing.
+  }
+  return body.trim()
+}
+
+export type FailureKind =
+  | 'bad_credentials'
+  | 'not_permitted'
+  | 'not_covered'
+  | 'rate_limited'
+  | 'unclassified'
+
+/**
+ * Signals in an upstream message, in the order they are trusted.
+ *
+ * Order is the whole design. A message saying "invalid token" is a credential
+ * problem whatever status it arrives under, and must not be read as an
+ * entitlement problem merely because it happens to mention access. Reading
+ * them the other way round is the defect this exists to prevent.
+ *
+ * Deliberately a handful of broad signals rather than exact strings: a vendor
+ * rewording "Invalid token." to "The supplied token is invalid" should not
+ * silently reclassify the failure. Anything unrecognised falls through to the
+ * status code, which is the safe default.
+ */
+const SIGNALS: ReadonlyArray<{ kind: FailureKind; patterns: readonly RegExp[] }> = [
+  {
+    // The owner's key is wrong, missing or expired. They must fix it.
+    kind: 'bad_credentials',
+    patterns: [
+      /\b(invalid|bad|missing|expired|incorrect|malformed)\b[^.]{0,30}\b(api[\s-]?key|token|credential)/i,
+      /\b(api[\s-]?key|token|credential)\b[^.]{0,30}\b(invalid|not valid|expired|missing|incorrect|required)/i,
+      /authentication failed/i,
+      /not authenticated/i,
+    ],
+  },
+  {
+    // The key is fine; this request is outside what the plan covers.
+    kind: 'not_permitted',
+    patterns: [
+      /permission/i,
+      /not permitted/i,
+      /\bentitle/i,
+      /subscription/i,
+      /\bplan\b/i,
+      /upgrade/i,
+      /\bpaid\b/i,
+      /exceeded your.{0,30}\blimit\b/i,
+    ],
+  },
+  {
+    // A fact about the symbol, not a fault in the configuration.
+    kind: 'not_covered',
+    patterns: [
+      /not found/i,
+      /unknown (ticker|symbol)/i,
+      /no such (ticker|symbol)/i,
+      /unsupported ticker/i,
+    ],
+  },
+  {
+    kind: 'rate_limited',
+    patterns: [/rate limit/i, /too many requests/i, /throttl/i],
+  },
+]
+
+/**
+ * Decide what a failed request actually means.
+ *
+ * Upstream meaning wins where it is unambiguous; the status code decides
+ * everything else. The case that forced this: Tiingo answers a bad token with
+ * `403 {"detail":"Invalid token."}`, and classifying by status alone reported a
+ * wrong key as a plan limitation — sending the owner to check an entitlement
+ * that was never the problem.
+ */
+export function classifyFailure(status: number, message: string): FailureKind {
+  const said = message.trim()
+
+  if (said.length > 0) {
+    for (const { kind, patterns } of SIGNALS) {
+      if (patterns.some((p) => p.test(said))) return kind
+    }
+  }
+
+  // Nothing recognisable was said. Fall back to what the status implies, which
+  // is the reading that was correct before the body was available.
+  if (status === 401) return 'bad_credentials'
+  if (status === 403) return 'not_permitted'
+  if (status === 404) return 'not_covered'
+  if (status === 429) return 'rate_limited'
+  return 'unclassified'
 }
 
 // -----------------------------------------------------------------------------
@@ -406,26 +517,6 @@ export class NavProvider {
   }
 
   /**
-   * What Tiingo said, as opposed to what we inferred from the status code.
-   *
-   * Tiingo returns its own explanation in a JSON `detail` or `message` field,
-   * and that sentence is usually the whole answer — "not permitted on your
-   * current plan" and "ticker not found" arrive under the same status on
-   * different days. Discarding it, which this adapter used to do, turned every
-   * diagnosis into guesswork.
-   */
-  private explain(body: string): string {
-    try {
-      const parsed = JSON.parse(body) as { detail?: unknown; message?: unknown; error?: unknown }
-      const said = parsed.detail ?? parsed.message ?? parsed.error
-      if (typeof said === 'string' && said.trim().length > 0) return said.trim()
-    } catch {
-      // Not JSON. The raw text is still better than nothing.
-    }
-    return body.trim()
-  }
-
-  /**
    * A failed response becomes an error the registry can act on.
    *
    * The distinction that matters is between "your key is wrong" — which the
@@ -433,56 +524,57 @@ export class NavProvider {
    * symbol and not a fault. Reporting the second as an outage would send
    * someone looking for a problem in their configuration.
    *
-   * Every branch carries Tiingo's own words through. A 403 can mean a rejected
-   * key *or* an endpoint the plan does not include, and those need opposite
-   * responses; only the body distinguishes them.
+   * The status code alone cannot make that distinction, which live diagnosis
+   * proved: Tiingo answers a *bad token* with `403 {"detail":"Invalid token."}`,
+   * and this adapter called that an entitlement limit and told the owner their
+   * plan was at fault. `classifyFailure` reads what Tiingo actually said and
+   * lets it override the status where the meaning is unambiguous.
    */
   private async describeFailure(response: Response, symbol: string): Promise<ProviderError> {
     const raw = scrub((await response.text().catch(() => '')).slice(0, 400), [this.apiKey])
-    const said = this.explain(raw)
+    const said = explain(raw)
     const suffix = said ? ` Tiingo said: "${said}"` : ''
 
-    if (response.status === 401) {
-      return new ProviderError({
-        code: 'bad_credentials',
-        message: `Tiingo rejected the credentials. Check TIINGO_API_KEY in .env.${suffix}`,
-        provider: NAV_PROVIDER_NAME,
-        impact: 'Mutual funds report no price rather than a fabricated one.',
-        retryable: false,
-      })
-    }
+    switch (classifyFailure(response.status, said)) {
+      case 'bad_credentials':
+        return new ProviderError({
+          code: 'bad_credentials',
+          message: `Tiingo rejected the credentials. Check TIINGO_API_KEY in .env.${suffix}`,
+          provider: NAV_PROVIDER_NAME,
+          impact: 'Mutual funds report no price rather than a fabricated one.',
+          retryable: false,
+        })
 
-    if (response.status === 403) {
-      // Deliberately not called "bad credentials". A 403 on a key that works
-      // elsewhere means the plan does not cover this request, and telling the
-      // owner to check their key would send them to fix something that is fine.
-      return new ProviderError({
-        code: 'not_permitted',
-        message: `Tiingo refused ${symbol.toUpperCase()} with 403. The key was accepted but this request is not permitted — usually a plan or entitlement limit rather than a wrong key.${suffix}`,
-        provider: NAV_PROVIDER_NAME,
-        impact: 'Mutual funds report no price rather than a fabricated one.',
-        retryable: false,
-      })
-    }
+      case 'not_permitted':
+        // Deliberately not called "bad credentials". A key that works elsewhere
+        // and is refused here means the plan does not cover the request, and
+        // telling the owner to check their key sends them to fix something that
+        // is already correct.
+        return new ProviderError({
+          code: 'not_permitted',
+          message: `Tiingo refused ${symbol.toUpperCase()} with ${response.status}. The key was accepted but this request is not permitted — a plan or entitlement limit rather than a wrong key.${suffix}`,
+          provider: NAV_PROVIDER_NAME,
+          impact: 'Mutual funds report no price rather than a fabricated one.',
+          retryable: false,
+        })
 
-    if (response.status === 404) {
-      return new ProviderError({
-        code: 'not_covered',
-        message: `${symbol.toUpperCase()} is not in Tiingo's coverage.${suffix}`,
-        provider: NAV_PROVIDER_NAME,
-        impact: 'This fund shows no NAV rather than an estimated one.',
-        retryable: false,
-      })
-    }
+      case 'not_covered':
+        return new ProviderError({
+          code: 'not_covered',
+          message: `${symbol.toUpperCase()} is not in Tiingo's coverage.${suffix}`,
+          provider: NAV_PROVIDER_NAME,
+          impact: 'This fund shows no NAV rather than an estimated one.',
+          retryable: false,
+        })
 
-    if (response.status === 429) {
-      return new ProviderError({
-        code: 'rate_limited',
-        message: `Tiingo's request allowance is exhausted. NAV updates once a day, so the cached value remains correct.${suffix}`,
-        provider: NAV_PROVIDER_NAME,
-        impact: 'The last retrieved NAV is served until the allowance resets.',
-        retryable: true,
-      })
+      case 'rate_limited':
+        return new ProviderError({
+          code: 'rate_limited',
+          message: `Tiingo's request allowance is exhausted. NAV updates once a day, so the cached value remains correct.${suffix}`,
+          provider: NAV_PROVIDER_NAME,
+          impact: 'The last retrieved NAV is served until the allowance resets.',
+          retryable: true,
+        })
     }
 
     return new ProviderError({

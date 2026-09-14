@@ -15,6 +15,7 @@
 
 import { fmtDate } from '../core/format.ts'
 import { describe } from '../domain/instruments.ts'
+import { completedSessionsSince } from '../providers/live/marketSession.ts'
 import type { AssetClass, Quote } from '../domain/types.ts'
 
 /** What to call each kind of thing in a row, in the fewest useful words. */
@@ -76,7 +77,7 @@ export function observationNote(quote: Quote | undefined, now: number = Date.now
   if (!Number.isFinite(date)) return null
 
   if (definition?.quoteBehaviour === 'nav') {
-    return `NAV ${fmtDate(asOf)}`
+    return isNavStale(asOf, now) ? `NAV ${fmtDate(asOf)} · stale` : `NAV ${fmtDate(asOf)}`
   }
 
   if (definition?.quoteBehaviour === 'daily_reference') {
@@ -88,6 +89,23 @@ export function observationNote(quote: Quote | undefined, now: number = Date.now
   const sameDay =
     new Date(date).toISOString().slice(0, 10) === new Date(now).toISOString().slice(0, 10)
   return sameDay ? null : `Last trade ${fmtDate(asOf)}`
+}
+
+/**
+ * Whether a NAV is older than it should be.
+ *
+ * A fund strikes one NAV per trading day, published that evening. So Friday's
+ * NAV read on Monday morning is not stale — it is the newest NAV that exists,
+ * and flagging it would train the reader to ignore the flag. What *is* stale is
+ * a NAV with completed sessions behind it whose strikes never arrived.
+ *
+ * The threshold is two completed sessions rather than one, deliberately.
+ * Publication lags by a few hours and can slip past midnight; one missed
+ * session is within the noise of when a provider posts, two is a gap. Erring
+ * towards silence keeps the flag meaningful when it does appear.
+ */
+export function isNavStale(asOf: string, now: number = Date.now()): boolean {
+  return completedSessionsSince(asOf.slice(0, 10), now) >= 2
 }
 
 /**
@@ -116,6 +134,7 @@ export function markConsistency(
   if (quotes.length === 0) return null
 
   const navs = quotes.filter((q) => describe(q.symbol)?.quoteBehaviour === 'nav')
+  const staleNavs = navs.filter((q) => isNavStale(q.provenance.asOf, now))
   const stale = quotes.filter((q) => {
     const definition = describe(q.symbol)
     if (!definition || definition.quoteBehaviour !== 'continuous') return false
@@ -132,6 +151,13 @@ export function markConsistency(
     const dates = [...new Set(navs.map((q) => fmtDate(q.provenance.asOf)))]
     parts.push(
       `${navs.length} ${navs.length === 1 ? 'holding is' : 'holdings are'} priced at NAV (${dates.join(', ')}), struck once per business day`,
+    )
+  }
+  if (staleNavs.length > 0) {
+    // A NAV that has missed strikes is a different problem from a NAV that is
+    // simply last night's, and a total built on one deserves saying so.
+    parts.push(
+      `${staleNavs.length} of those ${staleNavs.length === 1 ? 'NAV is' : 'NAVs are'} older than the last published session`,
     )
   }
   if (stale.length > 0) {
