@@ -316,69 +316,104 @@ the span, not from a fixed count.
 
 ## 10. The design system
 
-The canonical direction is **Apple software × institutional finance**: the
-restraint, materials and typography of first-party macOS software, carrying the
-density and precision a capital-markets tool needs. The default appearance is
-**light**. Dark is a fully supported alternative, not the house style.
+The direction is **institutional intelligence × editorial capital**: the
+workstation a research desk actually uses, drawn with the restraint of
+first-party Apple software, carrying the typography of a premium financial
+publication where the screen is making an argument rather than reporting a
+number. The default appearance is **light**, and light is the flagship. Dark is
+fully supported and is the same building lit differently — not a second theme
+with its own ideas.
 
-> This supersedes the dark-terminal direction of V1. The earlier language was
-> competent but generic — it looked like a trading terminal because trading
-> terminals look like that, which is not a reason.
+> This supersedes the pale, tiled language that preceded it. That version was
+> competent and generic: a blue-grey canvas, rounded white cards, a soft
+> sidebar, pastel fills. It looked like software rather than like a place where
+> capital is allocated.
 
 `src/styles/tokens.css` is the single source of truth. Components reference
 tokens; they never hard-code a colour, radius or duration.
 
-- **Five layers, felt not seen.** Canvas → navigation material → primary
-  surface → secondary surface → floating. The reader should be able to tell
-  which layer anything is on without ever looking for a border.
-- **The canvas is not white.** `#eff3f9` — a soft blue-grey ground that white
-  surfaces can sit on and read as surfaces. Pure white panels on a pure white
-  page have nothing to lift away from.
-- **Layering is material, not chrome.** Panels are white surfaces carrying a
-  two-part shadow (a tight contact shadow plus a wide ambient one, both tinted
-  with the text hue), a one-pixel top highlight, a near-imperceptible vertical
-  sheen, and **no border**. The sidebar and top bar are translucent materials
-  with a backdrop blur and opaque `@supports` fallbacks, separated from the
-  workspace by a cast shadow rather than a rule.
-- **Lines are hairlines that divide.** 0.5px separators between rows and
-  sections. If a border reads as a box, it is wrong.
-- **11px is the floor.** Nothing may be smaller, and 11px is reserved for chips
-  and superscripts that are never the thing you came to read. Axis labels,
-  timestamps and metadata start at 12.
-- **Colour is information.** A restrained system blue means actionable. Green
-  and red mean direction of money and are deliberately quiet — they should
-  communicate movement, not dominate the page. Amber means attention. Nothing
-  else is coloured.
-- **Numbers are first-class.** Tabular figures everywhere, so digits align into
-  columns and prices do not shimmer when they tick. A true minus sign, not a
-  hyphen. An absolute change carries the precision of the level it moved.
-- **Typography is hierarchy, not decoration.** SF where it is available, with a
-  real fallback stack. Weight and size carry emphasis. Labels are sentence
-  case; the uppercase small-caps treatment (`.eyebrow`) is reserved for the
-  handful of places that genuinely need to read as a different kind of text.
-- **Radii are generous but not soft** — 14–18px on containers, 8–12px on
-  controls, 7–9px on small controls.
+### The four ideas
+
+**The workspace is paper; the navigation is not.** The sidebar carries its own
+palette — `--nav`, `--nav-deep`, four text steps, its own separators and its own
+accent — defined independently of the workspace tokens. In light it is the
+darkest plane in the product, deep graphite with about four per cent of navy;
+in dark it is *deeper* than the canvas rather than lighter than it. Because
+nothing in the navigation reads a workspace token, one block of rules in
+`shell.css` produces the same architecture under either appearance. The two
+materials meet at a line (`--nav-edge`), never at a cast shadow.
+
+**Architecture, not tiles.** Separation is a rule or a change of ground, and
+elevation is a border rather than a shadow: `--shadow-1` is a hairline ring, not
+a drop shadow, and panels carry no sheen or top highlight in light. Radii are
+3–12px, tight enough that a surface reads as a sheet rather than as a card. A
+figure never sits in a tinted box of its own — metric grids, curve spreads and
+the portfolio summary are ruled grids, and the rule is what organises them.
+
+**Colour is rare and means something.** Green and red mark direction of money
+and appear only on values whose direction matters. A restrained system blue
+means actionable. Violet — and only violet — means *this is not an observation
+of the world*; it is deliberately outside the green/amber/red family because
+`DEMO` is not a degree of service quality. Everything else is ink on paper. Area
+fills under charts are dampened to a tint, and the heat map's alpha ramp is
+compressed at the top so a −0.08% sector cannot arrive as a solid field.
+
+**A number is never set in the serif.** `--font-editorial` is a system-native
+serif stack (`ui-serif`, New York, Iowan Old Style, Palatino, Source Serif,
+Georgia) with no web font and therefore no fragile external dependency. It is
+used for the Today's Read headline and for narrative prose — the claims, the
+interpretations — and nowhere else. Every figure, label, axis and table cell is
+the sans face with tabular figures, so the two modes share one system without
+either borrowing the other's authority.
+
+### The rest of the vocabulary
+
+- **Tabs say what kind of switch they are.** An underlined tab strip means
+  *which view* — portfolio accounts, macro categories, company sections,
+  watchlists. A segmented track means *which parameter of this view* — a
+  timeframe, a heat-map granularity, a curve comparison. Learn one and the
+  other is free.
+- **Numbers are first-class.** `font-variant-numeric: tabular-nums` is global,
+  so digits align into columns and prices do not shimmer when they tick. A true
+  minus sign, not a hyphen.
+- **11px is the floor**, reserved for chips and annotations that are never the
+  thing you came to read. Axis labels, timestamps and metadata start at 12.
 - **Motion is fast and purposeful** — 70–260ms, and honours
   `prefers-reduced-motion`.
+
+### Contrast
+
+Every text token clears **4.5:1** against the surface it is used on, in both
+appearances. This is measured rather than asserted: the pass that established
+the ramps walked every text node on seven screens in both themes, resolved each
+one's real background, and computed the ratio. The light ramp is
+`#4b5462` / `#5b616e` / `#696f7c` at 7.65 / 6.21 / 5.04 on white; the dark ramp
+is `#a0a8b6` / `#8b94a4` / `#7a8393` at 7.19 / 5.63 / 4.50 on `--surface`. Two
+findings came out of it and are worth keeping in mind when adding anything:
+a control inside the navigation that reads a *workspace* token measures around
+3:1, and a bright accent fill in dark mode needs an inverted label rather than
+white. Every tab stop also draws a visible focus indicator — including the
+switch, whose `is-on` state used to clear the ring by setting `box-shadow:
+none`, which is why it now uses an outline.
 
 ### Composition
 
 Three rules decide layout, and they matter more than any single component:
 
 1. **Hierarchy is size, whitespace and typography — never more borders.** On
-   Home the eye should travel market state → Today's Read → market structure →
-   primary chart → movers and news → macro, portfolio and company. Panels that
-   are not equally important are not equally sized.
+   Home the eye should travel context and date → market state → Today's Read →
+   what matters → market intelligence → supporting detail. Panels that are not
+   equally important are not equally sized.
 2. **A page is composed, not filled.** Empty canvas is welcome when it is
    deliberate. A screen that is 70% empty because a panel had nothing to put
    there is a composition fault, and the answer is either to use the data
-   already present more intelligently (the Macro history chart, the Market
-   Pulse leadership band) or to state plainly what will populate it.
+   already present more intelligently or to state plainly what will populate it.
 3. **Nothing is ever shown truncated to a fragment.** A heat-map tile renders
-   its full name, a real abbreviation, or nothing at all; a table column wraps
-   or is dropped; a list scrolls rather than clipping mid-row. "Real …" and
-   "Ut…" carry less information than an empty tile with a tooltip, and they
-   make the application look broken.
+   its full name, a real abbreviation, or nothing at all; a table column is
+   sized or the composition is changed so it fits; a list scrolls rather than
+   clipping mid-row. Where a table genuinely cannot fit, the layout changes
+   rather than the data — Market Pulse gives the sector table its own full row
+   below 1600px rather than clipping its leaders column.
 
 Appearance (light / dark / system) and density (compact / default /
 comfortable) are user settings applied as `data-theme` and `data-density` on
@@ -389,25 +424,29 @@ SHA-256 hash rather than relaxing the CSP to `'unsafe-inline'`.
 
 ### Responsive
 
-Desktop is the product, and the breakpoints are named after the machines the
-design is validated on rather than round numbers. The rule at every size is to
-reduce the *number* of things competing for attention before reducing the size
-of any one of them.
+The breakpoints are named after the machines the design is validated on rather
+than round numbers. The rule at every size is to reduce the *number* of things
+competing for attention before reducing the size of any one of them — and, on a
+phone, to rebuild the composition rather than let the desktop one collapse.
 
 | Width | What changes |
 | --- | --- |
 | ≥1680 | Wider gutters, larger briefing headline, 20-column home grid |
-| ≤1600 | Strip drops the absolute change; home grid falls to 12 columns |
+| ≤1600 | Strip drops the absolute change; home grid falls to 12 columns; Market Pulse gives the heat map and the sector table a full row each |
 | ≤1440 | Tighter gutters and tile padding |
 | ≤1366 | Heat map moves below the briefing; briefing takes the full width |
 | ≤1180 | Market strip wraps to five across; briefing and themes stack |
-| ≤1024 | Sidebar collapses to icons; controls grow to touch size |
-| ≤720 | Sidebar becomes a bottom tab bar; single-column composition |
+| ≤1024 | Sidebar collapses to icons; controls grow to touch size; the identity column of the positions and watchlist tables is pinned while the rest scrolls |
+| ≤720 | Sidebar becomes a bottom tab bar; single-column composition; the market ribbon becomes one snapping horizontal band; leading and lagging stack |
 
-At phone widths the composition is rebuilt rather than squeezed, in priority
-order: read → chart → indices → portfolio → company → heat map → movers →
-macro → news. Dense tables scroll horizontally inside their own container
-rather than wrapping into fragments.
+Two of those deserve their reasons stated, because they are the difference
+between a phone layout that was designed and one that merely reflowed. Stacked
+two-across, nine ribbon tiles are ~560px tall — on a 390×844 phone the ribbon
+fills the entire first screen and Today's Read is never seen without scrolling,
+so the ribbon becomes what a ribbon is on a phone. And the positions blotter
+keeps all nine of its columns and scrolls, with the ticker pinned: hiding cost,
+price, day and weight would drop real figures without saying so, and stacking
+each row into a card loses the column alignment that makes a blotter readable.
 
 `npm run qa:screens` captures every screen at 1920×1080, 1600×1000, 1440×900,
 1366×768, iPad Pro landscape, iPad portrait and iPhone portrait, and fails

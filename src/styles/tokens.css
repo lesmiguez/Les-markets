@@ -1,22 +1,32 @@
 /* =============================================================================
    LES | Markets — design tokens
    -----------------------------------------------------------------------------
-   Canonical direction: Apple software × institutional finance.
+   Canonical direction: INSTITUTIONAL INTELLIGENCE × EDITORIAL CAPITAL.
 
-   The question this system answers is not "how do we make a terminal?" but
-   "if Apple built a serious capital-markets application for a finance
-   executive, what would it be made of?" The answers that follow from that:
+   An institutional research workstation, built to Apple's standard of
+   precision, that reads like a premium financial publication when it has
+   something to say. Not a SaaS dashboard, not a trading terminal, not
+   Bloomberg cosplay.
 
-   LIGHT IS THE NATIVE THEME. Not an inversion of a dark design — the palette,
-   the shadows and the type were chosen for a light ground first. Dark mode is
-   a considered translation of it, further down this file.
+   LIGHT IS THE FLAGSHIP. Not an inversion of a dark design — the palette, the
+   rules and the type were chosen for a light ground first. Dark mode is a
+   considered translation of it, further down this file.
 
-   MATERIAL, NOT BOXES. Surfaces are separated by elevation, tone and space.
-   A hairline is a last resort, not the default way to group things.
+   THE WORKSPACE IS PAPER; THE NAVIGATION IS NOT. A near-white, near-neutral
+   ground carries the work. The sidebar is deep graphite — the one large dark
+   mass in the product, and the thing that makes the workspace read as a
+   document rather than as a window.
 
-   COLOUR IS RARE. Blue means "you can act on this". Green and red mean
-   direction of money, and they are desaturated enough to sit in a table for
-   an hour without shouting. Nothing else is coloured.
+   ARCHITECTURE, NOT TILES. Content is organised by rules, alignment and space.
+   A card is for a genuine change of hierarchy, not for every paragraph — which
+   is why the radii here are smaller and the shadows quieter than a consumer
+   application would use. Structure comes from a hairline you barely notice,
+   not from a floating rectangle you cannot avoid.
+
+   COLOUR IS RARE AND MEANS SOMETHING. Blue means "you can act on this". Green
+   and red mean direction of money and nothing else. Amber means attention —
+   stale, degraded, needs review. No other colour carries meaning, and none is
+   used decoratively.
 
    NUMBERS ARE THE SUBJECT. Everything else — labels, chrome, separators —
    recedes so that figures carry the page.
@@ -28,51 +38,80 @@
   /* ---------------------------------------------------------------------------
      Canvas and surfaces
 
-     The application ground is a cool blue-grey, never pure white: white panels
-     need something to sit *on*, and a white-on-white interface has no depth to
-     work with. Panels are white and lift off that ground by a shadow so soft
-     it reads as material rather than as an effect.
+     The ground is a near-white neutral — not the pale blue-grey this used to
+     be. Blue-grey reads as *software chrome*; a neutral near-white reads as
+     paper, which is what a research document should sit on. It is still not
+     white, because a white panel needs something to be white *against*, but
+     the gap is now two per cent of tone rather than six, and the whole
+     workspace reads crisper and higher-contrast for it.
 
-     Five layers, and the user should feel all five without ever looking for a
-     border:
-       1  canvas            the ground everything sits on
-       2  navigation        a translucent material over the ground
-       3  primary surface   white panels, lifted by shadow
-       4  secondary surface tonal recesses inside a panel
-       5  floating          popovers and menus, well clear of everything
-     The canvas is deliberately a touch deeper than a white panel needs it to
-     be. That extra two per cent of tone is what makes layer 3 read as material
-     rather than as a rectangle drawn on paper.
+     Four layers, felt without anyone looking for a border:
+       1  canvas            the paper everything sits on
+       2  primary surface   white, edged by a hairline rather than lifted
+       3  secondary surface tonal recesses: table headers, wells, inputs
+       4  floating          popovers and menus, genuinely above the page
+     Navigation is not in that stack at all. It is a separate dark material —
+     see the navigation block below.
      ------------------------------------------------------------------------ */
-  --canvas: #eff3f9;
-  --canvas-deep: #e7ecf4; /* behind grouped content, chart gutters */
+  --canvas: #f4f5f7;
+  --canvas-deep: #eceef2; /* behind grouped content, chart gutters */
 
   --surface: #ffffff; /* panels, the primary reading surface */
   --surface-raised: #ffffff; /* popovers, menus, tooltips */
-  --surface-secondary: #f7f9fc; /* nested surfaces, table headers */
-  --surface-well: #edf0f6; /* inputs, segmented tracks, wells */
-  --surface-sunken: #e6ebf3; /* chart plot grounds, progress tracks */
+  --surface-secondary: #f7f8fa; /* nested surfaces, table headers */
+  --surface-well: #eef0f3; /* inputs, segmented tracks, wells */
+  --surface-sunken: #e8eaef; /* chart plot grounds, progress tracks */
 
-  /* A near-imperceptible vertical sheen on large surfaces. At these values it
-     is not seen as a gradient; it is seen as the surface not being flat. */
-  --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 120px);
-  --surface-sheen-strong: linear-gradient(
-    180deg,
-    rgb(255 255 255 / 0.92),
-    rgb(248 250 253 / 0.4) 45%,
-    rgb(244 247 252 / 0.55)
-  );
+  /* Sheens are gone from the light theme.
+     They existed to keep a white panel from reading flat against a strongly
+     tinted canvas. With the canvas now near-white the gradient has nothing to
+     do, and a gradient with nothing to do is decoration. Both tokens resolve
+     to nothing so every existing `background-image: var(--surface-sheen)`
+     keeps working and simply stops painting. */
+  --surface-sheen: none;
+  --surface-sheen-strong: none;
 
   /* A one-pixel top highlight. On a white surface over a tinted canvas this is
      what gives an edge its material quality rather than its outline. */
   --highlight-top: inset 0 1px 0 rgb(255 255 255 / 0.9);
 
+  /* ---------------------------------------------------------------------------
+     Navigation — the one dark mass in the product
+
+     Deep graphite with a trace of navy. Not black: black is a void, and this
+     has to read as a machined surface next to a paper workspace. The blue cast
+     is about four per cent — enough that it looks intentional beside the accent
+     and never enough to look like a colour choice.
+
+     It has its own text ramp because the light-theme ramp is meaningless here:
+     `--text-secondary` on graphite is unreadable. Four steps, same discipline.
+     ------------------------------------------------------------------------ */
+  --nav: #171b24;
+  --nav-deep: #11141c; /* the brand block and the footer, half a step down */
+  --nav-raised: #1e2430; /* hover plates, the collapsed rail's tooltip */
+
+  --nav-text: #d7dbe3; /* the items themselves */
+  --nav-text-strong: #ffffff; /* the selected item, the wordmark */
+  --nav-text-muted: #8b93a3; /* group labels, the tagline, shortcuts */
+  --nav-text-faint: #7c8496; /* planned-phase markers, disabled */
+
+  --nav-separator: rgb(255 255 255 / 0.07);
+  --nav-hover: rgb(255 255 255 / 0.055);
+  --nav-selected: rgb(255 255 255 / 0.09);
+  /* Brighter than the light-theme accent: on a dark ground the same blue goes
+     muddy, and the selected item is the one thing that must be unmistakable. */
+  --nav-accent: #4d9bff;
+
+  /* Where the navigation meets the workspace. On a paper canvas that is a
+     shadow-free dark line; in dark mode it inverts to a lit one. */
+  --nav-edge: rgb(0 0 0 / 0.1);
+
   /* Translucent materials. `backdrop-filter` is progressive enhancement —
      each falls back to an opaque colour below. */
-  --material-sidebar: rgb(246 249 253 / 0.72);
-  --material-sidebar-opaque: #f6f9fd;
-  --material-bar: rgb(252 253 255 / 0.68);
-  --material-bar-opaque: #fcfdff;
+  --material-sidebar: rgb(23 27 36 / 0.86);
+  --material-sidebar-opaque: #171b24;
+  --material-bar: rgb(252 252 253 / 0.78);
+  --material-bar-opaque: #fcfcfd;
   --material-control: rgb(255 255 255 / 0.66);
   --material-blur: saturate(180%) blur(20px);
   --material-blur-light: saturate(160%) blur(12px);
@@ -86,10 +125,15 @@
   /* ---------------------------------------------------------------------------
      Separators — hairlines, used to divide, never to box
      ------------------------------------------------------------------------ */
-  --separator-faint: rgb(16 24 40 / 0.045);
-  --separator: rgb(16 24 40 / 0.075);
-  --separator-strong: rgb(16 24 40 / 0.12);
-  --separator-accent: rgb(11 107 214 / 0.32);
+  /* Crisper than before, because structure now comes from rules rather than
+     from floating rectangles. A separator that cannot be seen is not doing the
+     job a card used to do. */
+  --separator-faint: rgb(15 23 42 / 0.06);
+  --separator: rgb(15 23 42 / 0.1);
+  --separator-strong: rgb(15 23 42 / 0.16);
+  /* The heavy rule under a section heading or above a total row. Editorial. */
+  --separator-rule: rgb(15 23 42 / 0.28);
+  --separator-accent: rgb(11 107 214 / 0.34);
 
   /* A hairline that survives a device pixel ratio of 2 without doubling. */
   --hairline: 0.5px;
@@ -97,10 +141,14 @@
   /* ---------------------------------------------------------------------------
      Text — four tiers, deliberately far apart
      ------------------------------------------------------------------------ */
-  --text-primary: #16191f;
-  --text-secondary: #565e6d;
-  --text-tertiary: #838b99;
-  --text-quaternary: #a9b0bc;
+  /* Primary is near-black now rather than charcoal: a financial figure should
+     be the highest-contrast thing on the page, and the old #16191f was losing
+     to the white panel it sat on. Secondary and tertiary moved *down* with it
+     so the gaps between tiers stay as wide as they were. */
+  --text-primary: #0d1117;
+  --text-secondary: #4b5462;
+  --text-tertiary: #5b616e;
+  --text-quaternary: #696f7c;
   --text-on-accent: #ffffff;
 
   /* ---------------------------------------------------------------------------
@@ -118,17 +166,17 @@
      Chosen to be legible as *text on white* — the bright system green and red
      are fine on a dark ground and unreadable as small figures on a light one.
      ------------------------------------------------------------------------ */
-  --pos: #0b8a50;
+  --pos: #097945;
   --pos-strong: #08703f;
   --pos-soft: rgb(11 138 80 / 0.1);
   --pos-tint: rgb(11 138 80 / 0.055);
 
-  --neg: #c93a31;
+  --neg: #c03830;
   --neg-strong: #a92c25;
   --neg-soft: rgb(201 58 49 / 0.1);
   --neg-tint: rgb(201 58 49 / 0.055);
 
-  --flat: #8a919f;
+  --flat: #696f7c;
 
   --warn: #b8791f;
   --warn-soft: rgb(184 121 31 / 0.12);
@@ -175,6 +223,19 @@
   --font-mono:
     ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono',
     monospace;
+
+  /* The editorial face.
+     `ui-serif` resolves to New York on Apple platforms, which is a display
+     serif designed alongside SF and sits beside it without argument. Windows
+     lands on Palatino Linotype, Linux on the Liberation or DejaVu serif.
+     Every one of them ships with the operating system: this is deliberately
+     NOT a web font, because a headline that arrives half a second late — or
+     not at all — is worse than one set in a face that was already there.
+     Used only for narrative: Today's Read, research notes, long-form
+     explanation. Never for a number. */
+  --font-editorial:
+    ui-serif, 'New York', 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Source Serif 4',
+    'Liberation Serif', Georgia, 'Times New Roman', serif;
 
   /* Scale.
      The floor is the important number here. Secondary text must stay
@@ -231,39 +292,45 @@
   --s-20: 64px;
 
   /* ---------------------------------------------------------------------------
-     Corner radii — a coherent three-tier system
-       containers 14–18 · controls 8–12 · small controls 7–9
+     Corner radii — tightened for confidence
+
+     Every step came down. A 14px panel corner is a consumer-software corner;
+     it reads friendly, and friendly is not what a research surface is for.
+     At 10px the panel still isn't a hard-edged box, but it stops drawing
+     attention to its own outline — which is the whole point, because the
+     structure is meant to come from the rules and the alignment inside it.
      ------------------------------------------------------------------------ */
-  --r-xs: 4px;
-  --r-sm: 7px; /* small controls: chips, segmented items */
-  --r-md: 9px; /* controls: buttons, inputs */
-  --r-lg: 12px; /* larger controls: command field, tiles */
-  --r-xl: 14px; /* panels */
-  --r-2xl: 18px; /* hero surfaces */
+  --r-xs: 3px;
+  --r-sm: 5px; /* chips, tags, segmented items */
+  --r-md: 7px; /* buttons, inputs */
+  --r-lg: 9px; /* command field, tiles */
+  --r-xl: 10px; /* panels */
+  --r-2xl: 12px; /* hero surfaces */
   --r-pill: 999px;
 
   /* ---------------------------------------------------------------------------
      Elevation
 
-     Two-part shadows: a tight contact shadow for the edge and a wide ambient
-     one for the lift. Tinted with the text hue rather than pure black, which
-     is what stops a light interface looking grey and dirty.
+     Elevation is now carried by an edge, not by a cast shadow. A page of
+     panels each floating on its own soft shadow is the visual signature of a
+     SaaS dashboard, and it reads as a pile of tiles rather than as a document.
+
+     So `--shadow-1`, which every panel uses, is a hairline ring and almost
+     nothing else. Real shadows are reserved for things that genuinely sit
+     above the page and must be read as detached: popovers, menus, the command
+     palette. Those kept their lift, and gained contrast by being the only
+     things that have it.
      ------------------------------------------------------------------------ */
-  --shadow-0: 0 0 0 var(--hairline) rgb(16 24 40 / 0.055);
-  --shadow-1:
-    0 1px 1px rgb(16 24 40 / 0.04), 0 2px 5px -1px rgb(16 24 40 / 0.055),
-    0 0 0 var(--hairline) rgb(16 24 40 / 0.04);
-  --shadow-2:
-    0 1px 2px rgb(16 24 40 / 0.045), 0 6px 16px -3px rgb(16 24 40 / 0.085),
-    0 0 0 var(--hairline) rgb(16 24 40 / 0.045);
+  --shadow-0: 0 0 0 var(--hairline) rgb(15 23 42 / 0.08);
+  --shadow-1: 0 0 0 var(--hairline) rgb(15 23 42 / 0.1);
+  --shadow-2: 0 1px 2px rgb(15 23 42 / 0.04), 0 0 0 var(--hairline) rgb(15 23 42 / 0.11);
   --shadow-3:
-    0 2px 4px rgb(16 24 40 / 0.045), 0 16px 34px -8px rgb(16 24 40 / 0.12),
-    0 0 0 var(--hairline) rgb(16 24 40 / 0.05);
+    0 2px 4px rgb(15 23 42 / 0.05), 0 8px 20px -6px rgb(15 23 42 / 0.1),
+    0 0 0 var(--hairline) rgb(15 23 42 / 0.1);
   --shadow-popover:
-    0 10px 40px -6px rgb(16 24 40 / 0.18), 0 3px 10px rgb(16 24 40 / 0.07),
-    0 0 0 var(--hairline) rgb(16 24 40 / 0.08);
-  --shadow-control:
-    0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 var(--hairline) rgb(16 24 40 / 0.07), var(--highlight-top);
+    0 12px 44px -8px rgb(15 23 42 / 0.22), 0 3px 10px rgb(15 23 42 / 0.08),
+    0 0 0 var(--hairline) rgb(15 23 42 / 0.1);
+  --shadow-control: 0 1px 1px rgb(15 23 42 / 0.05), 0 0 0 var(--hairline) rgb(15 23 42 / 0.12);
 
   /* A soft halo rather than a hard browser outline: one ring, no second edge
      inside it, and low enough in contrast that it reads as the control being
@@ -285,19 +352,35 @@
   /* ---------------------------------------------------------------------------
      Layout metrics
      ------------------------------------------------------------------------ */
-  --sidebar-w: 244px;
-  --sidebar-w-collapsed: 64px;
-  --topbar-h: 56px;
-  --statusbar-h: 30px;
+  --sidebar-w: 228px;
+  --sidebar-w-collapsed: 60px;
+  --topbar-h: 52px;
+  --statusbar-h: 28px;
 
-  /* Density — surfaced in Settings, overridden below */
-  --row-h: 34px;
-  --row-h-sm: 30px;
+  /* ---------------------------------------------------------------------------
+     Density
+
+     Every figure below came down. The previous rhythm gave each number more
+     room than it needed, and the cost was paid in scrolling: a portfolio that
+     should be readable in one screenful took two.
+
+     The floor is legibility, not compactness. Row height is 30px because that
+     is what a 13px figure needs to breathe; panel padding is 16/20 because
+     less starts to crowd a heading against its rule. Anything tighter belongs
+     in the `compact` density below, which the reader chooses deliberately.
+     ------------------------------------------------------------------------ */
+  --row-h: 30px;
+  --row-h-sm: 26px;
   --panel-pad-x: var(--s-9);
-  --panel-pad-y: var(--s-8);
-  --panel-head-h: 48px;
-  --page-pad: var(--s-10);
-  --grid-gap: var(--s-7);
+  --panel-pad-y: var(--s-7);
+  --panel-head-h: 42px;
+  --page-pad: var(--s-9);
+  --grid-gap: var(--s-6);
+
+  /* The measure for narrative. Long-form prose is unreadable at panel width;
+     these cap it where the eye can still find the next line. */
+  --measure-editorial: 68ch;
+  --measure-prose: 74ch;
 
   --z-base: 0;
   --z-sticky: 10;
@@ -387,8 +470,17 @@
     );
     --highlight-top: inset 0 1px 0 rgb(255 255 255 / 0.055);
 
-    --material-sidebar: rgb(19 23 31 / 0.76);
-    --material-sidebar-opaque: #131721;
+    /* Navigation, dark. Same architecture as light: the rail is the darkest
+       plane in the product and the workspace floats above it. Inverted here —
+       deeper than the canvas rather than darker than it — so a reader who
+       switches themes sees the same building, lit differently. */
+    --nav: #06080c;
+    --nav-deep: #030508;
+    --nav-raised: #12161f;
+    --nav-edge: rgb(255 255 255 / 0.07);
+
+    --material-sidebar: rgb(6 8 12 / 0.88);
+    --material-sidebar-opaque: #06080c;
     --material-bar: rgb(20 24 33 / 0.72);
     --material-bar-opaque: #141821;
     --material-control: rgb(255 255 255 / 0.05);
@@ -405,10 +497,13 @@
 
     --text-primary: #e7ebf2;
     --text-secondary: #a0a8b6;
-    --text-tertiary: #737c8b;
-    --text-quaternary: #545c6a;
+    --text-tertiary: #8b94a4;
+    --text-quaternary: #7a8393;
 
     --accent: #408cf5;
+    /* On a bright fill in dark mode, white text measures 3.34:1. The button
+       keeps the accent it has everywhere else and inverts its label. */
+    --text-on-accent: #06121f;
     --accent-strong: #6aa6f8;
     --accent-bright: #7db3fa;
     --accent-soft: rgb(64 140 245 / 0.16);
@@ -424,7 +519,7 @@
     --neg-soft: rgb(240 101 92 / 0.15);
     --neg-tint: rgb(240 101 92 / 0.08);
 
-    --flat: #737c8b;
+    --flat: #8b94a4;
     --warn: #d9a13f;
     --warn-soft: rgb(217 161 63 / 0.16);
 
@@ -478,8 +573,17 @@
   );
   --highlight-top: inset 0 1px 0 rgb(255 255 255 / 0.055);
 
-  --material-sidebar: rgb(19 23 31 / 0.76);
-  --material-sidebar-opaque: #131721;
+  /* Navigation, dark. Same architecture as light: the rail is the darkest
+     plane in the product and the workspace floats above it. Inverted here —
+     deeper than the canvas rather than darker than it — so a reader who
+     switches themes sees the same building, lit differently. */
+  --nav: #06080c;
+  --nav-deep: #030508;
+  --nav-raised: #12161f;
+  --nav-edge: rgb(255 255 255 / 0.07);
+
+  --material-sidebar: rgb(6 8 12 / 0.88);
+  --material-sidebar-opaque: #06080c;
   --material-bar: rgb(20 24 33 / 0.72);
   --material-bar-opaque: #141821;
   --material-control: rgb(255 255 255 / 0.05);
@@ -496,10 +600,13 @@
 
   --text-primary: #e7ebf2;
   --text-secondary: #a0a8b6;
-  --text-tertiary: #737c8b;
-  --text-quaternary: #545c6a;
+  --text-tertiary: #8b94a4;
+  --text-quaternary: #7a8393;
 
   --accent: #408cf5;
+  /* On a bright fill in dark mode, white text measures 3.34:1. The button
+     keeps the accent it has everywhere else and inverts its label. */
+  --text-on-accent: #06121f;
   --accent-strong: #6aa6f8;
   --accent-bright: #7db3fa;
   --accent-soft: rgb(64 140 245 / 0.16);
@@ -515,7 +622,7 @@
   --neg-soft: rgb(240 101 92 / 0.15);
   --neg-tint: rgb(240 101 92 / 0.08);
 
-  --flat: #737c8b;
+  --flat: #8b94a4;
   --warn: #d9a13f;
   --warn-soft: rgb(217 161 63 / 0.16);
 

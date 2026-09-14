@@ -1378,3 +1378,16 @@ tr:hover .teach-trigger,
   font-weight: var(--fw-regular);
   letter-spacing: 0;
 }
+
+/**
+ * The toggle's focus ring.
+ *
+ * `.toggle.is-on` sets `box-shadow: none` to drop the off-state's inset
+ * hairline, and the focus ring is a box-shadow — so a switch that was on had no
+ * visible focus at all, on either theme. An outline cannot be clobbered that
+ * way, and on a pill it draws exactly where a ring should.
+ */
+.toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

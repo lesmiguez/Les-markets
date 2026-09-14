@@ -3120,3 +3120,1132 @@
     gap: var(--s-5) var(--s-8);
   }
 }
+
+/* =============================================================================
+   EDITORIAL CAPITAL — narrative surfaces
+   -----------------------------------------------------------------------------
+   Today's Read, research notes and long-form explanation. The only places in
+   the product that use the serif, and the only places whose measure is capped
+   in characters rather than by the panel.
+
+   The rule this follows: **a number is never set in the serif.** The serif
+   carries argument; the sans carries evidence. Mixing them is what makes an
+   editorial treatment read as decoration rather than as a different kind of
+   content. So a headline, a standfirst and body prose are serif; the index
+   level under the headline, the theme percentages and every figure in the
+   supporting facts stay in the sans with tabular figures, exactly as they are
+   everywhere else in the application.
+   ========================================================================== */
+
+/**
+ * The masthead.
+ *
+ * No tinted tray. An editorial page opens on the paper it is printed on, and a
+ * gradient band behind a headline is the single clearest signal that something
+ * is a dashboard card rather than a piece of writing.
+ *
+ * What replaces it is a rule — heavier than any other rule in the product,
+ * because this is a masthead and a masthead closes with a line.
+ */
+.read-masthead {
+  background: var(--surface);
+  border-bottom: 2px solid var(--separator-rule);
+  padding: var(--s-11) var(--s-12) var(--s-9);
+}
+
+/* The claim paragraphs inside the briefing are prose, not a table of claims.
+   The badge column and the dividing rules both go: a reader following an
+   argument does not need each sentence labelled and boxed. */
+.read-body .claim {
+  display: block;
+  padding: 0;
+}
+
+.read-body .claim + .claim {
+  border-top: 0;
+  margin-top: var(--s-8);
+}
+
+/* Fact and calculation badges are already suppressed by `quiet`; what remains
+   in the flow is the text. Hide any that slip through so prose reads as prose. */
+.read-body .claim.is-unbadged .claim-badge {
+  display: none;
+}
+
+.read-body .claim-text {
+  font-family: var(--font-editorial);
+  font-size: 16.5px;
+  line-height: 1.64;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+  max-width: var(--measure-editorial);
+}
+
+.read-body .claim:first-child .claim-text {
+  font-size: 18.5px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+/**
+ * The one claim that keeps its label.
+ *
+ * An interpretation is the only thing on this page the product cannot derive,
+ * so it stays marked — but as a margin note against a rule, the way a research
+ * note flags an editorial aside, rather than as a badge in a grid column.
+ */
+.read-body .claim-kind-interpretation,
+.read-body .claim-kind-hypothesis {
+  border-left: 2px solid var(--accent);
+  padding-left: var(--s-9);
+  margin-top: var(--s-10);
+}
+
+.read-body .claim-kind-interpretation .claim-badge,
+.read-body .claim-kind-hypothesis .claim-badge {
+  display: inline-block;
+  margin-bottom: var(--s-4);
+}
+
+.read-body .claim-kind-interpretation .claim-text,
+.read-body .claim-kind-hypothesis .claim-text {
+  color: var(--text-primary);
+}
+
+.read-kicker {
+  gap: var(--s-7);
+  margin-bottom: var(--s-8);
+  padding-bottom: 0;
+}
+
+.read-kicker .eyebrow {
+  color: var(--accent);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.14em;
+}
+
+.read-dateline {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.01em;
+}
+
+/**
+ * The headline.
+ *
+ * Serif, because this is the one sentence in the product that is an argument
+ * rather than an observation, and it should not look like a panel title.
+ * Optical sizing and a tight measure do the rest: at 40px a 24-character line
+ * is about as long as a headline can be before it stops being read in one go.
+ */
+.read-headline {
+  font-family: var(--font-editorial);
+  font-size: clamp(30px, 3.1vw, 43px);
+  font-weight: var(--fw-semibold);
+  line-height: 1.06;
+  letter-spacing: -0.016em;
+  color: var(--text-primary);
+  max-width: 24ch;
+  text-wrap: balance;
+  font-synthesis-weight: none;
+}
+
+/* The chart behind the headline stays, and gets quieter. It is texture, not
+   information — the same series is plotted properly elsewhere on the page. */
+.read-art {
+  opacity: 0.09;
+  height: 58%;
+}
+
+.read-index {
+  font-family: var(--font-ui);
+}
+
+/* --- Body ----------------------------------------------------------------- */
+
+.todays-read {
+  gap: var(--s-14);
+  padding: var(--s-11) var(--s-12) var(--s-12);
+}
+
+/* --- Themes: evidence, so they stay in the sans --------------------------- */
+
+.read-themes {
+  border-left: 1px solid var(--separator);
+  padding-left: var(--s-10);
+}
+
+.theme-title {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.008em;
+}
+
+.theme-detail {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  max-width: 46ch;
+}
+
+.theme-rank {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =============================================================================
+   RESTRAINT PASS — the pastel problem
+   -----------------------------------------------------------------------------
+   Three surfaces were carrying large areas of tinted fill: the market strip's
+   sparkline areas, the heat map's cells, and the allocation bars. Together they
+   made the workspace read as a consumer dashboard no matter what the type did,
+   because a wash of pink and mint across the top of the page is the first thing
+   the eye resolves.
+
+   The fix is not to remove the colour — direction of money is information. It
+   is to make the colour a *line* rather than a *field*. A sparkline still shows
+   its shape and its sign; it just no longer paints a sixth of the tile.
+   ========================================================================== */
+
+/* The area fill under a sparkline drops to a trace. The stroke carries the
+   series; the fill only has to keep it from floating. */
+.strip-spark .spark-area,
+.read-art .spark-area {
+  opacity: 0.045;
+}
+
+.strip-spark {
+  height: 22px;
+  /* Held off the tile edges so the strip reads as a row of figures with a
+     chart beneath each, not as a row of charts. */
+  margin: auto calc(var(--s-7) * -1) -2px;
+  opacity: 0.85;
+}
+
+.strip-tile {
+  padding-top: var(--s-6);
+  padding-bottom: var(--s-6);
+}
+
+.strip-name {
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  font-weight: var(--fw-semibold);
+}
+
+.strip-last {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.014em;
+}
+
+/* --- Panels: architecture, not tiles -------------------------------------- */
+
+/**
+ * The panel.
+ *
+ * Still a container, no longer a card. A hairline ring instead of a lift, a
+ * tighter corner, and a header that closes with a rule rather than fading into
+ * its body. The visual weight that used to come from the shadow now comes from
+ * the alignment of what is inside it.
+ */
+.panel {
+  background-image: none;
+  box-shadow: var(--shadow-1);
+}
+
+.panel-head {
+  min-height: var(--panel-head-h);
+  padding: var(--s-7) var(--panel-pad-x) var(--s-6);
+  border-bottom: 1px solid var(--separator-faint);
+}
+
+.panel-title {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.012em;
+}
+
+.panel-eyebrow {
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.13em;
+  color: var(--text-tertiary);
+}
+
+/* A panel that is the subject of its page carries one extra step of weight —
+   a stronger head rule — rather than a bigger shadow. */
+.panel-positions > .panel-head,
+.panel-import-preview > .panel-head,
+.panel-allocation > .panel-head {
+  border-bottom-color: var(--separator);
+}
+
+
+/* --- Heat map: information, not wallpaper --------------------------------- */
+
+/**
+ * The tiles.
+ *
+ * A heat map is the one place in this product where large areas of colour are
+ * the information, so the colour stays — but the geometry was doing the damage.
+ * Rounded, widely-gapped, pastel blocks read as a decorative mosaic; a tight
+ * grid with square corners and a hairline between cells reads as a map.
+ */
+.heat-stage {
+  border-radius: var(--r-xs);
+}
+
+.heat-block {
+  border-width: 1px;
+  border-radius: var(--r-xs);
+}
+
+/**
+ * Compress the colour ceiling.
+ *
+ * The alpha ramp is set per tile by the treemap from the move's magnitude, so
+ * the encoding is not touched here — only its top end. At the old ceiling a
+ * −0.08% sector arrived on screen as a solid pink field, which said "large"
+ * about a number that was not. Multiplying the whole ramp keeps it monotonic
+ * and keeps the ordering intact while returning the reading of magnitude to
+ * the printed figure.
+ */
+.heat-block.is-up {
+  background: rgb(11 138 80 / calc(var(--heat-alpha, 0.2) * 0.7));
+}
+
+.heat-block.is-down {
+  background: rgb(201 58 49 / calc(var(--heat-alpha, 0.2) * 0.7));
+}
+
+.heat-block.is-flat {
+  background: rgb(138 145 159 / calc(var(--heat-alpha, 0.2) * 0.4));
+}
+
+/* Dark keeps the original ramp. The ceiling was only ever a problem on a white
+   ground, where a 35% fill is a solid pastel field; on a near-black one the same
+   alpha is the difference between a legible tile and an empty rectangle. */
+
+/* The tile's own figures carry the magnitude now, so they have to be readable
+   against the palest fill rather than floating on it. */
+.heat-block-label {
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.006em;
+}
+
+.heat-block-value {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.heat-summary-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.008em;
+}
+
+/* --- What matters --------------------------------------------------------- */
+
+/* A section, not a tinted tray. The heading carries it. */
+.what-matters {
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--separator);
+  border-radius: 0;
+  padding: var(--s-9) 0 0;
+  margin-top: var(--s-10);
+}
+
+/* =============================================================================
+   PORTFOLIO — institutional portfolio review
+   -----------------------------------------------------------------------------
+   Two problems with what was here. The summary read as four SaaS KPI cards, and
+   the positions table — the most important surface in the product — was styled
+   like every other table in it.
+
+   The summary becomes a masthead strip: one hero figure with the rest ranged
+   beside it under a rule, which is how a fund factsheet opens. The table gets
+   a genuine hierarchy: the instrument column carries identity, the money
+   columns are right-aligned tabular figures on a consistent baseline, and the
+   two provenances stay exactly as legible as they were.
+   ========================================================================== */
+
+/* --- Scope ---------------------------------------------------------------- */
+
+.pf-scope {
+  gap: 0;
+  padding-bottom: 0;
+  margin-bottom: var(--s-8);
+  border-bottom: 1px solid var(--separator);
+}
+
+/**
+ * Account tabs.
+ *
+ * Underlined rather than pilled. A pill is a filter chip — something you toggle
+ * on a set. These are mutually exclusive views of the book, and a tab strip
+ * says that without a word.
+ */
+.pf-scope-tab {
+  height: 32px;
+  padding: 0 var(--s-6);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.pf-scope-tab:hover {
+  background: none;
+  color: var(--text-primary);
+  border-bottom-color: var(--separator-strong);
+}
+
+.pf-scope-tab.is-active {
+  background: none;
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+  border-bottom-color: var(--accent);
+}
+
+/* --- Summary -------------------------------------------------------------- */
+
+.pf-summary-strip {
+  gap: var(--s-12);
+  padding: 0 0 var(--s-8);
+  border-bottom: 1px solid var(--separator);
+  margin-bottom: var(--s-8);
+  align-items: baseline;
+}
+
+.pf-summary-cell {
+  gap: var(--s-2);
+}
+
+.pf-summary-cell .label {
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  font-weight: var(--fw-semibold);
+}
+
+.pf-summary-value {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.016em;
+  color: var(--text-primary);
+}
+
+/* The one figure someone opens this page to see. Everything else is context
+   for it and is sized as context. */
+.pf-summary-cell.is-hero .pf-summary-value {
+  font-size: clamp(30px, 2.6vw, 38px);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.028em;
+}
+
+/**
+ * The qualifiers under the summary.
+ *
+ * These carry the two things that make the total honest — how much of it is the
+ * institution's own figure, and how old the holdings are — so they belong on
+ * the same left rule as the figures they qualify, not indented into their own
+ * little aside. Padded, they sat a panel-gutter to the right of everything else
+ * with a paragraph gap between each one, which read as three unrelated notes
+ * rather than one caveat.
+ */
+.pf-mark-note {
+  padding: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  max-width: var(--measure-prose);
+  margin: var(--s-3) 0 0;
+}
+
+.pf-mark-note:first-of-type {
+  margin-top: 0;
+}
+
+/* --- Positions ------------------------------------------------------------ */
+
+.data-table.is-positions {
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table.is-positions thead th {
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: var(--fw-semibold);
+  color: var(--text-tertiary);
+  padding-bottom: var(--s-5);
+  border-bottom: 1px solid var(--separator-strong);
+}
+
+.data-table.is-positions tbody td {
+  padding-top: var(--s-6);
+  padding-bottom: var(--s-6);
+  border-bottom: 1px solid var(--separator-faint);
+  vertical-align: top;
+}
+
+.data-table.is-positions .ticker {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.004em;
+}
+
+.data-table.is-positions .ticker-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  max-width: 30ch;
+}
+
+/* Money columns sit on one optical baseline with the row's identity, not with
+   the attribution chips beneath it. */
+.data-table.is-positions .cell-num,
+.data-table.is-positions .cell-account {
+  padding-top: var(--s-6);
+}
+
+.data-table.is-positions .cell-num {
+  font-size: var(--fs-sm);
+  letter-spacing: -0.008em;
+  white-space: nowrap;
+}
+
+/* The value column is what the page is about, so it carries the ink. */
+.data-table.is-positions td:nth-last-child(4) .num {
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.value-basis {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* --- Imported accounts ---------------------------------------------------- */
+
+.account-row {
+  padding: var(--s-6) 0;
+}
+
+.account-name {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+}
+
+/* --- Allocation ----------------------------------------------------------- */
+
+.alloc-row {
+  padding: var(--s-4) 0;
+}
+
+.alloc-row-label {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.alloc-row-bar {
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.alloc-row-fill {
+  border-radius: 0;
+}
+
+.alloc-row-weight,
+.alloc-row-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Positions: row rhythm ------------------------------------------------ */
+
+/**
+ * The attribution line.
+ *
+ * Two chips under the ticker cost a third line in every row, and at the
+ * previous chip size that pushed the table from ~34px rows to ~78px. The
+ * information is not negotiable — the difference between FIDELITY · IMPORTED
+ * and LIVE · IEX is the point of this table — so the chips shrink instead.
+ * At 10px on a 14px line they stay legible and stop dominating the row.
+ */
+.data-table.is-positions .cell-attribution {
+  margin-top: 3px;
+  gap: var(--s-2);
+}
+
+.data-table.is-positions .own-chip,
+.data-table.is-positions .prov-chip {
+  height: 15px;
+  padding: 0 var(--s-2);
+  font-size: 10px;
+  letter-spacing: 0.035em;
+  border-radius: var(--r-xs);
+}
+
+.data-table.is-positions tbody td {
+  padding-top: var(--s-5);
+  padding-bottom: var(--s-5);
+}
+
+.data-table.is-positions .cell-symbol {
+  min-width: 13rem;
+}
+
+.data-table.is-positions .ticker-sub {
+  max-width: 26ch;
+  line-height: 1.35;
+}
+
+/* =============================================================================
+   PROPAGATION — the system across the remaining surfaces
+   -----------------------------------------------------------------------------
+   Everything below is the same three moves applied where they are needed:
+   crisper rules instead of soft fills, tabular figures on every number, and a
+   label style that is small, spaced and unmistakably subordinate. No surface
+   gets its own vocabulary.
+   ========================================================================== */
+
+/* Every figure in the product is tabular. A column of prices that shifts as
+   digits change is the single most common way a financial table looks amateur. */
+.num,
+.data-table td,
+.metric-value,
+.stat-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One label treatment, everywhere. */
+.label,
+.eyebrow,
+.section-label {
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+/* --- Tables --------------------------------------------------------------- */
+
+.data-table thead th {
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: var(--fw-semibold);
+  color: var(--text-tertiary);
+  border-bottom: 1px solid var(--separator-strong);
+  background: none;
+}
+
+.data-table tbody tr {
+  border-bottom: 1px solid var(--separator-faint);
+}
+
+.data-table tbody tr:hover {
+  background: var(--fill-hover);
+}
+
+/* A financial statement is a research table, not a striped spreadsheet.
+   Zebra striping fights the row rule and makes the figures harder to track. */
+.data-table tbody tr:nth-child(even) {
+  background: none;
+}
+
+/* --- Metrics: grouped, not tiled ------------------------------------------ */
+
+/**
+ * A metric grid.
+ *
+ * These were cards. They are now a ruled grid: the numbers align on a column
+ * and the separators do the grouping, which is how a factsheet presents the
+ * same information in a third of the height.
+ */
+.metric-grid,
+.snapshot-grid {
+  gap: 0;
+}
+
+.metric,
+.snapshot-metric {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  border-top: 1px solid var(--separator-faint);
+  padding: var(--s-6) var(--s-8) var(--s-6) 0;
+}
+
+.metric-value,
+.snapshot-value {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.018em;
+  color: var(--text-primary);
+}
+
+/* --- Macro ---------------------------------------------------------------- */
+
+/* The current print is the subject of a macro tile; the history is context. */
+.series-value,
+.macro-print {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.macro-card,
+.series-card {
+  border-radius: var(--r-xl);
+}
+
+/* --- Watchlists: monitoring density --------------------------------------- */
+
+.data-table.is-watchlist tbody td {
+  padding-top: var(--s-4);
+  padding-bottom: var(--s-4);
+}
+
+.data-table.is-watchlist .ticker {
+  font-weight: var(--fw-semibold);
+}
+
+/* --- Command bar ---------------------------------------------------------- */
+
+/**
+ * "Ask LES Markets…".
+ *
+ * A first-class control rather than a search box: a touch wider, a crisper
+ * edge, and a focus state that lifts it clear of the bar. It stays quiet until
+ * it is used, which is the whole point of a command interface.
+ */
+.command-field {
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-control);
+  background: var(--surface);
+  transition:
+    box-shadow var(--t-fast) var(--ease-out),
+    background var(--t-fast) var(--ease-out);
+}
+
+.command-field:hover {
+  box-shadow: var(--shadow-2);
+}
+
+.command-field:focus-within {
+  background: var(--surface);
+  box-shadow: var(--shadow-3), var(--focus-ring);
+}
+
+.command-hint {
+  color: var(--text-tertiary);
+}
+
+.command-key {
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.04em;
+  color: var(--text-quaternary);
+}
+
+/* --- Top bar and status bar ----------------------------------------------- */
+
+.topbar {
+  border-bottom: 1px solid var(--separator);
+  background: var(--material-bar-opaque);
+  box-shadow: none;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .topbar {
+    background: var(--material-bar);
+    -webkit-backdrop-filter: var(--material-blur-light);
+    backdrop-filter: var(--material-blur-light);
+  }
+}
+
+.statusbar {
+  border-top: 1px solid var(--separator);
+  background: var(--surface-secondary);
+  box-shadow: none;
+  font-size: var(--fs-2xs);
+}
+
+/* =============================================================================
+   PROPAGATION II — the analytical surfaces
+   -----------------------------------------------------------------------------
+   Macro, Market Pulse, Company Intelligence and Watchlists, brought onto the
+   same system as Home and Portfolio.
+
+   One idea runs through all of it: on an analytical surface, **the number is
+   the object**. A tinted box behind a figure, a pastel field under a line, a
+   pill around a tab — each one adds a second thing for the eye to resolve
+   before it reaches the value. Rules and space do the same organising work and
+   resolve to nothing.
+   ========================================================================== */
+
+/* --- Macro: curve spreads -------------------------------------------------- */
+
+/**
+ * The 2s10s, 10Y−3M and 30Y−5Y prints.
+ *
+ * These were tinted, rounded cards. They are three readings of one curve, so
+ * they should sit in the same plane as the tenor grid above them and be
+ * separated by a rule rather than lifted onto their own surfaces. Ruled, they
+ * also survive the responsive change from three-across to a single stack
+ * without changing character.
+ */
+.curve-spread,
+:root[data-theme='dark'] .curve-spread {
+  background: none;
+  border-radius: 0;
+  border-top: 1px solid var(--separator-strong);
+  padding: var(--s-6) 0 0;
+  gap: var(--s-3);
+}
+
+/* One step above the tenor prints beside it, and no more. A spread is a reading
+   of the curve above, not a headline over it. */
+.curve-spread-value {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-snug);
+  font-variant-numeric: tabular-nums;
+}
+
+.curve-spread-change {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.curve-spreads {
+  gap: var(--s-8);
+}
+
+/* --- Charts: the area fill ------------------------------------------------- */
+
+/**
+ * The fill under a price line.
+ *
+ * Its job is to give the line a direction to fall towards, not to colour a
+ * region of the panel. The gradient itself is built in the chart engine and is
+ * not touched; this dampens the whole ramp so the widest part of it reads as a
+ * tint rather than as a field of colour. A tall chart is where the old value
+ * showed worst: the same 16% top stop that looked like nothing on a 40px
+ * sparkline became a pastel wash across a 320px company chart.
+ */
+.chart-area {
+  opacity: 0.45;
+}
+
+/* --- Market Pulse: the sector table ---------------------------------------- */
+
+/**
+ * The sector table was sharing its row with the heat map and getting a third of
+ * the page: not enough for a sector name plus three numeric columns plus two
+ * constituents. It overflowed its panel and the leaders column was clipped at
+ * the edge, which is the worst of both — the column cost its width and then did
+ * not deliver its value.
+ *
+ * Two fixes, and the second is the real one.
+ *
+ * First, where the side-by-side composition does survive, the columns are sized
+ * explicitly rather than left to the browser: the name truncates, the numeric
+ * columns take exactly what a percentage needs, and the constituents stack.
+ *
+ * Second — below 1600px the side-by-side composition does not survive, so it is
+ * abandoned rather than compressed. The heat map takes a full row, which a
+ * treemap wants anyway, and the table takes the next one with every column
+ * including the laggards it had to drop. The stylesheet already made this
+ * judgement at 1366px; the only thing wrong with it was the number.
+ */
+.view-pulse .panel-sectors .data-table {
+  table-layout: fixed;
+}
+
+.view-pulse .panel-sectors .cell-line {
+  overflow: hidden;
+}
+
+.view-pulse .panel-sectors .cell-line > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-pulse .panel-sectors th.is-num,
+.view-pulse .panel-sectors td.cell-num {
+  width: 4.25rem;
+}
+
+.view-pulse .panel-sectors .cell-constituents,
+.view-pulse .panel-sectors th:last-child {
+  width: 7.25rem;
+}
+
+.view-pulse .panel-sectors .cell-constituents {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.view-pulse .panel-sectors .constituent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-4);
+  width: 100%;
+  font-size: var(--fs-xs);
+}
+
+.view-pulse .panel-sectors .constituent .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1600px) {
+  .pulse-grid {
+    grid-template-areas:
+      'heat heat heat'
+      'sectors sectors sectors'
+      'gainers losers active';
+  }
+
+  /**
+   * Full row, so the laggards come back and nothing needs a fixed width.
+   *
+   * Both constituent cells become real table cells here, which they have to be
+   * the moment there are two of them side by side: a `<td>` with `display:
+   * flex` is wrapped in an anonymous table cell, and two adjacent ones share a
+   * single anonymous cell — the leaders and the laggards collapse into one
+   * column. The separation between constituents is a margin instead, because
+   * the markup emits no whitespace between them and a table cell has no gap.
+   */
+  .view-pulse .col-laggards {
+    display: table-cell;
+  }
+
+  .view-pulse .panel-sectors .cell-constituents {
+    display: table-cell;
+    white-space: normal;
+  }
+
+  .view-pulse .panel-sectors .constituent {
+    display: inline-flex;
+    width: auto;
+    margin-right: var(--s-8);
+    font-size: var(--fs-sm);
+  }
+
+  .view-pulse .panel-sectors .constituent:last-child {
+    margin-right: 0;
+  }
+
+  .view-pulse .panel-sectors .data-table {
+    table-layout: auto;
+  }
+
+  .view-pulse .panel-sectors .cell-constituents,
+  .view-pulse .panel-sectors th:last-child,
+  .view-pulse .panel-sectors th.is-num,
+  .view-pulse .panel-sectors td.cell-num {
+    width: auto;
+  }
+
+}
+
+/**
+ * The universe caveat.
+ *
+ * "S&P 500 (demo universe)" is the most load-bearing sentence on this screen:
+ * the breadth count, the sector weights, the heat map and the mover lists all
+ * describe the tracked company universe, not the market. It is set at the same
+ * weight as the figure beside it so it cannot be read as a subtitle.
+ */
+.heat-summary-label {
+  color: var(--text-primary);
+}
+
+.heat-legend-ramp {
+  height: 4px;
+  border-radius: 0;
+}
+
+/* --- Watchlists ------------------------------------------------------------ */
+
+/**
+ * List tabs, matched to the portfolio account tabs.
+ *
+ * Same control, same meaning — mutually exclusive views of a set — so the same
+ * underline. This is the "one system" rule doing work: a reader who learns the
+ * tab strip on Portfolio does not have to learn a second one here.
+ */
+.watchlist-tabs {
+  gap: 0;
+  margin-top: var(--s-6);
+  border-bottom: 1px solid var(--separator);
+}
+
+.watchlist-tab {
+  height: 32px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-weight: var(--fw-medium);
+  color: var(--text-tertiary);
+}
+
+.watchlist-tab:hover {
+  background: none;
+  color: var(--text-primary);
+  border-bottom-color: var(--separator-strong);
+}
+
+.watchlist-tab.is-selected {
+  background: none;
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+  border-bottom-color: var(--accent);
+}
+
+.watchlist-tab.is-selected .watchlist-tab-count {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+
+.watchlist-tab.is-add:hover {
+  border-bottom-color: transparent;
+}
+
+/**
+ * Row height.
+ *
+ * Each row carries two lines — ticker and company name — so it cannot be a
+ * single-line row; but it does not need the height of two. Tightening the name
+ * against the ticker gets eleven rows on a laptop where there were eight,
+ * without the lines touching.
+ */
+.data-table.is-watchlist .ticker-sub {
+  line-height: var(--lh-tight);
+}
+
+.data-table.is-watchlist tbody tr {
+  height: 42px;
+}
+
+/**
+ * The 52-week range.
+ *
+ * A filled, gradient track is a progress bar, and a price inside its annual
+ * range is not progress towards anything. A hairline with a marker on it says
+ * position-within-a-span, which is what the figure means.
+ */
+.range-track {
+  height: 3px;
+  border-radius: 0;
+  background: var(--surface-sunken);
+}
+
+.range-fill {
+  border-radius: 0;
+  background: rgb(15 23 42 / 0.16);
+}
+
+:root[data-theme='dark'] .range-fill {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.range-marker {
+  width: 2px;
+  height: 11px;
+  margin-left: -1px;
+  border-radius: 0;
+}
+
+/* --- Planned screens ------------------------------------------------------- */
+
+/**
+ * The lead icon on a roadmap screen.
+ *
+ * A filled pastel tile is the one motif this redesign is trying to be rid of:
+ * it is decoration sized like information. The icon keeps its accent colour —
+ * it is the only mark on the screen — and loses the plate behind it.
+ */
+.roadmap-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 0;
+  background: none;
+  color: var(--text-tertiary);
+  margin-inline-start: -4px;
+}
+
+/**
+ * The synthetic-data chip.
+ *
+ * The violet stays. It is the one hue in the product that means "this is not an
+ * observation of the world", and it is deliberately outside the green / amber /
+ * red family because DEMO is not a degree of service quality — a provenance
+ * marker that reads as a warning would be the wrong claim. What changes is the
+ * plate behind it: a tenth of an opaque violet is a lavender pill, and six of
+ * them stacked down the Settings screen were the loudest thing on it. The text
+ * still carries the colour; the ground barely does.
+ */
+.provider-mode.is-demo,
+.provider-mode.is-unconfigured {
+  background: rgb(113 89 184 / 0.06);
+}
+
+/* --- Wide tables on narrow screens ----------------------------------------- */
+
+/**
+ * The positions blotter and the watchlist below tablet width.
+ *
+ * Nine columns do not fit on a phone and there is no honest way to make them:
+ * hiding cost, price, day and weight would drop real figures without saying so,
+ * and stacking each row into a card loses the column alignment that makes a
+ * blotter readable at all. So the table keeps every column and scrolls — which
+ * is what a blotter does on a trading floor too — and the identity column is
+ * pinned so the numbers you are reading always have a ticker attached.
+ *
+ * The right edge of the pinned cell carries a hairline rather than a gradient:
+ * it marks where the fixed part ends, and it is the only thing that says the
+ * rest of the row is out there.
+ */
+@media (max-width: 1024px) {
+  .data-table.is-positions .cell-symbol,
+  .data-table.is-positions thead th:first-child,
+  .data-table.is-watchlist .cell-symbol,
+  .data-table.is-watchlist thead th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: var(--z-sticky);
+    background: var(--surface);
+    box-shadow: 1px 0 0 var(--separator);
+  }
+
+  /* Above the body cells it crosses when the table is scrolled vertically. */
+  .data-table.is-positions thead th:first-child,
+  .data-table.is-watchlist thead th:first-child {
+    z-index: calc(var(--z-sticky) + 1);
+  }
+}
+
+@media (max-width: 720px) {
+  /* 16rem of ticker leaves 8rem of a phone for eight numeric columns. The
+     provenance chips underneath still fit at this width — they are what the
+     column is for. */
+  .data-table.is-positions .cell-symbol {
+    min-width: 10.5rem;
+  }
+}

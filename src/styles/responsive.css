@@ -529,14 +529,58 @@
     display: none;
   }
 
-  /* Two strip tiles per row; the ninth spans rather than leaving a hole. */
+  /**
+   * One swipeable band, not half the first screen.
+   *
+   * Stacked two-across, nine tiles are ~560px tall: on a 390×844 phone the
+   * ribbon fills the entire first screen and Today's Read — which the home
+   * hierarchy puts directly after it — is never seen without scrolling. A
+   * ribbon is meant to be glanced at, so it becomes what a ribbon is on a
+   * phone: one row you push sideways, snapping tile to tile, with every
+   * instrument still in it.
+   */
   .market-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    grid-template-columns: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     padding-top: var(--s-7);
   }
 
+  .market-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  /**
+   * Leading and lagging, stacked.
+   *
+   * Side by side on a phone each group gets ~165px, and the sector name is the
+   * part that gives way: `.leadership-weight` is `flex: none`, so the name
+   * shrank to nothing and the rows read "4.4% of index +1.76%" with no way to
+   * tell which sector that was. One column per group gives the name its width
+   * back, and the answer the band exists to give — which sectors are carrying
+   * the move — survives the smallest screen.
+   */
+  .leadership {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-9);
+  }
+
+  .leadership-breadth {
+    grid-column: auto;
+  }
+
+  .strip-tile {
+    flex: 0 0 auto;
+    min-width: 124px;
+    scroll-snap-align: start;
+  }
+
   .strip-tile:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+    grid-column: auto;
   }
 
   /* With the sparkline gone the cell needs its own floor back — the ribbon's

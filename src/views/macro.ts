@@ -225,7 +225,12 @@ export function macroView(router: Router<unknown>): HTMLElement {
       ),
       h(
         'div',
-        { class: 'tabs is-track', role: 'tablist', aria: { label: 'Macro categories' } },
+        // Underlined, like the company sections and the portfolio accounts:
+        // these are mutually exclusive views of the screen. The track variant
+        // is kept for parameter switches — a timeframe, a heat-map
+        // granularity — where the control changes how one view is drawn rather
+        // than which view you are on.
+        { class: 'tabs is-underlined', role: 'tablist', aria: { label: 'Macro categories' } },
         ...CATEGORIES.map((item) =>
           h('button', {
             class: () => `tab${category() === item.id ? ' is-selected' : ''}`,

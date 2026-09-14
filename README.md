@@ -161,10 +161,14 @@ providers/client.ts  ──────────► registry.ts ────�
                                   caches, coalesces)             marked `degraded`)
 ```
 
-The visual language is **Apple software × institutional finance**: the
-restraint, materials and typography of first-party macOS software carrying the
-density a capital-markets tool needs. Light is the default appearance; dark is
-a supported alternative, switchable in Settings along with System. See
+The visual language is **institutional intelligence × editorial capital**: the
+workstation a research desk uses, drawn with the restraint of first-party Apple
+software, carrying the typography of a financial publication where the screen is
+making an argument rather than reporting a number. The workspace is paper and
+the navigation is not; separation is a rule rather than a shadow; colour is rare
+and means something; and a number is never set in the serif. Light is the
+flagship appearance and dark is the same building lit differently, switchable in
+Settings along with System. Every text token clears 4.5:1 in both. See
 [§10 of the architecture notes](docs/ARCHITECTURE.md#10-the-design-system).
 
 Four rules the codebase enforces:

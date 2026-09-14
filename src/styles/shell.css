@@ -862,3 +862,176 @@ a.status-demo-warning {
 a.status-demo-warning:hover .status-text {
   color: var(--text-secondary);
 }
+
+/* =============================================================================
+   NAVIGATION — institutional
+   -----------------------------------------------------------------------------
+   The sidebar is the one large dark mass in the product, and it is doing more
+   than housing links: it is what makes the workspace beside it read as a
+   document rather than as another window. A pale sidebar against a pale canvas
+   gives the eye nothing to anchor on, which is why this application used to
+   look like every other one.
+
+   One block serves both themes. The `--nav-*` ramp is defined independently of
+   the workspace palette — its own four text steps, its own separators, its own
+   accent — so the same rules produce the same architecture under either: in
+   light the rail is the darkest plane against paper, in dark it is deeper than
+   the canvas rather than lighter than it. Nothing here reads a workspace token,
+   which is what makes that possible; `--text-secondary` on graphite would be
+   unreadable in one theme and invisible in the other.
+   ========================================================================== */
+
+.sidebar {
+  background: var(--material-sidebar-opaque);
+  /* A hard edge, not a cast shadow. The sidebar is a different material from
+     the workspace, and materials meet at a line. */
+  box-shadow: none;
+  border-right: 1px solid var(--nav-edge);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .sidebar {
+    background: var(--material-sidebar);
+    -webkit-backdrop-filter: var(--material-blur);
+    backdrop-filter: var(--material-blur);
+  }
+}
+
+/* --- Brand ---------------------------------------------------------------- */
+
+.brand {
+  /* Half a step deeper than the rail, closed by a rule. The wordmark gets a
+     block of its own rather than floating at the top of a list. */
+  background: var(--nav-deep);
+  border-bottom: 1px solid var(--nav-separator);
+  padding: var(--s-9) var(--s-8) var(--s-8);
+}
+
+.brand-les {
+  color: var(--nav-text-strong);
+  letter-spacing: 0.055em;
+}
+
+.brand-markets {
+  color: var(--nav-text);
+}
+
+.brand-rule {
+  /* The one piece of accent in the wordmark, and the reason the mark reads as
+     a masthead rather than as two words. */
+  width: 2px;
+  background: var(--nav-accent);
+  border-radius: 1px;
+  margin: 3px 0 2px;
+  opacity: 0.9;
+}
+
+.brand-tagline {
+  color: var(--nav-text-muted);
+  letter-spacing: 0.15em;
+}
+
+/* --- Items ---------------------------------------------------------------- */
+
+.nav-group {
+  padding: var(--s-6) var(--s-5);
+}
+
+.nav-item {
+  height: 32px;
+  color: var(--nav-text);
+  border-radius: var(--r-md);
+}
+
+.nav-item-icon {
+  color: var(--nav-text-muted);
+}
+
+.nav-item:hover {
+  background: var(--nav-hover);
+  color: var(--nav-text-strong);
+}
+
+.nav-item:hover .nav-item-icon {
+  color: var(--nav-text);
+}
+
+/**
+ * The selected item.
+ *
+ * A plate plus a marker, not a colour change. Tinting the label blue on a dark
+ * ground is the consumer-software move and it loses at a glance; a lit rail on
+ * the leading edge is read instantly and stays legible for someone who cannot
+ * separate the hues at all.
+ */
+.nav-item.is-active {
+  background: var(--nav-selected);
+  color: var(--nav-text-strong);
+  font-weight: var(--fw-medium);
+  box-shadow: none;
+}
+
+.nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--s-5) * -1 + 2px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 0 2px 2px 0;
+  background: var(--nav-accent);
+}
+
+.nav-item.is-active .nav-item-icon {
+  color: var(--nav-accent);
+}
+
+.nav-item.is-active:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.nav-item-phase,
+.nav-item-key {
+  color: var(--nav-text-faint);
+}
+
+.nav-item:hover .nav-item-key {
+  color: var(--nav-text-muted);
+}
+
+/* --- Foot ----------------------------------------------------------------- */
+
+.sidebar-foot {
+  border-top: 1px solid var(--nav-separator);
+  background: var(--nav-deep);
+}
+
+.sidebar-foot .nav-item {
+  color: var(--nav-text-muted);
+}
+
+.sidebar-foot .nav-item:hover {
+  color: var(--nav-text-strong);
+}
+
+/* Focus has to be visible against graphite, where the light theme's soft blue
+   halo disappears. A ring, at full strength. */
+.nav-item:focus-visible,
+.brand-mark:focus-visible,
+.nav-collapse:focus-visible {
+  outline: 2px solid var(--nav-accent);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+/* The collapse control was reading `--text-tertiary` — a workspace token, on a
+   navigation ground. It is the exact failure the note at the top of this block
+   describes, and it measured 2.96:1. */
+.nav-collapse {
+  color: var(--nav-text-muted);
+}
+
+.nav-collapse:hover {
+  color: var(--nav-text-strong);
+}
