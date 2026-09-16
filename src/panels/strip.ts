@@ -73,8 +73,18 @@ export function marketStrip(): HTMLElement {
         'div',
         { class: 'strip-head' },
         h('span', { class: 'strip-name', text: display.name }),
-        // Provenance lives in the status bar for the strip: nine DEMO chips
-        // across the top is noise, and it crowds out the instrument names.
+        /**
+         * A synthetic tile says so.
+         *
+         * The full provenance chip stays out of the ribbon — nine of them
+         * across the top is noise and it crowds out the instrument names, and
+         * the status bar carries the aggregate. But the aggregate is the thing
+         * that fails in production: "1 of 6 providers synthetic" does not say
+         * *which* tile, and the ribbon is the most-trusted row of numbers in
+         * the product. One quiet mark on the tile that is not real closes that,
+         * and in a live deployment it appears on the few that degraded rather
+         * than on all nine.
+         */
         teachButton(quote.symbol, {
           value: `${display.prefix ?? ''}${fmtPrice(quote.last, { decimals: display.decimals })}${display.suffix ?? ''}`,
           label: display.name,
@@ -93,6 +103,16 @@ export function marketStrip(): HTMLElement {
           h('span', { class: 'strip-change-abs', text: changeText }),
           h('span', { class: 'strip-change-pct', text: fmtPct(quote.changePct) }),
         ),
+        // On the figures line, not the head: in the head it competed with the
+        // instrument name for width and truncated it, which is the objection
+        // the note above records and is worse than the problem it solves.
+        quote.provenance.quality === 'demo'
+          ? h('span', {
+              class: 'strip-demo',
+              title: quote.provenance.note ?? 'Synthetic data. Not a market observation.',
+              text: 'DEMO',
+            })
+          : null,
       ),
       h('div', { class: 'strip-spark' }, sparkline(quote.spark, { width: 120, height: 24 })),
     ]

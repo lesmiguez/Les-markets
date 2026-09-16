@@ -66,7 +66,9 @@ not one, in production or in development. See
 | **Portfolio** | Lots → positions, summary, allocation by sector / industry / company |
 | **Teach Me** | Twelve topics at three levels of depth, reachable from any metric |
 | **Settings** | Per-slot provider status with the exact reason each is not live, appearance, density, data export/import |
-| **Compare, Research, Screeners, Calendar, Alerts** | Planned. Each screen states what it will do, what already exists beneath it (naming real files), and what is genuinely missing |
+| **Compare** | Two companies side by side on filed fundamentals — margins, returns on capital, leverage, cash generation — from the same SEC pipeline and the same `src/calc/metrics.ts` the company page uses. A row draws a comparison only when both companies reported the figure |
+| **Research** | Thesis notes per company — bull, base and bear cases, catalysts, risks, open questions — with an append-only revision log. Stored in this browser only |
+| **Screeners, Calendar, Alerts** | Not in V1. Each states what is missing, why, and that nothing simulated is shown. See [Known limitations](#known-limitations) |
 
 ### Data: authoritative where it can be, demo where it cannot — and it says which
 
@@ -237,6 +239,19 @@ one that does less:
 - **Portfolio analytics stop at observation.** Concentration and allocation are
   measured; factor exposure, rate sensitivity and stress testing are Phase 4
   and are absent rather than estimated.
+- **Screeners, Calendar and Alerts are not in V1**, and show nothing rather than
+  something plausible. A screener needs every company's filings warmed in one
+  place and this build fetches them one at a time; a calendar needs a licensed
+  events feed, because none of the four sources here publishes a forward
+  schedule; alerts need a process that keeps running, a store that survives a
+  restart and a delivery channel. Each screen says so on itself.
+- **Valuation multiples are unavailable for companies whose fundamentals come
+  from the SEC.** P/E, EV/EBITDA, market cap and the rest need a share price
+  joined to a filed figure, and nothing here pairs a quote with a share count as
+  of a date. They are blank on Company Intelligence and on Compare for the same
+  reason.
+- **Research notes live in one browser.** No sync, no accounts, no server copy.
+  Settings → Your data → Export is the backup.
 - **Single user, no authentication.** Bind to `127.0.0.1` (the default) unless
   you have added an authentication boundary.
 

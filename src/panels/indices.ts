@@ -13,6 +13,7 @@ import { direction, fmtChange, fmtPct, fmtPrice } from '../core/format.ts'
 import { api } from '../providers/client.ts'
 import { panel } from '../components/panel.ts'
 import { errorState, skeletonRows } from '../components/states.ts'
+import { provenanceChip } from '../components/provenance.ts'
 import type { Quote } from '../domain/types.ts'
 import { HOME_INDEX_SYMBOLS, describe } from '../domain/instruments.ts'
 
@@ -75,6 +76,13 @@ export function indicesPanel(options: { area?: string } = {}): HTMLElement {
       area: options.area ?? 'indices',
       className: 'panel-indices',
       flush: true,
+      // Every row here routes to the same source, so one chip on the header
+      // describes the table. Without it the panel was five index levels with
+      // nothing saying whether they were observed or generated.
+      meta: () => {
+        const first = resource.data()?.[0]
+        return first ? provenanceChip(first.provenance, { compact: true }) : null
+      },
     },
     () => {
       const state = resource.state()

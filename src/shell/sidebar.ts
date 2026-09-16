@@ -29,8 +29,10 @@ export function sidebar(router: Router<unknown>): HTMLElement {
       nav.phase > 1
         ? h('span', {
             class: 'nav-item-phase',
-            title: `${PHASE_LABEL[nav.phase]} — this screen explains what is planned and what already exists beneath it.`,
-            text: `P${nav.phase}`,
+            // "P3" is a number from a plan. What a reader needs from a
+            // navigation badge is whether the destination works.
+            title: `Not in V1 — this screen says what is missing and why, and shows nothing simulated.`,
+            text: PHASE_LABEL[nav.phase],
           })
         : nav.key
           ? h('span', { class: 'nav-item-key', text: nav.key })

@@ -108,7 +108,18 @@
 
   /* Translucent materials. `backdrop-filter` is progressive enhancement —
      each falls back to an opaque colour below. */
-  --material-sidebar: rgb(23 27 36 / 0.86);
+  /**
+   * Near-opaque.
+   *
+   * At 0.86 the rail composites with the pale canvas behind it to roughly
+   * #363a42, two steps lighter than the `--nav` every token on the navigation
+   * ramp was chosen against. Nothing moves behind this sidebar, so the
+   * translucency was buying an effect no one could see while quietly shifting
+   * the ground the palette assumes. The redesign already treats the rail as an
+   * opaque plane meeting the workspace at a line; this makes the material agree
+   * with that.
+   */
+  --material-sidebar: rgb(23 27 36 / 0.97);
   --material-sidebar-opaque: #171b24;
   --material-bar: rgb(252 252 253 / 0.78);
   --material-bar-opaque: #fcfcfd;

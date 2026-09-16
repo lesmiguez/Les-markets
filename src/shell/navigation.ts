@@ -69,10 +69,10 @@ export const NAV: readonly NavItem[] = [
     label: 'Compare',
     href: '/compare',
     icon: 'compare',
-    phase: 2,
+    phase: 1,
     key: '5',
     summary:
-      'Normalised comparison of growth, margins, returns on capital, leverage and valuation.',
+      'Two companies side by side on filed fundamentals: margins, returns on capital, leverage and cash.',
   },
   {
     id: 'portfolio',
@@ -97,8 +97,9 @@ export const NAV: readonly NavItem[] = [
     label: 'Research',
     href: '/research',
     icon: 'research',
-    phase: 3,
-    summary: 'A persistent investment record per company, with an auditable thesis history.',
+    phase: 1,
+    summary:
+      'Thesis notes per company with an auditable revision history, stored in this browser only.',
   },
   {
     id: 'screeners',
@@ -143,11 +144,19 @@ export const SETTINGS_ITEM: NavItem = {
   summary: 'Data providers, density, persistence and attribution.',
 }
 
+/**
+ * How a destination's readiness is named.
+ *
+ * "Phase 3" is a word from a plan, not from the product. What a reader needs to
+ * know standing in front of a navigation entry is whether it works, and the
+ * only useful distinction is between the screens that do and the screens that
+ * are deliberately empty until a later version.
+ */
 export const PHASE_LABEL: Record<Phase, string> = {
   1: 'Available',
-  2: 'Phase 2',
-  3: 'Phase 3',
-  4: 'Phase 4',
+  2: 'V1.1',
+  3: 'V1.1',
+  4: 'V1.1',
 }
 
 export function navItemFor(path: string): NavItem | undefined {

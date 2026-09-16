@@ -29,14 +29,14 @@ import { portfolioView } from '../views/portfolio.ts'
 import type { AppCapabilities } from './capabilities.ts'
 import { teachView } from '../views/teach.ts'
 import { settingsView } from '../views/settings.ts'
-import { roadmapView } from '../views/roadmap.ts'
+import { compareView } from '../views/compare.ts'
+import { researchView } from '../views/research.ts'
+import { deferredView } from '../views/deferred.ts'
 import {
-  ALERTS_SPEC,
-  CALENDAR_SPEC,
-  COMPARE_SPEC,
-  RESEARCH_SPEC,
-  SCREENER_SPEC,
-} from '../views/planned.ts'
+  ALERTS_DEFERRED,
+  CALENDAR_DEFERRED,
+  SCREENER_DEFERRED,
+} from '../views/deferredSpecs.ts'
 import { panel } from '../components/panel.ts'
 import { emptyState } from '../components/states.ts'
 
@@ -66,7 +66,14 @@ export function mountApp(
         pattern: '/company/:symbol',
         handler: (match: RouteMatch) => () => companyView(match.params['symbol'] ?? ''),
       },
-      { pattern: '/compare', handler: () => () => roadmapView(COMPARE_SPEC) },
+      {
+        pattern: '/compare',
+        handler: (match: RouteMatch) => () =>
+          compareView({
+            ...(match.query.get('a') ? { a: match.query.get('a') as string } : {}),
+            ...(match.query.get('b') ? { b: match.query.get('b') as string } : {}),
+          }),
+      },
       { pattern: '/portfolio', handler: () => () => portfolioView(options.capabilities ?? {}) },
       ...(options.capabilities?.accountImport
         ? [
@@ -77,10 +84,13 @@ export function mountApp(
           ]
         : []),
       { pattern: '/watchlists', handler: () => () => watchlistsView() },
-      { pattern: '/research', handler: () => () => roadmapView(RESEARCH_SPEC) },
-      { pattern: '/screeners', handler: () => () => roadmapView(SCREENER_SPEC) },
-      { pattern: '/calendar', handler: () => () => roadmapView(CALENDAR_SPEC) },
-      { pattern: '/alerts', handler: () => () => roadmapView(ALERTS_SPEC) },
+      {
+        pattern: '/research',
+        handler: (match: RouteMatch) => () => researchView(match.query.get('symbol') ?? undefined),
+      },
+      { pattern: '/screeners', handler: () => () => deferredView(SCREENER_DEFERRED) },
+      { pattern: '/calendar', handler: () => () => deferredView(CALENDAR_DEFERRED) },
+      { pattern: '/alerts', handler: () => () => deferredView(ALERTS_DEFERRED) },
       { pattern: '/teach', handler: () => () => teachView() },
       { pattern: '/settings', handler: () => () => settingsView() },
     ],

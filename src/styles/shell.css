@@ -269,6 +269,19 @@
   opacity: 1;
 }
 
+/**
+ * The badge on the *selected* item.
+ *
+ * It was reading `--accent` — a workspace token, on the navigation ground —
+ * which measured 3.3:1 and only ever showed on the three pages whose own entry
+ * is highlighted. The navigation has its own accent for exactly this, chosen
+ * brighter because the same blue goes muddy on graphite.
+ */
+.nav-item.is-active .nav-item-phase {
+  color: var(--nav-accent);
+  opacity: 1;
+}
+
 .nav-item.is-active .nav-item-phase {
   color: var(--accent);
   opacity: 0.75;
@@ -1034,4 +1047,29 @@ a.status-demo-warning:hover .status-text {
 
 .nav-collapse:hover {
   color: var(--nav-text-strong);
+}
+
+/**
+ * The V1.1 badge carries no opacity of its own.
+ *
+ * `--nav-text-faint` is already the quietest step on the navigation ramp and is
+ * set at 4.59:1 against the rail. Multiplying it by 0.7 took the badge to
+ * 3.35:1 — below the floor, on the one label that tells a reader a destination
+ * does not work yet.
+ */
+.nav-item-phase {
+  opacity: 1;
+}
+
+/**
+ * The badge on the *selected* item.
+ *
+ * It was reading `--accent` — a workspace token, on the navigation ground —
+ * which measured 3.3:1 and only ever showed on the three pages whose own entry
+ * is highlighted. The navigation has its own accent for exactly this, chosen
+ * brighter because the same blue goes muddy on graphite.
+ */
+.nav-item.is-active .nav-item-phase {
+  color: var(--nav-accent);
+  opacity: 1;
 }

@@ -872,3 +872,50 @@
     margin-bottom: 16px;
   }
 }
+
+/* -----------------------------------------------------------------------------
+   V1 screens — Compare and Research on a narrow workspace
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1024px) {
+  /* The note list becomes a row above the editor rather than a column beside
+     it: 15rem of sidebar is a third of an iPad's workspace. */
+  .research-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .research-list {
+    position: static;
+  }
+
+  .research-items {
+    max-height: 13rem;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .view-compare .view-head {
+    align-items: stretch;
+  }
+
+  .compare-controls {
+    width: 100%;
+  }
+
+  .compare-input {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+
+  /* A thesis field at phone width is one column; two would be 160px of prose. */
+  .research-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .research-revision {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-3);
+  }
+}

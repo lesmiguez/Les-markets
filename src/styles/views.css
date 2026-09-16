@@ -4249,3 +4249,476 @@
     min-width: 10.5rem;
   }
 }
+
+/* =============================================================================
+   V1 — Compare, Research, and the screens that are deliberately not here
+   ========================================================================== */
+
+/* --- Compare --------------------------------------------------------------- */
+
+.view-compare .view-head {
+  align-items: end;
+}
+
+.compare-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+}
+
+.compare-input {
+  width: 7.5rem;
+  height: 32px;
+  padding: 0 var(--s-6);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-control);
+  font: inherit;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.compare-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.compare-versus {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.compare-layout {
+  display: grid;
+  gap: var(--s-8);
+  padding: var(--s-7) var(--page-pad) var(--s-12);
+}
+
+.compare-suggestions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+}
+
+.compare-suggestion {
+  height: 24px;
+  padding: 0 var(--s-6);
+  border-radius: var(--r-xs);
+  background: var(--surface-well);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.compare-suggestion:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+
+.compare-body {
+  display: grid;
+  gap: var(--s-7);
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  padding: var(--s-9) var(--panel-pad-x) var(--s-9);
+}
+
+/**
+ * Two equal columns and a metric gutter.
+ *
+ * Equal on purpose: an unequal pair of columns reads as a ranking before a
+ * single number has been compared.
+ */
+.data-table.is-compare {
+  table-layout: fixed;
+}
+
+.data-table.is-compare .compare-metric-head,
+.data-table.is-compare .compare-metric {
+  width: 40%;
+  text-align: left;
+  font-weight: var(--fw-regular);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.compare-head-cell {
+  width: 30%;
+  text-align: right;
+  vertical-align: bottom;
+  padding-bottom: var(--s-6) !important;
+  height: auto !important;
+}
+
+.compare-head-symbol {
+  display: block;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--track-tight);
+  color: var(--text-primary);
+}
+
+.compare-head-name {
+  display: block;
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  color: var(--text-tertiary);
+}
+
+.compare-head-chips {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+}
+
+.compare-cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/**
+ * The stronger side.
+ *
+ * A weight change and nothing else. Colour here would read as good/bad, and a
+ * higher margin is not good news about a company you have not valued yet.
+ */
+.compare-cell.is-stronger {
+  font-weight: var(--fw-semibold);
+}
+
+.compare-cell.is-absent {
+  color: var(--text-quaternary);
+}
+
+.compare-section th {
+  padding-top: var(--s-8) !important;
+  border-bottom: 1px solid var(--separator) !important;
+}
+
+.compare-note {
+  max-width: var(--measure-prose);
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* --- Research -------------------------------------------------------------- */
+
+.research-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: var(--grid-gap);
+  padding: var(--s-7) var(--page-pad) var(--s-12);
+  align-items: start;
+}
+
+.research-list {
+  display: grid;
+  gap: var(--s-6);
+  position: sticky;
+  top: var(--s-7);
+}
+
+.research-add {
+  display: flex;
+  gap: var(--s-4);
+}
+
+.research-add-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 var(--s-6);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-control);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.research-add-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.research-items {
+  display: grid;
+  border-top: 1px solid var(--separator);
+}
+
+.research-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--s-5);
+  padding: var(--s-6) var(--s-5);
+  border-bottom: var(--hairline) solid var(--separator-faint);
+  text-align: left;
+  border-left: 2px solid transparent;
+}
+
+.research-item:hover {
+  background: var(--fill-hover);
+}
+
+.research-item.is-active {
+  border-left-color: var(--accent);
+  background: var(--fill-hover);
+}
+
+.research-item-symbol {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.research-item-status {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  align-self: center;
+}
+
+.research-item-date {
+  grid-column: 1 / -1;
+  font-size: var(--fs-2xs);
+  color: var(--text-quaternary);
+}
+
+.research-empty-hint {
+  margin: 0;
+  padding: var(--s-6) var(--s-5);
+  border-top: 1px solid var(--separator);
+}
+
+.research-editor {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  padding: var(--s-9) var(--panel-pad-x) var(--s-10);
+}
+
+.research-editor-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-8);
+  padding-bottom: var(--s-7);
+  border-bottom: 1px solid var(--separator);
+  margin-bottom: var(--s-8);
+}
+
+.research-symbol {
+  margin: var(--s-2) 0;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--track-tight);
+}
+
+.research-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+}
+
+/**
+ * Two columns of prose fields on a wide screen.
+ *
+ * A thesis is read as an argument, so the fields keep their order down each
+ * column rather than snaking across — the bull case sits under the thesis, not
+ * beside the base case.
+ */
+.research-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-8) var(--s-10);
+}
+
+.research-section {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.research-textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: var(--s-6);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-secondary);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+  font: inherit;
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--text-primary);
+  resize: vertical;
+}
+
+.research-textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--surface);
+}
+
+.research-history {
+  margin-top: var(--s-10);
+  padding-top: var(--s-8);
+  border-top: 1px solid var(--separator);
+}
+
+.research-history-note {
+  margin: var(--s-3) 0 var(--s-7);
+}
+
+.research-revision {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--s-6);
+  padding: var(--s-5) 0;
+  border-bottom: var(--hairline) solid var(--separator-faint);
+}
+
+.research-revision-body {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.research-change {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.research-change-from {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
+.research-change-from.is-empty {
+  color: var(--text-quaternary);
+  font-style: italic;
+}
+
+/* --- Deferred screens ------------------------------------------------------ */
+
+/**
+ * Not an error page.
+ *
+ * One column, a measure a person reads at, and no card. The page is a
+ * statement, and a statement in a box reads as a system message rather than as
+ * something someone decided.
+ */
+.view-deferred {
+  padding: var(--s-12) var(--page-pad);
+}
+
+.deferred {
+  max-width: var(--measure-prose);
+}
+
+.deferred-head {
+  padding-bottom: var(--s-7);
+  border-bottom: 2px solid var(--separator-rule);
+  margin-bottom: var(--s-9);
+}
+
+.deferred-title {
+  margin: var(--s-3) 0 0;
+  font-family: var(--font-editorial);
+  font-size: clamp(26px, 2.6vw, 34px);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-tight);
+  line-height: 1.15;
+}
+
+.deferred-summary {
+  margin: 0 0 var(--s-7);
+  font-size: var(--fs-lg);
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.deferred-because {
+  margin: 0 0 var(--s-9);
+  font-size: var(--fs-base);
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.deferred-assurance {
+  margin: 0 0 var(--s-11);
+  padding-left: var(--s-8);
+  border-left: 2px solid var(--accent);
+  font-size: var(--fs-base);
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.deferred-alternatives {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.deferred-links {
+  display: grid;
+  border-top: 1px solid var(--separator);
+}
+
+.deferred-link {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-7) 0;
+  border-bottom: var(--hairline) solid var(--separator-faint);
+}
+
+.deferred-link-label {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.deferred-link:hover .deferred-link-label {
+  color: var(--accent);
+}
+
+.deferred-link-detail {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/**
+ * The ribbon's synthetic marker.
+ *
+ * Deliberately smaller and quieter than a provenance chip: it sits in a row of
+ * nine tiles, and its job is to be noticed when you look at the tile, not to be
+ * the first thing you see when you look at the ribbon.
+ */
+.strip-demo {
+  align-self: center;
+  margin-left: auto;
+  padding: 1px 4px;
+  border-radius: var(--r-xs);
+  font-size: 9px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.06em;
+  color: var(--prov-demo);
+  background: rgb(113 89 184 / 0.08);
+}

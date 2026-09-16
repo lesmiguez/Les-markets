@@ -12,6 +12,7 @@ import { createResource } from '../core/async.ts'
 import { fmtAgo, fmtTime } from '../core/format.ts'
 import { api } from '../providers/client.ts'
 import { panel } from '../components/panel.ts'
+import { provenanceChip } from '../components/provenance.ts'
 import { emptyState, errorState, skeletonRows } from '../components/states.ts'
 import type { NewsItem } from '../domain/types.ts'
 
@@ -76,6 +77,13 @@ export function newsPanel(
       className: 'panel-news',
       flush: true,
       scroll: true,
+      // A synthetic headline is the most convincing kind of synthetic data
+      // there is: it reads as journalism. The chip says which wire it came
+      // from, and there is one wire per fetch.
+      meta: () => {
+        const first = resource.data()?.[0]
+        return first ? provenanceChip(first.provenance, { compact: true }) : null
+      },
     },
     () => {
       const state = resource.state()
