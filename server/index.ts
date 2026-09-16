@@ -36,7 +36,9 @@ const registry = new ProviderRegistry(config.registry)
 const cache = new TtlCache()
 const gate = new AccessGate({
   ...(config.accessPassphrase ? { passphrase: config.accessPassphrase } : {}),
-  enforced: config.isProduction,
+  // Not `config.isProduction`. See the reasoning on `accessEnforced` in env.ts:
+  // keying the gate on one hand-typed string is how a deployment opens itself.
+  enforced: config.accessEnforced,
 })
 
 /**
@@ -256,6 +258,16 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
    *
    * `configured` is the one that matters on a first deploy: it answers "did I
    * set the passphrase?" without the platform having to guess from a 503.
+   *
+   * `enforced`, `mode` and `reason` are the three that matter when the gate is
+   * not doing its job. A deployment serving the dashboard anonymously reports
+   * `enforced: false`, and `mode` then says what `NODE_ENV` actually arrived as
+   * — which is the whole diagnosis, and is the question a 200 on `/` cannot
+   * answer from the outside.
+   *
+   * None of it is a secret. `mode` is an environment *name*, never a value;
+   * `reason` is one of four fixed strings; the passphrase appears nowhere, in
+   * any form, at any length.
    */
   if (pathname === '/health') {
     const slots = registry.status()
@@ -265,7 +277,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       startedAt: STARTED_AT,
       uptimeSeconds: Math.round((Date.now() - Date.parse(STARTED_AT)) / 1000),
       time: new Date().toISOString(),
-      access: { enforced: gate.active, configured: gate.configured },
+      access: {
+        enforced: gate.active,
+        configured: gate.configured,
+        reason: config.accessReason,
+        mode: config.nodeEnv,
+        production: config.isProduction,
+        ...(config.hostedOn ? { platform: config.hostedOn } : {}),
+      },
       providers: Object.fromEntries(slots.map((slot) => [slot.slot, slot.mode])),
     })
     return true
@@ -704,7 +723,9 @@ server.listen(config.port, config.host, () => {
         : gate.configured
           ? 'private (passphrase required)'
           : 'REFUSING TRAFFIC — LES_ACCESS_PASSPHRASE is not set'
-    }`,
+    }  [${config.accessReason}, NODE_ENV=${config.nodeEnv}${
+      config.hostedOn ? `, ${config.hostedOn}` : ''
+    }]`,
   )
   console.log(`  providers: ${live}/${slots.length} live`)
   for (const slot of slots) {

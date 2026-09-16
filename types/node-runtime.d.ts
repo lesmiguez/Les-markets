@@ -130,6 +130,9 @@ declare module 'node:child_process' {
   export interface ChildProcess {
     kill(signal?: string): boolean
     on(event: string, listener: (...args: unknown[]) => void): this
+    once(event: string, listener: (...args: unknown[]) => void): this
+    /** `null` while the child is still running. */
+    readonly exitCode: number | null
     readonly stdout: { on(event: 'data', listener: (chunk: Uint8Array) => void): void } | null
     readonly stderr: { on(event: 'data', listener: (chunk: Uint8Array) => void): void } | null
   }
@@ -142,6 +145,25 @@ declare module 'node:child_process' {
       stdio?: string | Array<string | null>
     },
   ): ChildProcess
+}
+
+/**
+ * Only what the access-gate end-to-end test needs: a throwaway listener on port
+ * 0, so the OS names a free port rather than the test guessing one.
+ */
+declare module 'node:net' {
+  export interface AddressInfo {
+    address: string
+    family: string
+    port: number
+  }
+  export interface NetServer {
+    listen(port: number, host: string, listener: () => void): NetServer
+    address(): AddressInfo | string | null
+    close(callback?: () => void): NetServer
+    once(event: string, listener: (...args: unknown[]) => void): NetServer
+  }
+  export function createServer(): NetServer
 }
 
 declare module 'node:test' {

@@ -12,16 +12,60 @@ import type { ProviderSlot } from '../src/providers/types.ts'
 import type { RegistryConfig, SlotPreference } from '../src/providers/registry.ts'
 import type { FreshnessOverrides } from './freshness.ts'
 
+/** Why the access gate is, or is not, standing in front of this process. */
+export type AccessReason =
+  /** A passphrase is set. That is a statement of intent and it decides on its own. */
+  | 'passphrase-configured'
+  /** `NODE_ENV=production`. */
+  | 'node-env-production'
+  /** A hosting platform was detected, so this process is reachable from outside. */
+  | 'hosted'
+  /** None of the above: a loopback-bound development server. */
+  | 'development'
+
 export interface ServerConfig {
   port: number
   host: string
   isProduction: boolean
   isDev: boolean
+  /** `NODE_ENV`, trimmed and lower-cased. Not a secret; reported by `/health`. */
+  nodeEnv: string
+  /** The hosting platform this process appears to run on, if one is detectable. */
+  hostedOn?: string
+  /** Whether the private-access gate stands in front of this process. */
+  accessEnforced: boolean
+  /** Why it does or does not. Reported by `/health` so a deploy is diagnosable. */
+  accessReason: AccessReason
   /** The shared passphrase for the private-access gate. Never logged. */
   accessPassphrase?: string
   registry: RegistryConfig
   /** Per-class freshness overrides; the defaults live in `freshness.ts`. */
   freshness: FreshnessOverrides
+}
+
+/**
+ * Variables that only exist when something else is running this process.
+ *
+ * Their presence means the container is not a laptop: there is a platform in
+ * front of it, and whatever it serves is reachable from the internet. They are
+ * used as a floor under the access decision, never as a way to relax it.
+ */
+const PLATFORM_MARKERS: ReadonlyArray<readonly [string, string]> = [
+  ['RAILWAY_ENVIRONMENT', 'railway'],
+  ['RAILWAY_SERVICE_ID', 'railway'],
+  ['RAILWAY_PROJECT_ID', 'railway'],
+  ['RAILWAY_PUBLIC_DOMAIN', 'railway'],
+  ['RENDER', 'render'],
+  ['FLY_APP_NAME', 'fly.io'],
+  ['DYNO', 'heroku'],
+  ['VERCEL', 'vercel'],
+  ['WEBSITE_INSTANCE_ID', 'azure'],
+  ['KUBERNETES_SERVICE_HOST', 'kubernetes'],
+]
+
+function detectPlatform(env: Record<string, string>): string | undefined {
+  for (const [key, name] of PLATFORM_MARKERS) if (env[key]?.trim()) return name
+  return undefined
 }
 
 /** Minimal .env parser — KEY=value, # comments, optional quotes. */
@@ -74,8 +118,48 @@ export function loadConfig(root: string): ServerConfig {
     ai: slotMode(env['LES_PROVIDER_AI']),
   }
 
-  const nodeEnv = env['NODE_ENV'] ?? 'development'
+  /**
+   * Trimmed and lower-cased before it is compared.
+   *
+   * `NODE_ENV` is typed into a hosting dashboard by a person, and a trailing
+   * space or a capital P is invisible in that text box. Before this, either one
+   * made `nodeEnv === 'production'` false and silently opened the gate.
+   */
+  const nodeEnv = (env['NODE_ENV'] ?? 'development').trim().toLowerCase()
   const isProduction = nodeEnv === 'production'
+  const hostedOn = detectPlatform(env)
+  const hasPassphrase = Boolean(env['LES_ACCESS_PASSPHRASE']?.trim())
+
+  /**
+   * Whether the access gate stands in front of this process.
+   *
+   * This used to be `isProduction` alone, and that was a fail-open: the gate's
+   * own "refuse to serve without a passphrase" rule only applies *inside*
+   * production mode, so the detection of production mode was the one place
+   * where a wrong answer published the whole terminal. One mistyped variable
+   * did it, and nothing on the running deployment said so.
+   *
+   * Three independent reasons now turn it on, and any one is enough:
+   *
+   *   1. A passphrase is set. Nobody sets `LES_ACCESS_PASSPHRASE` and wants the
+   *      gate off; it is an unambiguous statement of intent, and it makes the
+   *      gate immune to whatever `NODE_ENV` says.
+   *   2. `NODE_ENV=production`, as before, now normalised.
+   *   3. A hosting platform was detected. This is the floor: a deployment that
+   *      forgot *both* variables is still not an open one — it refuses to serve
+   *      (the gate's unconfigured path) rather than publishing a portfolio.
+   *
+   * Nothing turns it off. There is deliberately no override, because an escape
+   * hatch from an access gate is a way to leave it open by accident.
+   */
+  const accessEnforced = hasPassphrase || isProduction || hostedOn !== undefined
+  const accessReason: AccessReason = hasPassphrase
+    ? 'passphrase-configured'
+    : isProduction
+      ? 'node-env-production'
+      : hostedOn !== undefined
+        ? 'hosted'
+        : 'development'
 
   return {
     port: num(env['PORT'], 4317),
@@ -90,8 +174,12 @@ export function loadConfig(root: string): ServerConfig {
      *
      * `HOST` overrides both, for the case this does not anticipate.
      */
-    host: env['HOST'] ?? (isProduction ? '0.0.0.0' : '127.0.0.1'),
+    host: env['HOST'] ?? (isProduction || hostedOn ? '0.0.0.0' : '127.0.0.1'),
     isProduction,
+    nodeEnv,
+    ...(hostedOn ? { hostedOn } : {}),
+    accessEnforced,
+    accessReason,
     ...(env['LES_ACCESS_PASSPHRASE'] ? { accessPassphrase: env['LES_ACCESS_PASSPHRASE'] } : {}),
     isDev: env['LES_DEV'] === '1' || !isProduction,
     registry: {

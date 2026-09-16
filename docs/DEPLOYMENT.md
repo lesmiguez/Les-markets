@@ -104,12 +104,26 @@ repository — `.env` is in `.gitignore` and `.dockerignore` and must stay there
 
 | Variable | What it is |
 | --- | --- |
-| `NODE_ENV` | `production`. Turns on the access gate and the HTTPS headers. |
 | `LES_ACCESS_PASSPHRASE` | The passphrase you will type to get in. §7. |
+| `NODE_ENV` | `production`. Turns on the HTTPS headers and the production cache policy. |
 
 **If `LES_ACCESS_PASSPHRASE` is missing, the deployment refuses to serve
 anything.** That is deliberate. A forgotten variable should not publish your
 portfolio to the internet; it should produce a page that says what is wrong.
+
+**The access gate does not depend on `NODE_ENV`.** Setting
+`LES_ACCESS_PASSPHRASE` is by itself enough to turn it on, and a deployment
+running on a recognised hosting platform is gated whether or not either variable
+is set — with no passphrase it refuses to serve rather than opening. `NODE_ENV`
+still decides the HTTPS headers and the cache policy, so set it to `production`,
+but no value of it can leave the gate off.
+
+This used to be the other way round, and it was a live security bug: enforcement
+was keyed on `NODE_ENV === 'production'`, an exact string match on a value typed
+by hand into a dashboard. `production ` with a trailing space, or `Production`
+with a capital P, silently served the entire terminal to anyone with the URL.
+`tests/accessGate.e2e.test.ts` now starts a real server in each of those
+environments and fails if an anonymous request gets a page.
 
 ### Provider keys — all optional, all server-side
 
@@ -226,6 +240,32 @@ the app is alive and it cannot sign in.
 Choose a passphrase the way you would choose one for a password manager: long,
 random, from a generator, stored in your password manager. It is the only thing
 between the internet and your portfolio. Six random words is plenty.
+
+### Checking the gate is really on
+
+`GET https://<your-url>/health` answers without signing in — Railway needs it —
+and it reports what the gate is doing. No secret appears in it, in any form:
+
+```json
+{
+  "access": {
+    "enforced": true,
+    "configured": true,
+    "reason": "passphrase-configured",
+    "mode": "production",
+    "production": true,
+    "platform": "railway"
+  }
+}
+```
+
+- **`enforced: false` is the one to act on.** It means the deployment is serving
+  anonymously. `reason` and `mode` say why — `mode` is the `NODE_ENV` the process
+  actually received, which is the thing you cannot see from a browser.
+- `configured: false` means `LES_ACCESS_PASSPHRASE` is not set; the site will be
+  refusing traffic with a 503 rather than opening.
+- `mode` is an environment *name*. The passphrase is never reported, not its
+  value, not its length, not a hash of it.
 
 To sign out on a device, visit `https://<your-url>/logout`.
 To sign everyone out everywhere, change `LES_ACCESS_PASSPHRASE` in Railway —
