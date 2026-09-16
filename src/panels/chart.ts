@@ -129,11 +129,33 @@ export function chartPanel(options: ChartPanelOptions): HTMLElement {
     ariaLabel: 'Chart timeframe',
   })
 
+  /**
+   * The series' own source, stated on the chart.
+   *
+   * This is not decoration. The current quote and the price history are two
+   * different observations, and on a free Alpaca account they come from two
+   * different feeds by design: a quote is `current` intent and resolves to IEX
+   * in real time, while bars are `context` intent and resolve to the
+   * consolidated tape fifteen minutes behind. They can also come from entirely
+   * different providers — if the live bars request fails, the registry serves
+   * the demo engine's synthetic history and marks it `degraded`.
+   *
+   * The company page renders this panel `bare`, and that branch used to drop
+   * the chip the framed branch has always shown. The result was a chart with no
+   * source at all sitting directly beneath a header labelled `LIVE · IEX`,
+   * which reads as one claim covering both. It is the one place in the product
+   * where a synthetic series could be mistaken for a live one.
+   */
+  const sourceChip = (): HTMLElement | null => {
+    const series = resource.data()
+    return series ? provenanceChip(series.provenance, { compact: true }) : null
+  }
+
   if (options.bare) {
     return h(
       'div',
       { class: 'chart-panel is-bare' },
-      h('div', { class: 'chart-toolbar' }, () => stats(), controls),
+      h('div', { class: 'chart-toolbar' }, () => stats(), () => sourceChip(), controls),
       stage,
     )
   }
@@ -145,10 +167,7 @@ export function chartPanel(options: ChartPanelOptions): HTMLElement {
       area: options.area ?? 'chart',
       className: 'panel-chart',
       actions: controls,
-      meta: () => {
-        const series = resource.data()
-        return series ? provenanceChip(series.provenance, { compact: true }) : null
-      },
+      meta: () => sourceChip(),
     },
     h('div', { class: 'chart-panel' }, () => stats(), stage),
   )

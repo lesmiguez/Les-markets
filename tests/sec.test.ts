@@ -249,8 +249,18 @@ describe('what the SEC does not publish', () => {
     const valuation = emptyValuation(RETRIEVED)
     assert.equal(valuation.peTrailing, undefined)
     assert.equal(valuation.evEbitda, undefined)
-    assert.match(valuation.provenance.note ?? '', /need a share price/)
+    assert.match(valuation.provenance.note ?? '', /share price/)
     assert.match(valuation.provenance.note ?? '', /neither reported nor synthetic/)
+  })
+
+  test('the reason does not claim a price provider is missing', () => {
+    // It said exactly that for a year after one was added, which sent a reader
+    // to configure something that was already configured. The adapter's honest
+    // statement is about itself — a filing has no share price in it — not about
+    // what the rest of the application has been wired to.
+    const note = emptyValuation(RETRIEVED).provenance.note ?? ''
+    assert.doesNotMatch(note, /no equity price provider is configured/i)
+    assert.doesNotMatch(note, /not configured/i)
   })
 
   test('the profile leaves unknown fields absent rather than inventing them', () => {

@@ -824,6 +824,7 @@ with zero. An empty cell is a true statement about what the filing contained.
 | Operating expenses | `OperatingExpenses` | 2 accepted | — |
 | Operating income | `OperatingIncomeLoss` | — | Gross profit − operating expenses |
 | Depreciation and amortisation | `DepreciationDepletionAndAmortization` | 4 accepted | — |
+| EBITDA | — | — | Operating income + depreciation and amortisation |
 | Interest expense | `InterestExpense` | 4 accepted | — |
 | Pre-tax income | `IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest` | 2 accepted | — |
 | Income tax expense | `IncomeTaxExpenseBenefit` | 1 accepted | — |

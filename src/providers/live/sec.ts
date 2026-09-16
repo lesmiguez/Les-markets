@@ -291,9 +291,19 @@ export function buildProfile(
 /**
  * An empty valuation snapshot, with the reason it is empty.
  *
- * Every multiple here is a ratio of a price to a reported figure. The reported
- * half is real; the price half would be synthetic, and a hybrid of the two is
- * the most misleading thing this application could display.
+ * Every multiple here is a ratio of a price to a reported figure, and this
+ * adapter has only the reported half: it reads company facts, and a filing does
+ * not contain a share price.
+ *
+ * The note used to say "no equity price provider is configured", which was true
+ * when this was written and stopped being true the day Alpaca was added. A
+ * provenance note that misstates *why* a figure is missing is worse than a
+ * blank, because it sends the reader to fix the wrong thing. What is actually
+ * missing is a join: nothing in the pipeline brings a quote and a set of filed
+ * fundamentals together, and two of the inputs that join would need — shares
+ * outstanding as of a date, and a decision about pairing a real-time price with
+ * a quarter-old balance sheet — are not modelled yet. That is a deliberate gap,
+ * not a failure, and it stays blank until it is built properly.
  */
 export function emptyValuation(retrievedAt: string): ValuationSnapshot {
   return {
@@ -303,7 +313,7 @@ export function emptyValuation(retrievedAt: string): ValuationSnapshot {
       retrievedAt,
       asOf: retrievedAt,
       quality: 'eod',
-      note: 'Valuation multiples need a share price. No equity price provider is configured, and a multiple computed from a demo price would be neither reported nor synthetic. See docs/DATA_PROVIDERS.md.',
+      note: 'Valuation multiples are a ratio of a share price to a reported figure. This adapter reads filings, which carry the reported half only; the price half is never taken from here, and a multiple built from a demo price would be neither reported nor synthetic. See docs/DATA_PROVIDERS.md.',
     },
   }
 }

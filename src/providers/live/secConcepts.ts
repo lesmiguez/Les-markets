@@ -238,6 +238,48 @@ export const CONCEPT_RULES: readonly ConceptRule[] = [
     alternatives: ['DepreciationAndAmortization', 'Depreciation', 'AmortizationOfIntangibleAssets'],
   },
   {
+    metric: 'ebitda',
+    label: 'EBITDA',
+    kind: 'duration',
+    unit: 'USD',
+    sign: 'as_reported',
+    ttm: 'sum',
+    /**
+     * Nobody files this.
+     *
+     * EBITDA is not a GAAP measure and has no XBRL concept — the SEC's own
+     * rules treat it as a non-GAAP disclosure, which lives in the narrative of
+     * a filing rather than in its tagged facts. So it exists here only as our
+     * arithmetic, and carries the `derived` basis that says so.
+     *
+     * Without this rule, every company whose fundamentals come from the SEC had
+     * no EBITDA at all, which silently emptied two of the twelve metrics on the
+     * company snapshot: `EV / EBITDA` and `Net debt / EBITDA`. Both inputs were
+     * sitting in the same period object the whole time.
+     */
+    preferred: [],
+    alternatives: [],
+    derivation: {
+      // Definitional given EBIT: EBITDA is earnings before interest, tax,
+      // depreciation and amortisation, and operating income is earnings before
+      // interest and tax. The one caveat worth stating is that a filer's
+      // cash-flow D&A includes amounts already charged inside cost of revenue,
+      // which is what makes this the standard construction rather than an
+      // approximation of one.
+      formula: 'Operating income + depreciation and amortisation',
+      inputs: [
+        { metric: 'operatingIncome', required: true },
+        { metric: 'depreciationAmortisation', required: true },
+      ],
+      compute: (r) => {
+        const ebit = n(r, 'operatingIncome')
+        const da = n(r, 'depreciationAmortisation')
+        if (ebit === undefined || da === undefined) return undefined
+        return ebit + da
+      },
+    },
+  },
+  {
     metric: 'interestExpense',
     label: 'Interest expense',
     kind: 'duration',
