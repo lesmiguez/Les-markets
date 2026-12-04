@@ -182,3 +182,4 @@ select.db-in option { background: var(--bg1); color: var(--tx0); }
 .ks-res .li { width: 100%; text-align: left; }
 .ks-snip { white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ks mark, .kn mark { background: color-mix(in srgb, var(--ac) 30%, transparent); color: var(--tx0); padding: 0 1px; }
+.kn-graph .gr-hint { right: 118px; }

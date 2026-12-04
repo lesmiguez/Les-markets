@@ -16,6 +16,8 @@ import { resumeGpsIfGranted } from './core/location';
 import { startWatchers } from './core/watch';
 // Stores must exist before hydration, including those owned by adapters.
 import './core/userdata';
+import './core/knowledge';
+import './core/dossier';
 import './sources/finance';
 import { startNetLogging } from './sources/net';
 

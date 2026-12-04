@@ -161,7 +161,7 @@ export default function Databases({ tableId, rowId, width }: { tableId: string; 
   const s = useStore(databases);
   const t = s.tables.find((x) => x.id === tableId);
   const wide = width >= 900;
-  const twoPane = width >= 700;
+  const twoPane = width >= 640;
   const [view, setView] = useState<'grid' | 'cards'>('grid');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<{ col: string; dir: 1 | -1 } | null>(null);

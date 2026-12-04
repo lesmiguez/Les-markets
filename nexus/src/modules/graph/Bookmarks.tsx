@@ -96,7 +96,7 @@ export default function Bookmarks({ selected, width }: { selected: string; width
   const [kind, setKind] = useState('');
   const [tag, setTag] = useState('');
   const [q, setQ] = useState('');
-  const wide = width >= 760;
+  const wide = width >= 640;
   const kinds = useMemo(() => [...new Set(list.map((b) => b.kind))].sort(), [list]);
   const tags = useMemo(() => [...new Set(list.flatMap((b) => b.tags ?? []))].sort(), [list]);
   const shown = useMemo(() => {

@@ -80,7 +80,9 @@ function Donut({ parts }: { parts: { label: string; value: number; color: string
 function AddHolding({ quotes, cash }: { quotes: Record<string, Quote>; cash: number }) {
   const s = useSettings();
   const options = [...INSTRUMENTS.filter((i) => i.investable && quotes[i.id]).map((i) => i.id), ...s.cryptos.map((c) => `CB:${c}`).filter((id) => quotes[id])];
-  const [id, setId] = useState(options[0] ?? '');
+  const [picked, setId] = useState('');
+  // Quotes arrive after first paint; fall back to the first priced instrument until one is chosen.
+  const id = options.includes(picked) ? picked : options[0] ?? '';
   const [amount, setAmount] = useState<number>(1000);
   const q = quotes[id];
   const buy = () => {

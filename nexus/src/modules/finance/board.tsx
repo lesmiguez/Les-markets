@@ -52,6 +52,7 @@ function Detail({ id, S, quotes }: { id: string; S: Record<string, Series>; quot
  */
 export function Board({ snap }: { snap: Snap }) {
   const bp = useBp();
+  const wide = bp !== 'n';
   const st = useSettings();
   const live = useSource(crypto);
   const pinned = useStore(board);
@@ -77,7 +78,7 @@ export function Board({ snap }: { snap: Snap }) {
     <Panel title="Market board" code="WL-00" of={snap} className="l7" flush actions={<button className={`btn sm ${edit ? 'on' : ''}`} onClick={() => setEdit((v) => !v)}>{edit ? 'Done' : 'Edit'}</button>}>
       <div className="scroll-x">
         <table className="tbl fin-tbl">
-          <thead><tr><th>Instrument</th><th className="r">Last</th><th className="r">Chg</th><th>Trend</th><th>Timing</th>{edit && <th aria-label="Edit" />}</tr></thead>
+          <thead><tr><th>Instrument</th><th className="r">Last</th><th className="r">Chg</th>{wide && <th>Trend</th>}<th>Timing</th>{edit && <th aria-label="Edit" />}</tr></thead>
           <tbody>
             {pinned.map((id, k) => {
               const isC = id.startsWith('CB:');
@@ -89,11 +90,11 @@ export function Board({ snap }: { snap: Snap }) {
                 <tr key={id} className={`click ${current === id ? 'sel' : ''}`} onClick={() => !edit && setSel(id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setSel(id)}>
                   <td className="fin-name" title={s?.name}>{name(id)}</td>
                   {isC ? (
-                    q ? <><td className="r">{price(q.price)}</td><td className={`r ${dirClass(q.pct24h)}`}>{pct(q.pct24h)}</td><td className="faint">24h</td><td><TimingTag k="rt" /></td></> : <><td colSpan={3} className="faint">{live.loading ? 'loading…' : 'no response'}</td><td><TimingTag k="na" /></td></>
+                    q ? <><td className="r">{price(q.price)}</td><td className={`r ${dirClass(q.pct24h)}`}>{pct(q.pct24h)}</td>{wide && <td className="faint">24h</td>}<td><TimingTag k="rt" /></td></> : <><td colSpan={wide ? 3 : 2} className="faint">{live.loading ? 'loading…' : 'no response'}</td><td><TimingTag k="na" /></td></>
                   ) : s && p ? (
-                    <><td className="r">{fmtValue(s, p.value)}</td><td className={`r ${c.cls}`}>{c.text}</td><td><Spark values={s.obs.slice(-60).map((o) => o[1])} width={56} height={16} color={instrumentById(id)?.mode === 'diff' ? 'blue' : undefined} /></td><td><TimingTag k="eod" label={p.date.slice(5)} /></td></>
+                    <><td className="r">{fmtValue(s, p.value)}</td><td className={`r ${c.cls}`}>{c.text}</td>{wide && <td><Spark values={s.obs.slice(-60).map((o) => o[1])} width={56} height={16} color={instrumentById(id)?.mode === 'diff' ? 'blue' : undefined} /></td>}<td><TimingTag k="eod" label={`EOD ${p.date.slice(5)}`} /></td></>
                   ) : (
-                    <><td colSpan={3} className="faint">{snap.data ? 'not in snapshot' : 'loading…'}</td><td><TimingTag k="na" /></td></>
+                    <><td colSpan={wide ? 3 : 2} className="faint">{snap.data ? 'not in snapshot' : 'loading…'}</td><td><TimingTag k="na" /></td></>
                   )}
                   {edit && (
                     <td className="r" style={{ whiteSpace: 'nowrap' }}>

@@ -123,7 +123,7 @@ export function Slider({ label, value, min, max, step = 1, unit = '', onChange, 
   const toPos = (v: number) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min));
   const fromPos = (p: number) => (log ? min * (max / min) ** p : min + p * (max - min));
   const snap = (v: number) => Math.min(max, Math.max(min, log ? +v.toPrecision(3) : Math.round(v / step) * step));
-  const shown = fmt ? fmt(value) : String(+value.toFixed(step < 1 ? Math.min(4, Math.ceil(-Math.log10(step))) : 0));
+  const shown = fmt ? fmt(value) : log ? String(+value.toPrecision(3)) : String(+value.toFixed(step < 1 ? Math.min(4, Math.ceil(-Math.log10(step))) : 0));
   return (
     <label className="sl">
       <span>{label}</span>

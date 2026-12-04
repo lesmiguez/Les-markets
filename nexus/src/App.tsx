@@ -7,6 +7,7 @@ import { useLocation, startGps } from './core/location';
 import { COMMANDS } from './core/commands';
 import './core/commands-extra';
 import { evaluate } from './core/calc';
+import { searchLocal, SEARCH_KIND_LABEL } from './core/knowledge';
 import { bookmarks, recents, openDossier } from './core/dossier';
 import { notes, waypoints, graph } from './core/userdata';
 import { clock, utcClock } from './core/format';
@@ -191,6 +192,9 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
     const extra: PItem[] = [];
     // "> command" runs it in the console; arithmetic is answered in place.
     if (q.trim().startsWith('>') && q.trim().length > 1) extra.push({ id: 'x-run', title: `Run “${q.trim().slice(1).trim()}” in the console`, hint: 'Console', icon: 'terminal', run: () => go(`terminal/${encodeURIComponent(q.trim().slice(1).trim())}`) });
+    // Everything saved on this device: notes, pages, bookmarks, table rows, gear…
+    const local: PItem[] = [];
+    if (t.length >= 2) for (const r of searchLocal(t, 12)) local.push({ id: `s-${r.kind}-${r.id}`, title: r.title, hint: `${SEARCH_KIND_LABEL[r.kind]}${r.snippet ? ` · ${r.snippet.slice(0, 40)}` : ''}`, icon: 'note', run: () => go(r.route) });
     if (/[\d)][\s]*[-+*/^%!]|\w\(/.test(q)) {
       try {
         const v = evaluate(q);
@@ -203,7 +207,7 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
       }
     }
     const words = t.split(/\s+/);
-    return items
+    const matched = items
       .map((i) => {
         const hay = `${i.title} ${i.hint} ${i.keys ?? ''}`.toLowerCase();
         if (!words.every((w) => hay.includes(w))) return null;
@@ -211,9 +215,9 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
       })
       .filter((x): x is { i: PItem; score: number } => !!x)
       .sort((a, b) => a.score - b.score)
-      .slice(0, 40)
-      .map((x) => x.i)
-      .reduce<PItem[]>((acc, i) => (acc.push(i), acc), extra);
+      .slice(0, 30)
+      .map((x) => x.i);
+    return [...extra, ...matched, ...local].reduce<PItem[]>((acc, i) => (acc.some((x) => x.title === i.title) ? acc : (acc.push(i), acc)), []);
   }, [q, items]);
   useEffect(() => setSel(0), [q]);
   useEffect(() => void listRef.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [sel]);

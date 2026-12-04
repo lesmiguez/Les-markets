@@ -87,6 +87,8 @@ button.fin-tile:hover { background: var(--bg2); }
 
 .fin-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; align-items: end; }
 .fin-form .sel, .fin-form .inp { width: 100%; min-width: 0; }
+.fin-form > :has(select) { grid-column: span 2; }
+@container main (max-width: 520px) { .fin-form > :has(select) { grid-column: 1 / -1; } }
 .fin-model { gap: 10px; }
 
 .fin-donut { display: flex; align-items: center; gap: 14px; }

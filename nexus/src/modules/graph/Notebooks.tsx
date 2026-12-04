@@ -236,7 +236,7 @@ export default function Notebooks({ pageId, width }: { pageId: string; width: nu
   const [manage, setManage] = useState(false);
   const page = s.pages.find((p) => p.id === pageId);
   const three = width >= 1080;
-  const two = width >= 700;
+  const two = width >= 640;
 
   useEffect(() => { if (page && page.book !== book) setBook(page.book); }, [page?.id]); // eslint-disable-line
   useEffect(() => { if (!s.books.some((b) => b.id === book) && s.books[0]) setBook(s.books[0].id); }, [s.books, book]);

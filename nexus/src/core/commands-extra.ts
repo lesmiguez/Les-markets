@@ -334,3 +334,28 @@ def({
     io.print(`Dossier opened for ${toDD(p.lat, p.lon, 3)}`, 'ok');
   },
 });
+
+// ---- Knowledge ---------------------------------------------------------------------
+import { searchLocal, searchStats, SEARCH_KIND_LABEL } from './knowledge';
+def({
+  name: 'find', aliases: ['search', 'grep'], usage: 'find <words> [--open]', desc: 'Search everything saved on this device (notes, pages, bookmarks, tables, gear)',
+  run(args, io) {
+    const open = args.includes('--open');
+    const q = args.filter((a) => a !== '--open').join(' ');
+    if (!q) return io.print('usage: find <words>', 'warn');
+    const hits = searchLocal(q, 12);
+    if (!hits.length) return io.print('Nothing saved on this device matches.', 'dim');
+    if (open) return go(hits[0].route);
+    rows(io, hits.map((h, i) => [i + 1, SEARCH_KIND_LABEL[h.kind], h.title.slice(0, 48), h.snippet.slice(0, 40)]));
+    io.print('Add --open to jump to the first result.', 'dim');
+  },
+});
+def({
+  name: 'kb', usage: 'kb [graph|canvas|notes|bookmarks|db|search]', desc: 'Knowledge system: counts, or open one of its areas',
+  args: () => ['graph', 'canvas', 'notes', 'bookmarks', 'db', 'search'],
+  run([area], io) {
+    if (area) return go(area === 'graph' ? 'graph' : `graph/${area}`);
+    const st = searchStats() as Record<string, number>;
+    rows(io, Object.entries(st).map(([k, v]) => [(SEARCH_KIND_LABEL as Record<string, string>)[k] ?? k, v]));
+  },
+});

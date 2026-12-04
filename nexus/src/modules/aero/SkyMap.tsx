@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { palette } from '../../core/settings';
 import { STARS, CONSTELLATION_LINES, CONSTELLATIONS } from '../../core/stars';
-import { BODIES, bodyState, eclipticPoints, horizontal, precessJ2000, type BodyId, type BodyState } from '../../core/planets';
+import { BODIES, bodyState, compass16, eclipticPoints, horizontal, precessJ2000, type BodyId, type BodyState } from '../../core/planets';
 import { lookAt, type Sat } from '../../core/orbit';
 import { Icon, useSize } from '../../ui';
 import { shortName } from './shared';
@@ -203,6 +203,22 @@ export function SkyMap({ lat, lon, t, sats, satIds, layers, pick, onPick, focusT
 
     const found: typeof hits.current = [];
 
+    // Label boxes already used, so names never print on top of each other.
+    // Solar system bodies claim their spots first; stars and constellations yield.
+    const taken: [number, number, number, number][] = [];
+    const free = (x: number, y: number, w: number, h: number) => !taken.some((r) => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]);
+    const claim = (x: number, y: number, w: number, h: number) => (free(x, y, w, h) ? (taken.push([x, y, w, h]), true) : false);
+    const bodyLabel = new Map<string, [number, number]>();
+    for (const b of bodies) {
+      const p = proj(b.az, b.alt);
+      if (!p[2]) continue;
+      const w = BODIES.find((x) => x.id === b.id)!.name.length * 6.2 + 2;
+      const spots: [number, number][] = [[10, -6], [-w - 8, -6], [10, 13], [-w - 8, 13], [-w / 2, -14], [-w / 2, 20]];
+      const spot = spots.find(([dx, dy]) => free(p[0] + dx, p[1] + dy - 9, w, 11)) ?? spots[0];
+      taken.push([p[0] + spot[0], p[1] + spot[1] - 9, w, 11], [p[0] - 7, p[1] - 7, 14, 14]);
+      bodyLabel.set(b.id, [p[0] + spot[0], p[1] + spot[1]]);
+    }
+
     // Stars
     const zoom = Math.pow(180 / view.fov, 0.35);
     for (let i = 0; i < STARS.length; i++) {
@@ -218,7 +234,7 @@ export function SkyMap({ lat, lon, t, sats, satIds, layers, pick, onPick, focusT
       g.arc(e.p[0], e.p[1], rad, 0, Math.PI * 2);
       g.fill();
       if (!below && (s.name || s.mag < 3.6)) found.push({ x: e.p[0], y: e.p[1], p: { kind: 'star', index: i }, pri: 2 });
-      if (layers.names && s.name && !below && s.mag < 1.7 + (184 - view.fov) / 45) {
+      if (layers.names && s.name && !below && s.mag < 1.7 + (184 - view.fov) / 45 && claim(e.p[0] + rad + 3, e.p[1] - 6, s.name.length * 5.8, 11)) {
         g.globalAlpha = clamp(starAlpha + 0.25, 0.3, 0.85);
         g.fillStyle = P.tx1;
         g.font = `400 9.5px ${P.mono}`;
@@ -237,7 +253,8 @@ export function SkyMap({ lat, lon, t, sats, satIds, layers, pick, onPick, focusT
         if (c.rank > maxRank) continue;
         const e = eq(c.ra, c.dec);
         if (!e.p[2] || e.alt < 2) continue;
-        g.fillText(c.name.toUpperCase(), e.p[0], e.p[1]);
+        const w = c.name.length * 5.6;
+        if (claim(e.p[0] - w / 2, e.p[1] - 8, w, 10)) g.fillText(c.name.toUpperCase(), e.p[0], e.p[1]);
       }
       g.textAlign = 'left';
     }
@@ -300,7 +317,8 @@ export function SkyMap({ lat, lon, t, sats, satIds, layers, pick, onPick, focusT
       }
       g.fillStyle = below ? P.tx2 : P.tx0;
       g.font = `500 10px ${P.mono}`;
-      g.fillText(info.name.toUpperCase(), p[0] + 10, p[1] - 6);
+      const lp = bodyLabel.get(b.id) ?? [p[0] + 10, p[1] - 6];
+      g.fillText(info.name.toUpperCase(), lp[0], lp[1]);
       g.globalAlpha = 1;
       if (!below || !isDome) found.push({ x: p[0], y: p[1], p: { kind: 'body', id: b.id }, pri: 1 });
     }
@@ -439,7 +457,8 @@ export function SkyMap({ lat, lon, t, sats, satIds, layers, pick, onPick, focusT
     const D = (window as any).DeviceOrientationEvent;
     if (!D) return setSensor('unsupported');
     try {
-      if (typeof D.requestPermission === 'function' && (await D.requestPermission()) !== 'granted') return setSensor('denied');
+      // 'prompt' or anything else undecided: listen anyway and report honestly if nothing arrives.
+      if (typeof D.requestPermission === 'function' && (await D.requestPermission()) === 'denied') return setSensor('denied');
     } catch {
       return setSensor('denied');
     }
@@ -467,7 +486,7 @@ export function SkyMap({ lat, lon, t, sats, satIds, layers, pick, onPick, focusT
         aria-label={`Sky chart for latitude ${lat.toFixed(1)}, longitude ${lon.toFixed(1)}. ${bodies.filter((b) => b.alt > 0).map((b) => b.name).join(', ') || 'No solar system bodies'} above the horizon.`}
       />
       <div className="globe-hud tl">
-        <div className="lbl">{isDome ? 'All sky · zenith centred' : `Looking ${Math.round(view.az)}° · ${view.alt >= 0 ? '+' : ''}${Math.round(view.alt)}°`}</div>
+        <div className="lbl">{isDome ? 'All sky · zenith centred' : `Looking ${Math.round(view.az) % 360}° ${compass16(view.az)} · ${view.alt >= 0 ? '+' : ''}${Math.round(view.alt)}°`}</div>
         <div className="hud-v num">{bodies[0].alt > -0.833 ? 'DAYLIGHT' : bodies[0].alt > -6 ? 'CIVIL TWILIGHT' : bodies[0].alt > -12 ? 'NAUTICAL TWILIGHT' : bodies[0].alt > -18 ? 'ASTRO TWILIGHT' : 'DARK'} · FOV {Math.round(Math.min(view.fov, 180))}°</div>
       </div>
       <div className="globe-ctl">

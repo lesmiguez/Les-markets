@@ -71,8 +71,8 @@ export function Resistor() {
         </div>
         {'err' in r ? <div className="note warn">{r.err}</div> : (
           <Result rows={[
-            { label: 'Resistance', value: E.eng(r.ohms), unit: 'Ω', tone: 'ac', sub: `±${r.tolerance}%` },
-            { label: 'Range', value: `${E.eng(r.ohms * (1 - r.tolerance / 100))}– ${E.eng(r.ohms * (1 + r.tolerance / 100))}`, unit: 'Ω' },
+            { label: 'Resistance', value: E.eng(r.ohms), unit: 'Ω', tone: 'ac' },
+            { label: 'Tolerance', value: `±${r.tolerance}%`, sub: `${E.eng(r.ohms * (1 - r.tolerance / 100))}Ω to ${E.eng(r.ohms * (1 + r.tolerance / 100))}Ω` },
             ...(r.tempco !== undefined ? [{ label: 'Temp. coefficient', value: r.tempco, unit: 'ppm/K' }] : []),
           ]} />
         )}
@@ -225,7 +225,7 @@ export function Combine() {
     return { v: out };
   }, [text]);
   const unit = kind === 'R' ? 'Ω' : kind === 'C' ? 'F' : 'H';
-  const v = 'v' in vals ? vals.v.filter((x) => x > 0) : [];
+  const v = vals.v ? vals.v.filter((x) => x > 0) : [];
   const ser = kind === 'C' ? E.parallelSum(v) : E.seriesSum(v);
   const par = kind === 'C' ? E.seriesSum(v) : E.parallelSum(v);
   return (
