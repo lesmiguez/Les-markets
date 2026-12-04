@@ -31,6 +31,8 @@ export interface MarketSnapshot {
   series: Record<string, Series>;
   /** Scheduled releases; present only when the job has a FRED API key. */
   calendar?: { date: string; name: string }[];
+  /** U.S. Treasury Fiscal Data, when the job could reach it: [date, total, held by public, intragovernmental] in USD. */
+  treasury?: { source: string; debt: [string, number, number, number][] };
   errors?: string[];
 }
 
@@ -424,3 +426,209 @@ export const earnings = defineSource<Earnings[]>({
     return (j.earningsCalendar ?? []).filter((e: any) => mine.has(e.symbol)).map((e: any) => ({ date: e.date, symbol: e.symbol, hour: e.hour ?? '', epsEstimate: e.epsEstimate ?? null, epsActual: e.epsActual ?? null })).sort((a: Earnings, b: Earnings) => a.date.localeCompare(b.date));
   },
 });
+
+// ── Keyless instrument catalogue ─────────────────────────────
+
+export type AssetClass = 'Equity index' | 'Volatility' | 'Rates' | 'Credit' | 'Energy' | 'Materials' | 'FX' | 'Crypto';
+export interface Instrument {
+  /** FRED series id, or `CB:<symbol>` for a Coinbase USD pair. */
+  id: string;
+  short: string;
+  cls: AssetClass;
+  /** 'pct' for price-like series; 'diff' for yields and spreads, whose changes are quoted in points. */
+  mode: 'pct' | 'diff';
+  /** Whether a paper portfolio may hold it (price-like, positive). */
+  investable?: boolean;
+}
+
+/** Everything NEXUS can price without a key. FRED rows are end-of-day; Coinbase rows are live. */
+export const INSTRUMENTS: Instrument[] = [
+  { id: 'SP500', short: 'S&P 500', cls: 'Equity index', mode: 'pct', investable: true },
+  { id: 'NASDAQCOM', short: 'Nasdaq Comp', cls: 'Equity index', mode: 'pct', investable: true },
+  { id: 'NASDAQ100', short: 'Nasdaq-100', cls: 'Equity index', mode: 'pct', investable: true },
+  { id: 'DJIA', short: 'Dow', cls: 'Equity index', mode: 'pct', investable: true },
+  { id: 'VIXCLS', short: 'VIX', cls: 'Volatility', mode: 'pct' },
+  { id: 'DGS2', short: 'UST 2Y', cls: 'Rates', mode: 'diff' },
+  { id: 'DGS10', short: 'UST 10Y', cls: 'Rates', mode: 'diff' },
+  { id: 'DGS30', short: 'UST 30Y', cls: 'Rates', mode: 'diff' },
+  { id: 'DFII10', short: '10Y real', cls: 'Rates', mode: 'diff' },
+  { id: 'T10YIE', short: '10Y breakeven', cls: 'Rates', mode: 'diff' },
+  { id: 'SOFR', short: 'SOFR', cls: 'Rates', mode: 'diff' },
+  { id: 'BAMLH0A0HYM2', short: 'HY spread', cls: 'Credit', mode: 'diff' },
+  { id: 'BAMLC0A0CM', short: 'IG spread', cls: 'Credit', mode: 'diff' },
+  { id: 'DCOILWTICO', short: 'WTI crude', cls: 'Energy', mode: 'pct', investable: true },
+  { id: 'DCOILBRENTEU', short: 'Brent crude', cls: 'Energy', mode: 'pct', investable: true },
+  { id: 'DHHNGSP', short: 'Nat gas', cls: 'Energy', mode: 'pct', investable: true },
+  { id: 'DDFUELUSGULF', short: 'Diesel', cls: 'Energy', mode: 'pct' },
+  { id: 'DJFUELUSGULF', short: 'Jet fuel', cls: 'Energy', mode: 'pct' },
+  { id: 'DPROPANEMBTX', short: 'Propane', cls: 'Energy', mode: 'pct' },
+  { id: 'PCOPPUSDM', short: 'Copper', cls: 'Materials', mode: 'pct' },
+  { id: 'PALUMUSDM', short: 'Aluminum', cls: 'Materials', mode: 'pct' },
+  { id: 'PWHEAMTUSDM', short: 'Wheat', cls: 'Materials', mode: 'pct' },
+  { id: 'PMAIZMTUSDM', short: 'Corn', cls: 'Materials', mode: 'pct' },
+  { id: 'DTWEXBGS', short: 'Dollar index', cls: 'FX', mode: 'pct' },
+  { id: 'DEXUSEU', short: 'EUR/USD', cls: 'FX', mode: 'pct' },
+  { id: 'DEXUSUK', short: 'GBP/USD', cls: 'FX', mode: 'pct' },
+  { id: 'DEXJPUS', short: 'USD/JPY', cls: 'FX', mode: 'pct' },
+  { id: 'DEXCAUS', short: 'USD/CAD', cls: 'FX', mode: 'pct' },
+  { id: 'DEXCHUS', short: 'USD/CNY', cls: 'FX', mode: 'pct' },
+  { id: 'DEXMXUS', short: 'USD/MXN', cls: 'FX', mode: 'pct' },
+  { id: 'DEXSZUS', short: 'USD/CHF', cls: 'FX', mode: 'pct' },
+  { id: 'DEXUSAL', short: 'AUD/USD', cls: 'FX', mode: 'pct' },
+];
+export const instrumentById = (id: string) => INSTRUMENTS.find((i) => i.id === id);
+
+/** FX pairs on FRED, as units of `ccy` per 1 USD (inverted where FRED quotes USD per unit). */
+export const FX_PAIRS: { ccy: string; name: string; id: string; invert: boolean }[] = [
+  { ccy: 'EUR', name: 'Euro', id: 'DEXUSEU', invert: true },
+  { ccy: 'GBP', name: 'British pound', id: 'DEXUSUK', invert: true },
+  { ccy: 'JPY', name: 'Japanese yen', id: 'DEXJPUS', invert: false },
+  { ccy: 'CAD', name: 'Canadian dollar', id: 'DEXCAUS', invert: false },
+  { ccy: 'CNY', name: 'Chinese yuan', id: 'DEXCHUS', invert: false },
+  { ccy: 'MXN', name: 'Mexican peso', id: 'DEXMXUS', invert: false },
+  { ccy: 'CHF', name: 'Swiss franc', id: 'DEXSZUS', invert: false },
+  { ccy: 'AUD', name: 'Australian dollar', id: 'DEXUSAL', invert: true },
+];
+/** Units of each currency per 1 USD from the snapshot, with the observation date. */
+export function fxPerUsd(snap: MarketSnapshot | undefined): Record<string, { rate: number; date: string }> {
+  const out: Record<string, { rate: number; date: string }> = { USD: { rate: 1, date: '' } };
+  if (!snap) return out;
+  for (const p of FX_PAIRS) {
+    const o = snap.series[p.id]?.obs.at(-1);
+    if (o && o[1] > 0) out[p.ccy] = { rate: p.invert ? 1 / o[1] : o[1], date: o[0] };
+  }
+  return out;
+}
+
+// ── Coinbase order book, tape and candles by granularity ─────
+
+export interface BookLevel {
+  price: number;
+  size: number;
+  /** Cumulative size from the inside of the book out to this price. */
+  cum: number;
+}
+export interface OrderBook {
+  bids: BookLevel[];
+  asks: BookLevel[];
+  mid: number;
+  spread: number;
+  time: number;
+}
+export interface Trade {
+  id: number;
+  time: number;
+  price: number;
+  size: number;
+  /** Taker side: 'buy' lifted the offer, 'sell' hit the bid. */
+  side: 'buy' | 'sell';
+}
+
+const cbHome = 'https://www.coinbase.com/advanced-trade';
+export function orderBook(symbol: string): Source<OrderBook> {
+  const id = `coinbase-book-${symbol}`;
+  let s = families.get(id) as unknown as Source<OrderBook> | undefined;
+  if (!s) {
+    s = defineSource<OrderBook>({
+      id,
+      label: `${symbol}-USD order book`,
+      provider: 'Coinbase Exchange public market data',
+      home: cbHome,
+      group: 'fin',
+      kind: 'live',
+      ttl: 60_000,
+      note: 'Full aggregated book (level 2), bucketed on-device to ±2% around the mid price. A polled snapshot once a minute (about 0.3 MB per refresh), not a streaming feed.',
+      async load({ signal }) {
+        const j = await getJSON(`https://api.exchange.coinbase.com/products/${symbol}-USD/book?level=2`, { signal, timeout: 30000 });
+        const b0 = +j.bids?.[0]?.[0], a0 = +j.asks?.[0]?.[0];
+        if (!(b0 > 0 && a0 > 0)) throw new Error('Empty order book');
+        const mid = (b0 + a0) / 2, band = mid * 0.02, N = 48, step = band / N;
+        const side = (rows: string[][], dir: 1 | -1): BookLevel[] => {
+          const sizes = new Array<number>(N).fill(0);
+          for (const r of rows) {
+            const d = (+r[0] - mid) * dir;
+            if (d > band) break; // rows are sorted from the inside out
+            sizes[Math.min(N - 1, Math.max(0, Math.floor(d / step)))] += +r[1];
+          }
+          let cum = 0;
+          return sizes.map((size, k) => ({ price: mid + dir * (k + 1) * step, size, cum: (cum += size) }));
+        };
+        return { bids: side(j.bids, -1), asks: side(j.asks, 1), mid, spread: a0 - b0, time: Date.parse(j.time) || Date.now() };
+      },
+    });
+    families.set(id, s as unknown as Source<Candle[]>);
+  }
+  return s;
+}
+
+export function recentTrades(symbol: string): Source<Trade[]> {
+  const id = `coinbase-trades-${symbol}`;
+  let s = families.get(id) as unknown as Source<Trade[]> | undefined;
+  if (!s) {
+    s = defineSource<Trade[]>({
+      id,
+      label: `${symbol}-USD recent trades`,
+      provider: 'Coinbase Exchange public market data',
+      home: cbHome,
+      group: 'fin',
+      kind: 'live',
+      ttl: 15_000,
+      async load({ signal }) {
+        const rows: any[] = await getJSON(`https://api.exchange.coinbase.com/products/${symbol}-USD/trades?limit=60`, { signal });
+        // Coinbase reports the maker side; the taker did the opposite.
+        return rows.map((r) => ({ id: +r.trade_id, time: Date.parse(r.time), price: +r.price, size: +r.size, side: r.side === 'sell' ? ('buy' as const) : ('sell' as const) }));
+      },
+    });
+    families.set(id, s as unknown as Source<Candle[]>);
+  }
+  return s;
+}
+
+export const GRANULARITIES = [
+  { v: '1m', sec: 60 }, { v: '5m', sec: 300 }, { v: '15m', sec: 900 }, { v: '1h', sec: 3600 }, { v: '6h', sec: 21600 }, { v: '1d', sec: 86400 },
+] as const;
+export type Granularity = (typeof GRANULARITIES)[number]['v'];
+/** Up to 300 candles at an exchange-native granularity (oldest first). */
+export function cryptoBars(symbol: string, g: Granularity): Source<Candle[]> {
+  const id = `coinbase-candles-${symbol}-g${g}`;
+  let s = families.get(id);
+  if (!s) {
+    const sec = GRANULARITIES.find((x) => x.v === g)!.sec;
+    s = defineSource<Candle[]>({
+      id,
+      label: `${symbol}-USD candles (${g})`,
+      provider: 'Coinbase Exchange public market data',
+      home: cbHome,
+      group: 'fin',
+      kind: 'live',
+      ttl: Math.min(15 * 60_000, Math.max(30_000, (sec * 1000) / 2)),
+      async load({ signal }) {
+        const rows: number[][] = await getJSON(`https://api.exchange.coinbase.com/products/${symbol}-USD/candles?granularity=${sec}`, { signal });
+        return rows.map((r) => ({ t: r[0] * 1000, l: r[1], h: r[2], o: r[3], c: r[4], v: r[5] })).reverse();
+      },
+    });
+    families.set(id, s);
+  }
+  return s;
+}
+
+// ── Paper portfolio (local only) ─────────────────────────────
+
+export interface Holding {
+  /** Instrument id: FRED series id or `CB:<symbol>`. */
+  id: string;
+  units: number;
+  /** Price paid per unit, USD. */
+  cost: number;
+  added: number;
+}
+export interface PaperPortfolio {
+  cash: number;
+  holdings: Holding[];
+  /** Target weights by instrument id (percent), for the rebalance what-if. */
+  targets: Record<string, number>;
+}
+/** A paper portfolio. Nothing here is connected to a broker or an exchange. */
+export const portfolio = createStore<PaperPortfolio>('paper-portfolio', { cash: 10000, holdings: [], targets: {} });
+/** Symbols pinned to the keyless board, in order. */
+export const board = createStore<string[]>('fin-board', ['SP500', 'NASDAQ100', 'VIXCLS', 'DGS10', 'DCOILWTICO', 'DEXUSEU', 'CB:BTC', 'CB:ETH']);

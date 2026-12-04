@@ -1,0 +1,36 @@
+/* Dossier: one detail surface for any entity. */
+.dos { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dos-title { margin: 0; font: 500 17px / 1.3 var(--f-ui); color: var(--tx0); overflow-wrap: anywhere; }
+.dos-sub { margin: 0; font: 400 var(--fs) / 1.45 var(--f-ui); color: var(--tx1); overflow-wrap: anywhere; }
+.dos-time { font-size: var(--fs-sm); color: var(--tx2); }
+.dos-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
+.dos-actions .btn { padding: 0 6px; }
+.dos-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); min-width: 0; }
+.dos-sec h4 { margin: 0; font: 600 var(--fs-xs) / 1.2 var(--f-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--tx2); }
+.dos-globe { background: var(--bg0); border: 1px solid var(--line); }
+.dos-body { font: 400 var(--fs-sm) / 1.55 var(--f-mono); color: var(--tx1); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; padding: 8px 10px; background: var(--bg0); border: 1px solid var(--line); }
+.dos-list { border: 1px solid var(--line); }
+.dos-list .li { padding: 6px 8px; font-size: var(--fs-sm); }
+.dos-list .m { font: 400 var(--fs-xs) / 1.4 var(--f-mono); color: var(--tx2); }
+.dos-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.dos-stats > div { background: var(--bg1); padding: 6px 7px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dos-stats b { font: 500 15px / 1.1 var(--f-mono); color: var(--tx0); }
+.dos-stats span { font: 500 8.5px / 1.3 var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--tx2); }
+.dos-plot { width: 100%; height: auto; background: var(--bg0); border: 1px solid var(--line); }
+.dos-plot text { font: 400 8px var(--f-mono); fill: var(--tx2); }
+.dos-plot .g { stroke: var(--line); stroke-width: 1; }
+.dos-plot .m { stroke: var(--warn); stroke-width: 1; opacity: 0.55; }
+.dos-plot .hi { stroke: var(--crit); stroke-width: 1.6; }
+.dos-plot .cur { stroke: var(--tx0); stroke-width: 1.4; fill: var(--tx0); }
+.dos .blue { color: var(--blue); } .dos .vio { color: var(--vio); }
+
+/* Wide screens: a docked, non-modal side panel so the map stays usable beside it. */
+.dos-drawer { position: fixed; top: calc(var(--bar-h) + var(--sat) + 8px); right: calc(8px + var(--sar)); bottom: calc(8px + var(--sab)); width: min(400px, 46vw); z-index: 70; display: flex; flex-direction: column; background: var(--bg1); border: 1px solid var(--line3); box-shadow: -18px 0 40px rgb(0 0 0 / 0.45); animation: dos-in 0.18s ease-out; }
+.dos-drawer > header { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--line2); background: linear-gradient(180deg, var(--bg2), var(--bg1)); flex: none; }
+.dos-drawer > header b { font: 600 var(--fs-sm) / 1 var(--f-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--tx0); }
+.dos-drawer > header .code { font: 500 9px var(--f-mono); letter-spacing: 0.1em; color: var(--ac); }
+.dos-scroll { overflow-y: auto; padding: 12px; overscroll-behavior: contain; }
+@keyframes dos-in { from { transform: translateX(16px); opacity: 0; } }
+@media (min-width: 1100px) {
+  .dos-loc { display: grid; grid-template-columns: 1fr; }
+}

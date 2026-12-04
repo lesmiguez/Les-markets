@@ -56,7 +56,47 @@ const SERIES = [
   ['ICSA', 'Initial Jobless Claims (SA)', 'claims', 'W', 'macro'],
   ['UMCSENT', 'Consumer Sentiment (U. Michigan)', 'index', 'M', 'macro'],
   ['MORTGAGE30US', '30-Year Fixed Mortgage Rate', '%', 'W', 'macro'],
-  ['A191RL1Q225SBEA', 'Real GDP growth (QoQ, annualised)', '%', 'Q', 'macro'],
+  ['A191RL1Q225SBEA', 'Real GDP growth (QoQ, annualised)', '%', 'Q', 'macro'],  // ── Added for the analytics, models and portfolio workspaces ──
+  ['NASDAQ100', 'Nasdaq-100', 'index', 'D', 'index'],
+  ['DFII10', 'Treasury 10-Year real yield (TIPS)', '%', 'D', 'yield'],
+  ['T10YIE', '10-Year breakeven inflation', '%', 'D', 'yield'],
+  ['T5YIE', '5-Year breakeven inflation', '%', 'D', 'yield'],
+  ['SOFR', 'Secured Overnight Financing Rate', '%', 'D', 'yield'],
+  ['BAMLC0A0CM', 'ICE BofA US Corporate (IG) OAS', '%', 'D', 'credit'],
+  ['DDFUELUSGULF', 'Diesel — US Gulf Coast ULSD', '$/gal', 'D', 'commodity'],
+  ['DJFUELUSGULF', 'Jet fuel — US Gulf Coast', '$/gal', 'D', 'commodity'],
+  ['DPROPANEMBTX', 'Propane — Mont Belvieu', '$/gal', 'D', 'commodity'],
+  ['PCOPPUSDM', 'Copper (global price, monthly)', '$/t', 'M', 'commodity'],
+  ['PALUMUSDM', 'Aluminum (global price, monthly)', '$/t', 'M', 'commodity'],
+  ['PWHEAMTUSDM', 'Wheat (global price, monthly)', '$/t', 'M', 'commodity'],
+  ['PMAIZMTUSDM', 'Corn (global price, monthly)', '$/t', 'M', 'commodity'],
+  ['DEXUSUK', 'USD per GBP', 'USD', 'D', 'fx'],
+  ['DEXCAUS', 'CAD per USD', 'FX', 'D', 'fx'],
+  ['DEXCHUS', 'CNY per USD', 'FX', 'D', 'fx'],
+  ['DEXMXUS', 'MXN per USD', 'FX', 'D', 'fx'],
+  ['DEXSZUS', 'CHF per USD', 'FX', 'D', 'fx'],
+  ['DEXUSAL', 'USD per AUD', 'USD', 'D', 'fx'],
+  ['WALCL', 'Fed balance sheet — total assets', '$M', 'W', 'macro'],
+  ['CCSA', 'Continued Jobless Claims (SA)', 'claims', 'W', 'macro'],
+  ['MORTGAGE15US', '15-Year Fixed Mortgage Rate', '%', 'W', 'macro'],
+  ['M2SL', 'M2 money stock', '$B', 'M', 'macro'],
+  ['CPILFESL', 'Core CPI (ex food & energy, SA)', 'index', 'M', 'macro'],
+  ['PCEPI', 'PCE Price Index', 'index', 'M', 'macro'],
+  ['INDPRO', 'Industrial Production Index', 'index', 'M', 'macro'],
+  ['RSAFS', 'Retail & Food Services Sales', '$M', 'M', 'macro'],
+  ['HOUST', 'Housing Starts (SAAR)', 'thousands', 'M', 'macro'],
+  ['CSUSHPINSA', 'Case-Shiller US Home Price Index', 'index', 'M', 'macro'],
+  ['JTSJOL', 'Job Openings (JOLTS)', 'thousands', 'M', 'macro'],
+  ['CIVPART', 'Labor Force Participation Rate', '%', 'M', 'macro'],
+  ['FEDFUNDS', 'Federal Funds Rate (monthly avg)', '%', 'M', 'macro'],
+  // Long monthly history for the yield-curve replay and recession shading.
+  ['GS3M', 'Treasury 3-Month (monthly avg)', '%', 'M', 'curve', 37],
+  ['GS1', 'Treasury 1-Year (monthly avg)', '%', 'M', 'curve', 37],
+  ['GS2', 'Treasury 2-Year (monthly avg)', '%', 'M', 'curve', 37],
+  ['GS5', 'Treasury 5-Year (monthly avg)', '%', 'M', 'curve', 37],
+  ['GS10', 'Treasury 10-Year (monthly avg)', '%', 'M', 'curve', 37],
+  ['GS30', 'Treasury 30-Year (monthly avg)', '%', 'M', 'curve', 37],
+  ['USREC', 'NBER recession indicator', 'flag', 'M', 'curve', 37],
 ];
 
 const YEARS = { D: 2, W: 2, M: 6, Q: 6 };
@@ -135,9 +175,9 @@ if (existsSync(OUT)) {
 const series = {};
 const errors = [];
 let fresh = 0;
-for (const [id, name, unit, freq, group] of SERIES) {
+for (const [id, name, unit, freq, group, years] of SERIES) {
   const start = new Date();
-  start.setUTCFullYear(start.getUTCFullYear() - YEARS[freq]);
+  start.setUTCFullYear(start.getUTCFullYear() - (years ?? YEARS[freq]));
   try {
     const obs = parseCsv(await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${iso(start)}`), id);
     series[id] = { id, name, unit, freq, group, obs };
@@ -181,6 +221,17 @@ if (process.env.FRED_API_KEY) {
     if (previous?.calendar) out.calendar = previous.calendar;
     errors.push(`calendar: ${String(e.message).replace(process.env.FRED_API_KEY, '***')}`);
   }
+}
+// U.S. Treasury Fiscal Data (keyless). Optional: a failure only omits the block.
+try {
+  const j = JSON.parse(await get('https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page[size]=400&fields=record_date,tot_pub_debt_out_amt,debt_held_public_amt,intragov_hold_amt'));
+  const rows = (j.data ?? []).map((r) => [r.record_date, Number(r.tot_pub_debt_out_amt), Number(r.debt_held_public_amt), Number(r.intragov_hold_amt)]).filter((r) => /^\d{4}-\d\d-\d\d$/.test(r[0]) && Number.isFinite(r[1])).reverse();
+  if (!rows.length) throw new Error('no rows');
+  out.treasury = { source: 'U.S. Treasury Fiscal Data — Debt to the Penny', debt: rows };
+  console.log(`ok    treasury-debt    ${rows.length} days  last ${rows.at(-1)[0]}`);
+} catch (e) {
+  if (previous?.treasury) out.treasury = previous.treasury;
+  console.error(`FAIL  treasury-debt    ${e.message}${previous?.treasury ? ' — kept previous' : ' — omitted'}`);
 }
 if (errors.length) out.errors = errors;
 

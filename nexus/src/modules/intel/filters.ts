@@ -21,9 +21,15 @@ export interface IntelFilters {
   recency: Recency;
   minSig: 1 | 2 | 3 | 4;
   sort: 'recent' | 'sig';
+  /** Primary display: WebGL globe or flat chart. */
+  view: 'globe' | 'map';
+  /** Optional globe layers. */
+  aurora: boolean;
+  zones: boolean;
+  tracks: boolean;
 }
 
-export const DEFAULT_FILTERS: IntelFilters = { cats: {}, region: 'all', radiusKm: 1000, recency: 'all', minSig: 1, sort: 'recent' };
+export const DEFAULT_FILTERS: IntelFilters = { cats: {}, region: 'all', radiusKm: 1000, recency: 'all', minSig: 1, sort: 'recent', view: 'globe', aurora: false, zones: false, tracks: true };
 
 /** View state for the Intel module. Not part of export bundles. */
 export const filters = createStore<IntelFilters>('intel-filters', DEFAULT_FILTERS, {

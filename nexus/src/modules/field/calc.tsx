@@ -8,21 +8,21 @@ import { Formula, Result, SavedCalcs, hm, n, sig, useImperial, type Inputs } fro
 
 // ── Shared helpers ───────────────────────────────────────────
 
-function useInputs<T extends Inputs>(def: T) {
+export function useInputs<T extends Inputs>(def: T) {
   const [v, setV] = useState<T>(def);
   const set = <K extends keyof T>(k: K, val: T[K]) => setV((p) => ({ ...p, [k]: val }));
   /** Load saved inputs; unknown keys are ignored, missing keys keep their current value. */
   const load = (i: Inputs) => setV((p) => ({ ...p, ...Object.fromEntries(Object.entries(i).filter(([k]) => k in def)) }) as T);
   return [v, set, load] as const;
 }
-function Num({ label, value, onChange, hint, ...rest }: { label: string; value: number | null; onChange: (v: number | null) => void; hint?: string; step?: number; min?: number; max?: number; placeholder?: string }) {
+export function Num({ label, value, onChange, hint, ...rest }: { label: string; value: number | null; onChange: (v: number | null) => void; hint?: string; step?: number; min?: number; max?: number; placeholder?: string }) {
   return (
     <Field label={label} hint={hint}>
       <NumInput value={value} onChange={onChange} {...rest} />
     </Field>
   );
 }
-function Pick<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { v: T; l: string }[]; onChange: (v: T) => void }) {
+export function Pick<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { v: T; l: string }[]; onChange: (v: T) => void }) {
   return (
     <Field label={label}>
       <select className="sel" value={value} onChange={(e) => onChange(e.target.value as T)}>
@@ -31,7 +31,7 @@ function Pick<T extends string>({ label, value, options, onChange }: { label: st
     </Field>
   );
 }
-const pos = (v: number | null): v is number => v !== null && Number.isFinite(v) && v > 0;
+export const pos = (v: number | null): v is number => v !== null && Number.isFinite(v) && v > 0;
 const FT = 0.3048, MI = 1.609344, GAL = 3.785411784;
 
 // ── Battery runtime ──────────────────────────────────────────

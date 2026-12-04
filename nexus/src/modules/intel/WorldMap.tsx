@@ -15,6 +15,10 @@ export interface Marker {
   sig: number;
   title: string;
   time: number;
+  /** Earthquake magnitude, when the marker is one. */
+  mag?: number;
+  /** 0–1 draw opacity (used by timeline replay). */
+  alpha?: number;
 }
 
 interface Props {
@@ -32,12 +36,12 @@ interface View {
   z: number;
 }
 
-const catColor = (p: Palette, c: IntelCat): string => {
+export const catColor = (p: Palette, c: IntelCat): string => {
   const k = catDef(c).color;
   return (p as unknown as Record<string, string>)[k] ?? p.tx1;
 };
 
-function glyph(ctx: CanvasRenderingContext2D, shape: Shape, x: number, y: number, r: number) {
+export function glyph(ctx: CanvasRenderingContext2D, shape: Shape, x: number, y: number, r: number) {
   ctx.beginPath();
   if (shape === 'circle' || shape === 'ring') ctx.arc(x, y, r, 0, Math.PI * 2);
   else if (shape === 'diamond') { ctx.moveTo(x, y - r * 1.25); ctx.lineTo(x + r * 1.25, y); ctx.lineTo(x, y + r * 1.25); ctx.lineTo(x - r * 1.25, y); ctx.closePath(); }

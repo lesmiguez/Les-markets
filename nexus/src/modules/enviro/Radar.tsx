@@ -1,7 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { mesh } from 'topojson-client';
-import type { Topology } from 'topojson-specification';
-import usTopo from 'us-atlas/states-10m.json';
 import { useSource } from '../../core/data';
 import { palette, useSettings } from '../../core/settings';
 import { clock, dist, qs, rel } from '../../core/format';
@@ -9,6 +6,7 @@ import { radarFrames } from '../../sources/weather';
 import { useLink } from '../../sources/net';
 import { landRings, borderLines, type Ring } from '../../viz/world';
 import { Icon, Panel, Src, useNow, useSize } from '../../ui';
+import { stateLines, usCoast, useFineLand } from './basemap';
 
 /**
  * Slippy web-mercator radar view. The base map is drawn from bundled vector
@@ -16,9 +14,6 @@ import { Icon, Panel, Src, useNow, useSize } from '../../ui';
  * network, as RainViewer raster tiles.
  */
 
-const us = usTopo as unknown as Topology;
-const stateLines = (mesh(us, us.objects.states as any, (a, b) => a !== b) as GeoJSON.MultiLineString).coordinates as Ring[];
-const usCoast = (mesh(us, us.objects.states as any, (a, b) => a === b) as GeoJSON.MultiLineString).coordinates as Ring[];
 
 const TILE = 256;
 const MIN_Z = 3;
@@ -52,6 +47,7 @@ export function Radar({ lat, lon, tz, className }: { lat: number; lon: number; t
   const [tileStats, setTileStats] = useState({ ok: 0, fail: 0 });
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const raf = useRef(0);
+  const fineLand = useFineLand();
 
   useEffect(() => setCenter({ lat, lon }), [lat, lon]);
 
@@ -128,7 +124,8 @@ export function Radar({ lat, lon, tz, className }: { lat: number; lon: number; t
         if (close) ctx.closePath();
       }
     };
-    path(landRings, true);
+    // The 1:50m outline replaces the coarse one once its chunk has loaded.
+    path(fineLand ?? landRings, true);
     ctx.fillStyle = p.bg2;
     ctx.fill();
     ctx.strokeStyle = p.line2;
@@ -193,7 +190,7 @@ export function Radar({ lat, lon, tz, className }: { lat: number; lon: number; t
     ctx.fillRect(px - 1, py - 1, 2, 2);
     ctx.font = `9px ${p.mono}`;
     ctx.fillText(qs(dist(ringKm, 0)), px + ringKm / kmPerPx * 0.72 + 3, py - ringKm / kmPerPx * 0.72);
-  }, [size, z, center, frame, fr.data, tick, lat, lon, link.online, s.theme, s.accent, s.units]);
+  }, [size, z, center, frame, fr.data, tick, lat, lon, link.online, s.theme, s.accent, s.units, fineLand]);
 
   const down = (e: React.PointerEvent) => {
     drag.current = { x: e.clientX, y: e.clientY, cx: mx(center.lon, z), cy: my(center.lat, z) };
