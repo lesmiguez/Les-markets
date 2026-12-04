@@ -40,9 +40,15 @@ async function run(line: string) {
   termHistory.set((h) => [cmd, ...h.filter((x) => x !== cmd)].slice(0, 200));
   busy = true;
   emit();
-  await execute(cmd, io);
-  busy = false;
-  emit();
+  try {
+    await execute(cmd, io);
+  } catch (e) {
+    io.print(`That command failed: ${(e as Error).message}`, 'crit');
+  } finally {
+    busy = false;
+    buffer = [...buffer]; // new reference so the "working…" line is cleared
+    emit();
+  }
 }
 
 const QUICK = ['status', 'weather', 'alerts', 'markets', 'intel', 'satellites', 'solar', 'network', 'location', 'refresh', 'help'];

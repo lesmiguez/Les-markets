@@ -8,7 +8,7 @@ import { COMMANDS } from './core/commands';
 import './core/commands-extra';
 import { evaluate } from './core/calc';
 import { searchLocal, SEARCH_KIND_LABEL } from './core/knowledge';
-import { bookmarks, recents, openDossier } from './core/dossier';
+import { bookmarks, recents, openDossier, closeDossier } from './core/dossier';
 import { notes, waypoints, graph } from './core/userdata';
 import { clock, utcClock } from './core/format';
 import { useLink } from './sources/net';
@@ -311,10 +311,11 @@ function Welcome({ onClose, onHelp }: { onClose: () => void; onHelp: () => void 
   return (
     <Sheet title="Welcome to NEXUS" onClose={done}>
       <div className="help">
-        <p className="help-what">NEXUS is one place to check what is going on: weather, world events, space, markets and your internet connection, plus tools that work offline.</p>
+        <p className="help-what">NEXUS is one place to check what is going on: weather, a live globe of world events, the sky, markets and your internet connection, plus tools, a notebook and science simulations that work offline.</p>
         <ol>
           <li><b>Look around.</b> The bar at the bottom switches screens. Tapping things is safe — nothing here sends messages or spends money.</li>
           <li><b>Set your place.</b> Weather and alerts start at Zachary, Louisiana. Tap “Use my location” below to use your phone’s GPS instead.</li>
+          <li><b>Find anything.</b> Tap the magnifying glass at the top and type what you want, like “planets”, “password” or “loan”.</li>
           <li><b>Stuck?</b> Tap the <b>?</b> at the top of any screen. It explains that screen in plain words.</li>
         </ol>
         <div className="row wrap" style={{ gap: 8 }}>
@@ -350,6 +351,12 @@ export default function App() {
     document.title = `NEXUS · ${mod.short}`;
     logActivity('nav', mod.id, `Opened ${mod.label}`);
   }, [mod]);
+  // Moving to another screen puts the dossier away, so it never sits on top of the new one.
+  const firstNav = useRef(true);
+  useEffect(() => {
+    if (firstNav.current) firstNav.current = false;
+    else closeDossier();
+  }, [route.module]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '');

@@ -63,7 +63,7 @@ export default function Lorenz() {
     }
     ctx.fillStyle = c.bg0;
     ctx.fillRect(0, 0, w, h);
-    const chartH = Math.max(60, h * 0.2), ah = h - chartH - 38;
+    const chartH = Math.max(60, h * 0.2), ah = h - chartH - 48;
     const zc = Math.max(1, p.rho - 1), ext = Math.max(12, 1.15 * Math.sqrt(p.beta * Math.max(1, p.rho)) * 2.2, zc * 1.05);
     const sc = Math.min(w, ah) / (2.3 * ext);
     const cs = Math.cos(yaw.current), sn = Math.sin(yaw.current);
@@ -104,15 +104,15 @@ export default function Lorenz() {
         ctx.beginPath(); ctx.moveTo(pt[0] - 4, pt[1] - 4); ctx.lineTo(pt[0] + 4, pt[1] + 4); ctx.moveTo(pt[0] + 4, pt[1] - 4); ctx.lineTo(pt[0] - 4, pt[1] + 4); ctx.stroke();
       }
     }
-    label(ctx, `A (blue) and B (amber) start ${p.eps.toExponential(0)} apart · × marks the two balance points · drag to turn`, 10, 12, c.tx2, 'left', 9);
+    label(ctx, w < 520 ? `A and B start ${p.eps.toExponential(0)} apart · drag to turn` : `A (blue) and B (amber) start ${p.eps.toExponential(0)} apart · × marks the two balance points · drag to turn`, 10, 12, c.tx2, 'left', 9);
     // x(t) strip
     const t1 = Math.max(12, wd.t), t0 = t1 - 12;
     const xr = Math.max(5, ...wd.xa.map(Math.abs), ...wd.xb.map(Math.abs)) * 1.1;
-    const q = plot(40, h - chartH - 18, w - 54, chartH, [t0, t1], [-xr, xr]);
+    const q = plot(40, h - chartH - 28, w - 54, chartH, [t0, t1], [-xr, xr]);
     axes(ctx, q, { xl: 'time', yt: 2, xt: 6, yf: (v) => v.toFixed(0) });
     path(ctx, q, wd.xt, wd.xb, c.warn, 1.4);
     path(ctx, q, wd.xt, wd.xa, c.ac, 1.4);
-    label(ctx, 'X OVER TIME · each flip of sign is a jump to the other wing', 40, h - chartH - 27, c.tx2, 'left', 9);
+    label(ctx, 'X OVER TIME · each flip of sign is a jump to the other wing', 40, h - chartH - 37, c.tx2, 'left', 9);
   }, running);
 
   const wd = world.current;

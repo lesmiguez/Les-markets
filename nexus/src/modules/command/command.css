@@ -6,7 +6,7 @@
 .cmd-time .lbl { font-size: 8.5px; white-space: nowrap; }
 
 .cmd.deck { grid-auto-flow: dense; }
-@container main (min-width: 1020px) { .cmd.deck { grid-template-rows: auto 1fr; } .cmd .hero { grid-row: span 2; } }
+@container main (min-width: 1020px) { .cmd.deck { grid-template-rows: auto auto auto 1fr; } .cmd .hero { grid-row: span 2; } }
 
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); }
 @container main (min-width: 460px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -47,3 +47,6 @@
 .launch button:hover { border-color: var(--ac-dim); }
 .launch b { font: 600 var(--fs-sm) / 1.1 var(--f-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--tx0); }
 .launch span { font: 400 var(--fs-xs) / 1.3 var(--f-mono); color: var(--tx2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Briefing and launcher share a row: make both the same height instead of leaving a gap. */
+.cmd .fill { align-self: stretch; display: flex; flex-direction: column; }
+.cmd .fill > .panel { flex: 1; }

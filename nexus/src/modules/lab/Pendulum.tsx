@@ -71,7 +71,7 @@ export default function Pendulum() {
     ctx.fillRect(0, 0, w, h);
     const side = w > h * 1.5; // wide stage: pendulum left, chart right
     const chartH = side ? h - 50 : Math.max(70, h * 0.24);
-    const aw = side ? Math.min(h, w * 0.55) : w, ah = side ? h : h - chartH - 40;
+    const aw = side ? Math.min(h, w * 0.55) : w, ah = side ? h : h - chartH - 50;
     const cx = aw / 2, cy = ah * 0.46, sc = (Math.min(aw, ah) * 0.44) / (1 + p.l2);
     // Reach circle
     ctx.strokeStyle = c.line; ctx.lineWidth = 1;
@@ -100,7 +100,7 @@ export default function Pendulum() {
     ctx.beginPath(); ctx.arc(cx, cy, 3, 0, 7); ctx.fill();
     label(ctx, `A (blue) and B (amber) start ${p.eps}° apart`, 10, 12, c.tx2, 'left', 9);
     // Separation chart
-    const qx = side ? aw + 40 : 40, qy = side ? 30 : h - chartH - 18, qw = side ? w - aw - 54 : w - 54;
+    const qx = side ? aw + 40 : 40, qy = side ? 30 : h - chartH - 28, qw = side ? w - aw - 54 : w - 54;
     const tmax = Math.max(20, wd.t);
     const q = plot(qx, qy, qw, chartH, [0, tmax], [-9, 1]);
     axes(ctx, q, { xl: 'seconds', xt: 4, yt: 5, yf: (v) => (v === 0 ? '1 rad' : `1e${v}`) });

@@ -67,7 +67,10 @@ export function Fresh({ of }: { of: Live<any> | Live<any>[] }) {
   // Show the worst state among the feeds behind a panel.
   const order = ['err', 'stale', 'loading', 'cached', 'idle', 'delayed', 'live'];
   const fs = list.map((l) => freshness(l.src, l)).sort((a, b) => order.indexOf(a.cls) - order.indexOf(b.cls));
-  const f = fs[0];
+  let f = fs[0];
+  // Several feeds, only some failed: say how many answered instead of calling the whole panel unavailable.
+  const bad = fs.filter((x) => x.cls === 'err').length;
+  if (bad && bad < fs.length) f = { ...f, cls: 'stale', label: `${fs.length - bad} of ${fs.length} feeds` };
   const title = list.map((l) => `${l.src.provider}: ${freshness(l.src, l).label}${l.error ? ` (${l.error})` : ''}`).join('\n');
   return (
     <span className={`fresh ${f.cls}`} title={title}>

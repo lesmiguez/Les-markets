@@ -98,7 +98,7 @@ function PriorityEditor({ onClose }: { onClose: () => void }) {
 }
 
 const SPAN: Record<string, string> = {
-  briefing: 'm6 l7', launcher: 'm6 l5',
+  briefing: 'm6 l7 fill', launcher: 'm6 l5 fill',
   radar: 'm6 l5 hero', priority: 'm6 l7', position: 'm3 l3', weather: 'm3 l4', alerts: 'm6 l4', intel: 'm6 l4', markets: 'm3 l4', space: 'm3 l4', health: 'm6 l8', tools: 'm6 l4',
 };
 

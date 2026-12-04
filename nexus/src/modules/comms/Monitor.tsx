@@ -17,8 +17,11 @@ async function probe(t: ProbeTarget, timeout = 6000): Promise<{ ms: number | nul
   const url = `${t.url}${t.url.includes('?') ? '&' : '?'}nx=${Math.random().toString(36).slice(2)}`;
   const t0 = performance.now();
   try {
-    await fetch(url, { mode: t.sameOrigin ? 'same-origin' : 'no-cors', cache: 'no-store', signal: ctl.signal, credentials: 'omit' });
+    const res = await fetch(url, { mode: t.sameOrigin ? 'same-origin' : 'no-cors', cache: 'no-store', signal: ctl.signal, credentials: 'omit' });
     const ms = performance.now() - t0;
+    // The timing record is filed once the body has finished arriving.
+    if (t.sameOrigin) await res.arrayBuffer().catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 30));
     let phases: Phases | null = null;
     const e = performance.getEntriesByName(url).pop() as PerformanceResourceTiming | undefined;
     // Cross-origin entries are zeroed unless the server sends Timing-Allow-Origin.
@@ -146,7 +149,7 @@ function Sampler() {
             )}
           </div>
         )}
-        {samples.length > 0 && !ph && <div className="src">Timing breakdown unavailable for {target.label}: browsers only expose DNS/TCP/TLS phases for this app’s own host or servers that send a Timing-Allow-Origin header. Total round-trip time is still measured.</div>}
+        {samples.length > 0 && !ph && <div className="src">{target.sameOrigin ? 'This browser did not provide a timing breakdown for the request.' : `No timing breakdown for ${target.label}: browsers only reveal DNS/TCP/TLS phases for this app’s own host (pick “NEXUS host”) or for servers that send a Timing-Allow-Origin header.`} Total round-trip time is still measured.</div>}
         <div className="src">HTTPS round-trip from this browser, measured here and now — not ICMP ping. Each sample uses roughly 1–3 kB of data.</div>
       </div>
     </Panel>

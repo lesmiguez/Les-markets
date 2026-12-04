@@ -44,14 +44,15 @@ const lev = (a: string, b: string) => {
 };
 hooks.suggest = (name) => {
   const all = [...COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])]), ...Object.keys(aliases.get())];
-  const best = all.map((n) => ({ n, d: lev(name.toLowerCase(), n) })).sort((a, b) => a.d - b.d)[0];
-  return best && best.d <= 2 ? best.n : null;
+  const best = all.filter((n) => n.length > 1).map((n) => ({ n, d: lev(name.toLowerCase(), n) })).sort((a, b) => a.d - b.d)[0];
+  return best && best.d <= 2 && best.d < name.length ? best.n : null;
 };
 
 def({
   name: 'alias', usage: 'alias [name=command]', desc: 'List shortcuts, or create one (alias wx=weather)',
   run(args, io) {
-    const m = /^([a-z0-9_-]+)=(.+)$/i.exec(args.join(' '));
+    // Both "alias wx=weather" and "alias wx weather" work.
+    const m = /^([a-z0-9_-]+)(?:=|\s+)(.+)$/i.exec(args.join(' '));
     if (!m) {
       io.print('ALIASES', 'head');
       rows(io, Object.entries(aliases.get()).map(([k, v]) => [k, '→', v]));
@@ -426,7 +427,8 @@ def({
   run(args, io) {
     try {
       const s = parseSubnet(args.join(' ')) as unknown as Record<string, unknown>;
-      rows(io, Object.entries(s).filter(([, v]) => ['string', 'number', 'bigint'].includes(typeof v)).map(([k, v]) => [k, String(v)]));
+      const show: [string, string][] = [['network', 'network'], ['mask', 'mask'], ['firstHost', 'first device'], ['lastHost', 'last device'], ['last', 'broadcast / last address'], ['hosts', 'devices that fit'], ['scope', 'kind']];
+      rows(io, show.filter(([k]) => s[k] !== undefined && s[k] !== null).map(([k, l]) => [l, typeof s[k] === 'string' ? (s[k] as string) : Number(s[k]).toLocaleString('en-US')]));
     } catch (e) {
       io.print((e as Error).message, 'warn');
     }
@@ -512,5 +514,61 @@ def({
     const d = voltageDrop(g, A, FT * 0.3048, V);
     io.print(`${awgLabel(g)} AWG`, 'ac');
     io.print(`drop ${d.drop.toFixed(2)} V (${d.percent.toFixed(1)}%) · ${d.loss.toFixed(1)} W lost as heat · a guide — follow your local electrical code`, 'dim');
+  },
+});
+
+// ---- Radio -----------------------------------------------------------------------------
+import { antennaLengths, losRangeKm, fsplDb, matchFromVswr } from './rf';
+const ftIn = (m: number) => `${m.toFixed(2)} m (${(m * 3.28084).toFixed(2)} ft)`;
+def({
+  name: 'antenna', usage: 'antenna <MHz>', desc: 'Starting lengths for a simple antenna at a frequency (antenna 146.52)',
+  run([f], io) {
+    const F0 = +f;
+    if (!(F0 > 0)) return io.print('usage: antenna 146.52', 'warn');
+    const a = antennaLengths(F0);
+    rows(io, [['wavelength', ftIn(a.lambda)], ['half-wave dipole, total', ftIn(a.dipole)], ['each dipole leg', ftIn(a.dipoleLeg)], ['quarter-wave vertical', ftIn(a.quarterVertical)], ['5/8-wave vertical', ftIn(a.fiveEighths)]]);
+    io.print('Starting points. Cut a little long and trim while measuring. More in Network → Calculators.', 'dim');
+  },
+});
+def({
+  name: 'horizon', usage: 'horizon <height m> [other height m]', desc: 'How far radio line-of-sight reaches from an antenna height (horizon 10 2)',
+  run([a, b], io) {
+    const A = +a, B = b ? +b : 0;
+    if (!(A >= 0) || !(B >= 0) || a === undefined) return io.print('usage: horizon 10 2', 'warn');
+    const km = losRangeKm(A, B);
+    io.print(`${km.toFixed(1)} km (${(km * 0.621371).toFixed(1)} mi)`, 'ac');
+    io.print('Over smooth ground with a standard atmosphere. Hills, trees and buildings shorten it.', 'dim');
+  },
+});
+def({
+  name: 'fspl', usage: 'fspl <MHz> <km>', desc: 'Signal loss over open space between two antennas (fspl 915 5)',
+  run([f, k], io) {
+    const F0 = +f, K = +k;
+    if (!(F0 > 0) || !(K > 0)) return io.print('usage: fspl 915 5', 'warn');
+    io.print(`${fsplDb(F0, K).toFixed(1)} dB free-space path loss`, 'ac');
+  },
+});
+def({
+  name: 'swr', usage: 'swr <value>', desc: 'What an SWR reading means: power reflected and lost (swr 1.5)',
+  run([v], io) {
+    const V = +v;
+    if (!(V >= 1)) return io.print('usage: swr 1.5', 'warn');
+    const m = matchFromVswr(V);
+    io.print(`${m.reflectedPct.toFixed(1)}% of power reflected · return loss ${Number.isFinite(m.returnLossDb) ? m.returnLossDb.toFixed(1) + ' dB' : 'perfect'} · mismatch loss ${m.mismatchLossDb.toFixed(2)} dB`, V <= 1.5 ? 'ok' : V <= 2 ? 'warn' : 'crit');
+  },
+});
+
+// ---- Simulation lab --------------------------------------------------------------------
+const SIMS: [string, string][] = [
+  ['orbit', 'Orbital mechanics'], ['nbody', 'N-body gravity'], ['radio', 'Radio link over terrain'], ['solar', 'Solar energy'], ['growth', 'Compound growth'],
+  ['flight', 'Gliding flight'], ['pendulum', 'Double pendulum'], ['waves', 'Wave interference'], ['lorenz', 'Lorenz attractor'], ['network', 'Network resilience'],
+];
+def({
+  name: 'lab', aliases: ['sim'], usage: 'lab [name]', desc: 'Open a simulation (lab orbit). Type lab list to see them all.', args: () => ['list', ...SIMS.map((s) => s[0])],
+  run([n], io) {
+    if (n === 'list') return rows(io, SIMS);
+    if (n && !SIMS.some((s) => s[0] === n)) return io.print(`No simulation called "${n}". Try: ${SIMS.map((s) => s[0]).join(', ')}`, 'warn');
+    go(n ? `lab/${n}` : 'lab');
+    io.print(n ? `Opening the ${n} simulation. It is a model, not live data.` : 'Opening the Simulation Laboratory.', 'dim');
   },
 });

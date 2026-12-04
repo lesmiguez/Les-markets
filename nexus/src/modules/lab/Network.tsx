@@ -40,7 +40,7 @@ export default function Network() {
   const base = useMemo(() => mine ?? N.randomNet(p.n, p.radius, p.seed), [mine, p.n, p.radius, p.seed]);
   // Failures live on a working copy so "repair" can restore the original.
   const net = useRef<N.Net>(base);
-  const baseRef = useRef(base);
+  const baseRef = useRef<N.Net | null>(null);
   const ends = useRef<[number, number]>([0, 1]);
   if (baseRef.current !== base) {
     baseRef.current = base;
@@ -68,8 +68,8 @@ export default function Network() {
     ctx.fillRect(0, 0, w, h);
     const side = w > h * 1.25;
     const chartW = side ? Math.min(300, w * 0.34) : w - 56, chartH = side ? Math.min(210, h * 0.42) : Math.max(64, h * 0.2);
-    const gw = side ? w - chartW - 60 : w, gh = side ? h : h - chartH - 44;
-    const s = Math.min(gw, gh) - 16, x0 = (gw - s) / 2, y0 = (gh - s) / 2 + (side ? 0 : 4);
+    const gw = side ? w - chartW - 60 : w, gh = side ? h : h - chartH - 50;
+    const s = Math.min(gw, gh) - 36, x0 = (gw - s) / 2, y0 = (gh - s) / 2 + 10;
     geo.current = { x0, y0, s };
     const X = (n: N.NetNode) => x0 + n.x * s, Y = (n: N.NetNode) => y0 + n.y * s;
     const onRoute = new Set<string>();
@@ -101,7 +101,7 @@ export default function Network() {
     });
     label(ctx, p.mode === 'break' ? 'TAP A LINK OR NODE TO BREAK IT · tap again to repair' : 'TAP TWO NODES TO ROUTE BETWEEN THEM', 10, 12, c.tx2, 'left', 9);
     // Percolation curve
-    const qx = side ? gw + 40 : 40, qy = side ? 34 : h - chartH - 20;
+    const qx = side ? gw + 40 : 40, qy = side ? 34 : h - chartH - 30;
     const q = plot(qx, qy, chartW, chartH, [0, 100], [0, 100]);
     axes(ctx, q, { xl: '% of links cut at random', xt: 4, yt: 2 });
     path(ctx, q, perc.map((x) => x.removed * 100), perc.map((x) => x.giant * 100), c.ac, 1.8);

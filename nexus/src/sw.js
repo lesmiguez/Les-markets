@@ -29,6 +29,8 @@ self.addEventListener('fetch', (e) => {
   // Third-party API calls are cached by the app's own data engine (IndexedDB),
   // which knows each source's freshness rules. The worker only handles same-origin.
   if (url.origin !== self.location.origin) return;
+  // Latency probes carry an `nx` marker and must really cross the network.
+  if (url.searchParams.has('nx')) return;
 
   // Market snapshot: network first so a new publish is seen, cache as fallback.
   if (url.pathname.includes('/data/')) {
