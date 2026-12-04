@@ -359,9 +359,12 @@ export default function GraphModule({ sub }: { sub: string }) {
 
   const centre = useCallback((id: string) => {
     const n = sim.nodes.get(id);
-    if (!n || !size.w) return;
+    // Read the live box: selecting on narrow layouts opens the card and shrinks the canvas.
+    const box = wrapRef.current;
+    const cw = box?.clientWidth || size.w, ch = box?.clientHeight || size.h;
+    if (!n || !cw) return;
     const k = Math.max(view.current.k, 0.9);
-    view.current = { k, tx: size.w / 2 - n.x * k, ty: size.h / 2 - n.y * k };
+    view.current = { k, tx: cw / 2 - n.x * k, ty: ch / 2 - n.y * k };
     kick();
   }, [sim, size.w, size.h, kick]);
 
@@ -585,7 +588,7 @@ export default function GraphModule({ sub }: { sub: string }) {
     for (const n of g.nodes) { const d = degree.get(n.id) ?? 0; if (d > bd) { bd = d; best = n; } }
     return best ? `${best.label} (${bd})` : '—';
   }, [g.nodes, degree]);
-  const select = (id: string) => { setSel({ kind: 'node', id }); if (!visible.has(id)) { setFocus(null); setHidden(new Set()); setTag(''); } setTimeout(() => centre(id), 30); };
+  const select = (id: string) => { setSel({ kind: 'node', id }); if (!visible.has(id)) { setFocus(null); setHidden(new Set()); setTag(''); } setTimeout(() => centre(id), 60); };
   const matchList = [...matches];
   const cycle = useRef(0);
 

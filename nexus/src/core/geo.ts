@@ -223,6 +223,25 @@ export function parseCoordinate(input: string): { lat: number; lon: number; form
     const [lat, lon] = fromMaidenhead(s);
     return check(lat, lon, 'Maidenhead');
   }
+  // Two hemisphere letters (leading or trailing): split on them so DMS and DDM keep their sign.
+  const up = s.toUpperCase().replace(/[’`]/g, "'");
+  if ((up.match(/[NSEW]/g) ?? []).length === 2) {
+    const lead = /^\s*[NSEW]/.test(up);
+    const m = lead ? /^\s*([NSEW])([^NSEW]+)([NSEW])([^NSEW]+)$/.exec(up) : /^([^NSEW]+)([NSEW])[\s,;]*([^NSEW]+)([NSEW])\s*$/.exec(up);
+    if (m) {
+      const val = (h: string, t: string) => {
+        const nums = t.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+        if (!nums.length || nums.length > 3) throw new Error('Unrecognised coordinate format');
+        if ((nums[1] ?? 0) >= 60 || (nums[2] ?? 0) >= 60) throw new Error('Minutes and seconds must be below 60');
+        const v = nums[0] + (nums[1] ?? 0) / 60 + (nums[2] ?? 0) / 3600;
+        return { v: h === 'S' || h === 'W' ? -v : v, ns: h === 'N' || h === 'S' };
+      };
+      const a = lead ? val(m[1], m[2]) : val(m[2], m[1]);
+      const b = lead ? val(m[3], m[4]) : val(m[4], m[3]);
+      if (a.ns === b.ns) throw new Error('Need one N/S and one E/W value');
+      return check(a.ns ? a.v : b.v, a.ns ? b.v : a.v, 'DMS');
+    }
+  }
   const parts = s.toUpperCase().match(/[NSEW]?\s*\d+(?:\.\d+)?(?:\s*[°D:\s]\s*\d+(?:\.\d+)?)?(?:\s*['′M:\s]\s*\d+(?:\.\d+)?)?\s*["″S]?\s*[NSEW]?/g);
   if (parts && parts.length >= 2) {
     const one = (p: string) => {

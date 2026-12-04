@@ -117,10 +117,11 @@ const OZ = 28.349523125;
 type ExpState = 'expired' | 'soon' | 'ok' | 'none';
 export function expiryState(expires: string | undefined, now: number): { state: ExpState; days: number } {
   if (!expires) return { state: 'none', days: 0 };
-  const t = Date.parse(`${expires}T23:59:59`);
+  const t = Date.parse(`${expires}T00:00:00`);
   if (!Number.isFinite(t)) return { state: 'none', days: 0 };
-  const days = Math.ceil((t - now) / DAY);
-  return { state: days <= 0 ? 'expired' : days <= 30 ? 'soon' : 'ok', days };
+  // Whole calendar days from today (device local) to the expiry date; the item is good through that date.
+  const days = Math.round((t - new Date(now).setHours(0, 0, 0, 0)) / DAY);
+  return { state: days < 0 ? 'expired' : days <= 30 ? 'soon' : 'ok', days };
 }
 const csvCell = (v: unknown) => {
   const s = v === undefined || v === null ? '' : String(v);
@@ -161,7 +162,7 @@ export function Inventory() {
       <Panel title="Equipment inventory" code={`${all.length} items`} flush>
         <div className="fld-summary">
           <div><span className="lbl">Total weight</span><b className="num">{wt(sum(all))}</b></div>
-          <div><span className="lbl">Packed</span><b className="num">{packed.length}/{all.length} · {wt(sum(packed))}</b></div>
+          <div><span className="lbl">Packed</span><b className="num">{packed.length}/{all.length}</b><span className="fld-small dim num">{wt(sum(packed))}</span></div>
           <div><span className="lbl">Expiring</span><b className={`num ${expiring ? 'warn' : ''}`}>{expiring}</b></div>
         </div>
         <div className="fld-toolbar">
@@ -200,7 +201,7 @@ export function Inventory() {
                     </div>
                   </button>
                   {e.state === 'expired' && <span className="tag crit">Expired</span>}
-                  {e.state === 'soon' && <span className="tag warn">{e.days} d left</span>}
+                  {e.state === 'soon' && <span className="tag warn">{e.days === 0 ? 'Expires today' : `${e.days} d left`}</span>}
                   {e.state === 'ok' && <span className="tag">{x.expires}</span>}
                 </div>
               );

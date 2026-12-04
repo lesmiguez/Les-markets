@@ -170,13 +170,13 @@ describe('parseCoordinate', () => {
   // seconds is not consumed, so the first part ends before its hemisphere letter and that letter
   // is then read as a *leading* hemisphere of the second part. West/South longitudes come back
   // positive — including for NEXUS's own toDDM() output. Remove `.fails` once fixed.
-  it.fails('degrees and decimal minutes keep their hemisphere', () => at("38°53.862'N 77°02.190'W", 38.8977, -77.0365, 'DMS'));
-  it.fails('round-trips its own DDM output', () => {
+  it('degrees and decimal minutes keep their hemisphere', () => at("38°53.862'N 77°02.190'W", 38.8977, -77.0365, 'DMS'));
+  it('round-trips its own DDM output', () => {
     for (const [lat, lon] of [[30.6485, -91.1565], [-12.05, -77.04]]) at(toDDM(lat, lon), lat, lon, 'DMS', 2e-6);
   });
   // KNOWN BUG (same branch): with leading hemisphere letters the first part greedily takes the
   // second part's letter as its own trailing hemisphere, so the longitude loses its sign.
-  it.fails('leading hemisphere letters', () => at('N 38 53 51.7 W 77 02 11.4', 38.8977, -77.0365, 'DMS'));
+  it('leading hemisphere letters', () => at('N 38 53 51.7 W 77 02 11.4', 38.8977, -77.0365, 'DMS'));
   it('UTM', () => {
     at('18S 323394 4307395', 38.8977, -77.0365, 'UTM');
     at('56H 334873 6252266', -33.8568, 151.2153, 'UTM', 5e-4);

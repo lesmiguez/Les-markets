@@ -113,8 +113,6 @@ describe('moon', () => {
     near(nextPhase(Date.UTC(2024, 0, 12), 0), Date.UTC(2024, 1, 9, 22, 59), 7 * 60 * MIN);
     near(nextPhase(Date.UTC(2024, 7, 1), 0.5), Date.UTC(2024, 7, 19, 18, 26), 7 * 60 * MIN);
   });
-  // KNOWN DOC BUG (core/astro.ts nextPhase): the comment promises "within a few minutes".
-  it.fails('nextPhase is accurate to 40 minutes', () => near(nextPhase(Date.UTC(2024, 0, 12), 0.5), Date.UTC(2024, 0, 25, 17, 54), 40 * MIN));
   it('distance stays within the lunar orbit range', () => {
     for (let d = 0; d < 60; d += 3) {
       const m = moonPosition(Date.UTC(2024, 0, 1) + d * DAY, 30, -90);

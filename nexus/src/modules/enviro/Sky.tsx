@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { moonPhase, moonPosition, moonTimes, nextPhase, sunPosition, sunTimes } from '../../core/astro';
-import { clock, duration, num, rel, stamp, dist, qs } from '../../core/format';
+import { clock, duration, num, rel, stamp, dateShort, dist, qs } from '../../core/format';
 import { compassPoint } from '../../core/geo';
 import { Panel, Stat, useNow } from '../../ui';
 
@@ -140,8 +140,8 @@ export function MoonPanel({ lat, lon, tz, className }: { lat: number; lon: numbe
       </div>
       <hr className="hr" />
       <dl className="kv">
-        <dt>Next full moon</dt><dd>{Number.isNaN(nextFull) ? '—' : `${stamp(nextFull, tz)} · ${rel(nextFull, now)}`}</dd>
-        <dt>Next new moon</dt><dd>{Number.isNaN(nextNew) ? '—' : `${stamp(nextNew, tz)} · ${rel(nextNew, now)}`}</dd>
+        <dt>Next full moon</dt><dd>{Number.isNaN(nextFull) ? '—' : `${dateShort(nextFull, tz)} · ${rel(nextFull, now)}`}</dd>
+        <dt>Next new moon</dt><dd>{Number.isNaN(nextNew) ? '—' : `${dateShort(nextNew, tz)} · ${rel(nextNew, now)}`}</dd>
         <dt>Distance</dt><dd>{qs(dist(pos.distanceKm, 0))} <span className="faint">({num(pos.distanceKm / 384400 * 100, 1)}% of mean)</span></dd>
       </dl>
       <div style={{ marginTop: 8 }}><Computed /></div>

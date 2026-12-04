@@ -147,7 +147,7 @@ export function moonPhase(t: number): MoonPhase {
   return { fraction: (1 + Math.cos(inc)) / 2, phase, name: PHASES[idx], ageDays: phase * 29.530588853 };
 }
 
-/** Next occurrence of a principal phase (0 new, 0.5 full) after `t`, to within a few minutes. */
+/** Next occurrence of a principal phase (0 new, 0.5 full) after `t`, to within a few hours (low-precision lunar theory). */
 export function nextPhase(t: number, target: number): number {
   const diff = (x: number) => {
     let d = moonPhase(x).phase - target;
