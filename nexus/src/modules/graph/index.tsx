@@ -312,7 +312,7 @@ export default function GraphModule({ sub }: { sub: string }) {
     };
     raf.current = requestAnimationFrame(frame);
   }, [sim, draw, persist]);
-  useEffect(() => () => { cancelAnimationFrame(raf.current); clearTimeout(persistTimer.current); }, []);
+  useEffect(() => () => { cancelAnimationFrame(raf.current); raf.current = 0; clearTimeout(persistTimer.current); }, []);
 
   // Reconcile the store with the simulation: new nodes get a sensible position.
   useEffect(() => {

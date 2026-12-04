@@ -4,7 +4,7 @@ import { useLocation } from '../../core/location';
 import { bearingDeg, distanceKm, compassPoint } from '../../core/geo';
 import * as F from '../../core/format';
 import { aircraft, type Aircraft } from '../../sources/space';
-import { Panel, Gate, Src, Stat, Empty, useNow } from '../../ui';
+import { Panel, Gate, Src, Stat, useNow } from '../../ui';
 
 interface Contact extends Aircraft {
   rangeKm: number;
@@ -75,7 +75,7 @@ export function Airspace() {
   const unavailable = live.data === undefined && (live.status === 'error' || live.status === 'unconfigured');
   return (
     <div className="deck">
-      <Panel title="Air picture" code="AIR-01" of={live} className="l5 m3">
+      <Panel title="Air picture" code="AIR-01" of={live} className={unavailable ? 'l12 m6' : 'l5 m3'}>
         <Gate of={live} lines={4}>
           {(d) => (
             <div className="col" style={{ alignItems: 'center' }}>
@@ -90,12 +90,14 @@ export function Airspace() {
           <div className="col" style={{ marginTop: 8 }}>
             <div className="note warn">{live.src.note}</div>
             <div className="note">
-              NEXUS queries OpenSky directly from this browser. If your network or OpenSky’s anonymous quota blocks that, the same adapter can be pointed at a self-hosted gateway later (Config → Data providers → Gateway URL). No aircraft are shown until real state vectors arrive.
+              NEXUS queries OpenSky directly from this browser. If your network or OpenSky’s anonymous quota blocks that, the fix is a self-hosted gateway that relays the request. NEXUS has a gateway URL setting reserved for this, but the aircraft feed is not routed through it yet. No aircraft are shown until real state vectors arrive.
             </div>
+            <Src of={live} />
           </div>
         )}
       </Panel>
 
+      {!unavailable && (<>
       <Panel title={picked ? picked.callsign || picked.icao.toUpperCase() : 'Summary'} code="AIR-02" of={live} className="l3 m3">
         <Gate of={live}>
           {() =>
@@ -163,7 +165,7 @@ export function Airspace() {
         </Gate>
         <div className="pad"><Src of={live} /></div>
       </Panel>
-      {!unavailable && live.data === undefined && live.status === 'idle' && <Empty title="Waiting for OpenSky" />}
+      </>)}
     </div>
   );
 }

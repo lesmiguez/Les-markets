@@ -240,9 +240,12 @@ export interface Live<T> extends SourceState<T> {
   loading: boolean;
 }
 
+const noSub = () => () => undefined;
+
 /** Subscribe a component to a source; loads on mount and keeps it fresh while mounted. */
 export function useSource<T>(src: Source<T>, enabled = true): Live<T> {
-  const st = useSyncExternalStore(src.subscribe, src.get, src.get);
+  // A disabled source must not count as watched, or the scheduler would refresh it.
+  const st = useSyncExternalStore(enabled ? src.subscribe : noSub, src.get, src.get);
   useEffect(() => {
     if (enabled) void src.ensure();
   }, [src, enabled]);

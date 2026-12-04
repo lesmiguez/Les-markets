@@ -231,7 +231,7 @@ export function Orbit({ live, sats, selected, onSelect, tracked, onTrack, passes
   return (
     <div className="deck">
       <Panel
-        title="Orbital display"
+        title="Display"
         code="ORB-01"
         of={live}
         flush

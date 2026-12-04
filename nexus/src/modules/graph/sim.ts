@@ -34,7 +34,7 @@ export class Sim {
     const ns: SimNode[] = [];
     for (const n of this.nodes.values()) if (visible.has(n.id)) ns.push(n);
     const a = this.alpha;
-    const REP = 2600;
+    const REP = 9000;
     for (let i = 0; i < ns.length; i++) {
       const p = ns[i];
       for (let j = i + 1; j < ns.length; j++) {
@@ -55,15 +55,15 @@ export class Sim {
         p.vx += fx; p.vy += fy;
         q.vx -= fx; q.vy -= fy;
       }
-      p.vx -= p.x * 0.012 * a;
-      p.vy -= p.y * 0.012 * a;
+      p.vx -= p.x * 0.008 * a;
+      p.vy -= p.y * 0.008 * a;
     }
     for (const [ia, ib] of links) {
       const p = this.nodes.get(ia), q = this.nodes.get(ib);
       if (!p || !q || !visible.has(ia) || !visible.has(ib)) continue;
       const dx = q.x - p.x, dy = q.y - p.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const f = ((d - 96) / d) * 0.09 * a;
+      const f = ((d - 150) / d) * 0.09 * a;
       p.vx += dx * f; p.vy += dy * f;
       q.vx -= dx * f; q.vy -= dy * f;
     }

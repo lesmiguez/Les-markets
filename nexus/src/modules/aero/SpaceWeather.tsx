@@ -36,7 +36,7 @@ export function SpaceWeather({ live }: { live: Live<SpaceWx> }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="deck">
-      <Panel title="NOAA space weather scales" code="SWX-01" of={live} className="l7 m6">
+      <Panel title="NOAA scales" code="SWX-01" of={live} className="l7 m6">
         <Gate of={live}>
           {(s) => (
             <div className="col">
@@ -124,7 +124,8 @@ export function SpaceWeather({ live }: { live: Live<SpaceWx> }) {
                   series={[{ name: 'Kp', bars: true, color: 'ok', barColor: (y) => (y >= 7 ? 'crit' : y >= 5 ? 'warn' : y >= 4 ? 'blue' : 'ok'), points: pts }]}
                   yDomain={[0, 9]}
                   yTicks={3}
-                  xFormat={(x) => dayHour(x) + (x > lastObs ? ' · forecast' : '')}
+                  xFormat={dayHour}
+                  xTicks={4}
                   yFormat={(y) => y.toFixed(y % 1 ? 2 : 0)}
                   refs={[{ y: 5, label: 'G1 storm threshold', color: 'warn' }]}
                   bands={fc.length ? [{ from: lastObs + 5400_000, to: lastFc + 5400_000 }] : undefined}
