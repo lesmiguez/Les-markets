@@ -20,3 +20,5 @@
 .msg pre { margin: 3px 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tx1); }
 .msg.you pre { color: var(--tx0); }
 .msg.nexus { border-left: 2px solid var(--ac-dim); padding-left: 8px; }
+.term-hint { flex: none; padding: 5px 12px; border-top: 1px solid var(--line); font: 400 11px / 1.4 var(--f-mono); color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term-hint b { color: var(--ac); font-weight: 500; }

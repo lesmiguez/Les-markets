@@ -5,6 +5,9 @@ import { useSettings, patchSettings, applyAppearance, type ThemeId } from './cor
 import { useHealth, refreshAll, isStale } from './core/data';
 import { useLocation, startGps } from './core/location';
 import { COMMANDS } from './core/commands';
+import './core/commands-extra';
+import { evaluate } from './core/calc';
+import { bookmarks, recents, openDossier } from './core/dossier';
 import { notes, waypoints, graph } from './core/userdata';
 import { clock, utcClock } from './core/format';
 import { useLink } from './sources/net';
@@ -174,6 +177,8 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
       { id: 'a-gps', title: 'Use device position (GPS)', hint: 'Action', icon: 'locate', run: () => (patchSettings({ activeLocation: 'gps' }), startGps()) },
       ...themes.map((t) => ({ id: `th-${t}`, title: `Theme: ${t[0].toUpperCase()}${t.slice(1)}`, hint: 'Appearance', icon: 'eye', run: () => (patchSettings({ theme: t, accent: 'theme' }), applyAppearance()) })),
       ...COMMANDS.filter((c) => !['clear', 'help', 'open', 'theme'].includes(c.name)).map((c) => ({ id: `c-${c.name}`, title: `> ${c.name}`, hint: c.desc, icon: 'terminal', keys: (c.aliases ?? []).join(' '), run: () => go(`terminal/${c.name}`) })),
+      ...bookmarks.get().map((b) => ({ id: `b-${b.kind}-${b.id}`, title: b.title, hint: `Bookmark · ${b.kind}`, icon: 'star', keys: (b.tags ?? []).join(' '), run: () => openDossier(b) })),
+      ...recents.get().slice(0, 15).map((b) => ({ id: `r-${b.kind}-${b.id}`, title: b.title, hint: `Recent · ${b.kind}`, icon: 'clock', run: () => openDossier(b) })),
       ...notes.get().slice(0, 200).map((n) => ({ id: `n-${n.id}`, title: n.title || 'Untitled note', hint: 'Note', icon: 'note', keys: `${n.tags.join(' ')} ${n.body.slice(0, 200)}`, run: () => go(`field/notes`) })),
       ...waypoints.get().map((w) => ({ id: `w-${w.id}`, title: w.name, hint: 'Waypoint', icon: 'pin', keys: w.note ?? '', run: () => go('field/waypoints') })),
       ...graph.get().nodes.map((n) => ({ id: `g-${n.id}`, title: n.label, hint: `Graph · ${n.type}`, icon: 'graph', keys: n.tags.join(' '), run: () => go(`graph/${n.id}`) })),
@@ -182,7 +187,21 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
   }, [mods]);
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return items.filter((i) => !/^[nwg]-/.test(i.id)).slice(0, 40);
+    if (!t) return [...items.filter((i) => i.id.startsWith('r-')).slice(0, 4), ...items.filter((i) => !/^[nwgbr]-/.test(i.id))].slice(0, 40);
+    const extra: PItem[] = [];
+    // "> command" runs it in the console; arithmetic is answered in place.
+    if (q.trim().startsWith('>') && q.trim().length > 1) extra.push({ id: 'x-run', title: `Run “${q.trim().slice(1).trim()}” in the console`, hint: 'Console', icon: 'terminal', run: () => go(`terminal/${encodeURIComponent(q.trim().slice(1).trim())}`) });
+    if (/[\d)][\s]*[-+*/^%!]|\w\(/.test(q)) {
+      try {
+        const v = evaluate(q);
+        if (Number.isFinite(v)) {
+          const txt = String(Number.isInteger(v) ? v : +v.toPrecision(12));
+          extra.push({ id: 'x-calc', title: `= ${txt}`, hint: 'Calculator · Enter copies', icon: 'calc', run: () => void navigator.clipboard?.writeText(txt).then(() => toast(`Copied ${txt}`)) });
+        }
+      } catch {
+        /* not arithmetic */
+      }
+    }
     const words = t.split(/\s+/);
     return items
       .map((i) => {
@@ -193,7 +212,8 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
       .filter((x): x is { i: PItem; score: number } => !!x)
       .sort((a, b) => a.score - b.score)
       .slice(0, 40)
-      .map((x) => x.i);
+      .map((x) => x.i)
+      .reduce<PItem[]>((acc, i) => (acc.push(i), acc), extra);
   }, [q, items]);
   useEffect(() => setSel(0), [q]);
   useEffect(() => void listRef.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [sel]);
@@ -210,7 +230,7 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
           <input
             autoFocus
             value={q}
-            placeholder="Jump to a module, tool, command, note, waypoint…"
+            placeholder="Search screens, tools, your notes… or type 2+2, or > command"
             aria-label="Search commands"
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {

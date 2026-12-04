@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import './terminal.css';
-import { COMMANDS, complete, execute, routeIntent, type Io, type LineCls } from '../../core/commands';
+import { COMMANDS, complete, execute, find, routeIntent, type Io, type LineCls } from '../../core/commands';
 import '../../core/commands-extra';
 import { termHistory } from '../../core/userdata';
 import { useSettings } from '../../core/settings';
@@ -55,6 +55,7 @@ function Console({ initial }: { initial: string }) {
   const inp = useRef<HTMLInputElement>(null);
   const ran = useRef('');
   const sugg = val.trim() ? complete(val).slice(0, 6) : [];
+  const cur = val.trim() ? find(val.trim().split(/\s+/)[0]) : undefined;
 
   useEffect(() => {
     if (!greeted) {
@@ -118,6 +119,7 @@ function Console({ initial }: { initial: string }) {
         ))}
         {busy && <div className="ln dim">working…</div>}
       </div>
+      {cur && <div className="term-hint"><b>{cur.usage ?? cur.name}</b> — {cur.desc}</div>}
       <div className="term-sugg" aria-label="Suggestions">
         {(sugg.length ? sugg : QUICK).map((s) => (
           <button key={s} className="chip" onClick={() => (sugg.length ? (setVal(s + ' '), inp.current?.focus()) : submit(s))}>{s}</button>

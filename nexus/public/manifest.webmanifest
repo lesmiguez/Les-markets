@@ -18,6 +18,8 @@
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
+    { "name": "Briefing", "url": "./#/system", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "World", "url": "./#/intel", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Terminal", "url": "./#/terminal", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Field tools", "url": "./#/field", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Weather", "url": "./#/enviro", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
