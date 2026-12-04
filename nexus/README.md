@@ -22,7 +22,7 @@ Node 22 or newer.
 
 The workflow `.github/workflows/nexus-pages.yml` builds and publishes NEXUS.
 
-1. Merge this branch into `main`.
+1. Merge this branch into the repository's default branch (scheduled refreshes only run from the default branch).
 2. In the repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 3. Run the **nexus-pages** workflow from the Actions tab, or push a change under `nexus/`.
 4. The site appears at `https://<user>.github.io/<repository>/`.

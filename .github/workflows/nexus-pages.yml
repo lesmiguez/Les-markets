@@ -11,7 +11,7 @@ name: nexus-pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/les-markets-build-c9w04x', 'claude/nexus-cyberdeck-os-biguxs']
     paths: ['nexus/**', '.github/workflows/nexus-pages.yml']
   schedule:
     - cron: '23 11 * * 1-5'
