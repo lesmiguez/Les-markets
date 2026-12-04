@@ -78,7 +78,8 @@ function Sampler() {
 
   const start = () => { setSamples([]); setPhases(null); setFirst(null); setSkipped(0); setWhy(''); setRunning(true); };
   const st = useMemo(() => {
-    const good = samples.filter((s) => s.ms !== null).map((s) => s.ms!) ;
+    // The first request of a run pays for connection setup, so it is charted but left out of the figures.
+    const good = samples.slice(samples.length > 1 ? 1 : 0).filter((s) => s.ms !== null).map((s) => s.ms!);
     const sorted = [...good].sort((a, b) => a - b);
     const jitter = good.length > 1 ? good.slice(1).reduce((a, v, i) => a + Math.abs(v - good[i]), 0) / (good.length - 1) : null;
     return { n: samples.length, lost: samples.length - good.length, min: sorted[0] ?? null, med: pctile(sorted, 0.5), p95: pctile(sorted, 0.95), max: sorted[sorted.length - 1] ?? null, jitter };
@@ -124,7 +125,7 @@ function Sampler() {
               yFormat={(y) => `${y.toFixed(0)} ms`}
               ariaLabel="HTTPS round-trip time per sample"
             />
-            <div className="src">{target.label} · one request every {every} s · {running ? 'running' : 'stopped'}{skipped ? ` · ${skipped} samples skipped while the app was in the background (browsers pause timers there)` : ''}. {why}</div>
+            <div className="src">{target.label} · one request every {every} s · {running ? 'running' : 'stopped'} · first sample (connection setup) left out of the figures{skipped ? ` · ${skipped} samples skipped while the app was in the background (browsers pause timers there)` : ''}. {why}</div>
           </>
         )}
         {ph && (

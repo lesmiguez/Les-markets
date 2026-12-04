@@ -67,3 +67,7 @@
 .cm-can li { padding-left: 16px; position: relative; line-height: 1.4; }
 .cm-can li::before { content: '×'; position: absolute; left: 2px; color: var(--tx3); font-family: var(--f-mono); }
 .cm-can li.y::before { content: '✓'; color: var(--ok); }
+.cm-itu-cards { display: flex; flex-direction: column; }
+.cm-itu-cards button { display: flex; flex-direction: column; gap: 3px; padding: 10px; text-align: left; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); line-height: 1.4; color: var(--tx1); }
+.cm-bandlist { display: flex; flex-direction: column; gap: 10px; padding: 0 10px 10px; }
+.cm-bandlist > div { display: flex; flex-direction: column; gap: 3px; }

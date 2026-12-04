@@ -11,7 +11,7 @@ import { Formula, PointPicker, Result, SavedCalcs, hm, n, resolvePoint, type Poi
 const NM = 1.852;
 /** Shown on every aviation tool. */
 function NotForFlight() {
-  return <div className="wk-simtag warn">PLANNING AID — standard-atmosphere arithmetic. Not for flight planning or operational use; use the aircraft’s approved performance data.</div>;
+  return <div className="wk-simtag warn">PLANNING AID ONLY — not for flight planning or operational use. Use the aircraft’s approved performance data and an official weather briefing.</div>;
 }
 const fin = (v: number | null): v is number => v !== null && Number.isFinite(v);
 const hdg = (d: number) => String(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '0');

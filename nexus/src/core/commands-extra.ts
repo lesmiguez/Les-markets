@@ -416,3 +416,101 @@ def({
     io.print(`total paid ${money(pay * Y * 12)} · interest ${money(pay * Y * 12 - P)} · a model, not an offer`, 'dim');
   },
 });
+
+// ---- Workshop --------------------------------------------------------------------------
+import { parseSubnet } from './subnet';
+import { generatePassword, strength, decodeJwt, encodeText, decodeText } from './codec';
+import { pressureAltitudeFt, densityAltitudeFt, inHgToHpa, windComponents, gaugeForDrop, voltageDrop, awgLabel } from './engineering';
+def({
+  name: 'subnet', aliases: ['cidr'], usage: 'subnet <address/prefix>', desc: 'Work out a network: range, mask and how many devices fit (subnet 192.168.1.10/24)',
+  run(args, io) {
+    try {
+      const s = parseSubnet(args.join(' ')) as unknown as Record<string, unknown>;
+      rows(io, Object.entries(s).filter(([, v]) => ['string', 'number', 'bigint'].includes(typeof v)).map(([k, v]) => [k, String(v)]));
+    } catch (e) {
+      io.print((e as Error).message, 'warn');
+    }
+  },
+});
+def({
+  name: 'pw', aliases: ['password'], usage: 'pw [length]', desc: 'Make a random password on this device (pw 20). It is never sent anywhere.',
+  run([n], io) {
+    try {
+      const p = generatePassword({ length: n ? +n : 20, classes: ['lower', 'upper', 'digits', 'symbols'], noAmbiguous: true, requireEach: true });
+      io.print(p.value, 'ac');
+      io.print(`${Math.round(p.bits)} bits of randomness · ${strength(p.bits).label} · more options: Tools → Password`, 'dim');
+    } catch (e) {
+      io.print((e as Error).message, 'warn');
+    }
+  },
+});
+def({
+  name: 'jwt', usage: 'jwt <token>', desc: 'Show what is inside a JSON Web Token. The signature is NOT checked.',
+  run([t], io) {
+    try {
+      const j = decodeJwt(t ?? '');
+      io.print('[decoded only — signature not verified]', 'dim');
+      io.print(JSON.stringify(j.header, null, 1));
+      io.print(JSON.stringify(j.payload, null, 1));
+      if (j.expires) io.print(`expires ${new Date(j.expires).toISOString()}${j.expires < Date.now() ? ' — already expired' : ''}`, j.expires < Date.now() ? 'warn' : 'dim');
+    } catch (e) {
+      io.print((e as Error).message, 'warn');
+    }
+  },
+});
+for (const kind of ['rot13', 'morse', 'hex'] as const) {
+  def({
+    name: kind, usage: `${kind} [-d] <text>`, desc: `${kind === 'hex' ? 'Hex' : kind === 'morse' ? 'Morse code' : 'ROT13'}: encode text, or decode with -d`,
+    run(args, io) {
+      const dec = args[0] === '-d';
+      const t = (dec ? args.slice(1) : args).join(' ');
+      if (!t) return io.print(`usage: ${kind} hello   or   ${kind} -d <coded text>`, 'warn');
+      try {
+        io.print(dec ? decodeText(kind, t) : encodeText(kind, t), 'ac');
+      } catch (e) {
+        io.print((e as Error).message, 'warn');
+      }
+    },
+  });
+}
+def({
+  name: 'qr', usage: 'qr', desc: 'Open the QR code maker',
+  run(_, io) {
+    go('field/qr');
+    io.print('Opening Tools → QR maker.', 'dim');
+  },
+});
+def({
+  name: 'da', usage: 'da <elevation ft> <altimeter inHg> <temp °C>', desc: 'Density altitude from numbers you type (da 5000 30.12 28). A planning aid.',
+  run([e, a, t], io) {
+    const E = +e, A = +a, T = +t;
+    if (![E, A, T].every(Number.isFinite) || !(A > 20)) return io.print('usage: da 5000 30.12 28', 'warn');
+    const pa = pressureAltitudeFt(E, inHgToHpa(A));
+    const d = densityAltitudeFt(pa, T);
+    io.print(`density altitude ${Math.round(d.da).toLocaleString()} ft`, 'ac');
+    io.print(`pressure altitude ${Math.round(pa).toLocaleString()} ft · ${d.isaDev >= 0 ? '+' : ''}${d.isaDev.toFixed(1)} °C from standard · computed from your inputs, not measured`, 'dim');
+  },
+});
+def({
+  name: 'xwind', usage: 'xwind <runway> <wind from °> <kt>', desc: 'Headwind and crosswind for a runway (xwind 13 170 14)',
+  run([r, d, k], io) {
+    let R = +r;
+    const D = +d, K = +k;
+    if (![R, D, K].every(Number.isFinite)) return io.print('usage: xwind 13 170 14', 'warn');
+    if (R <= 36) R *= 10;
+    const w = windComponents(R, D, K);
+    io.print(`${w.headwind >= 0 ? 'headwind' : 'TAILWIND'} ${Math.abs(w.headwind).toFixed(0)} kt · crosswind ${Math.abs(w.crosswind).toFixed(0)} kt from the ${w.crosswind >= 0 ? 'right' : 'left'}`, w.headwind < 0 ? 'warn' : 'ac');
+  },
+});
+def({
+  name: 'awg', usage: 'awg <amps> <one-way feet> <volts> [max drop %]', desc: 'Smallest copper wire for a run (awg 20 15 12). Default limit: 3% drop.',
+  run([a, f, v, p], io) {
+    const A = +a, FT = +f, V = +v, P = p ? +p : 3;
+    if (!(A > 0) || !(FT > 0) || !(V > 0) || !(P > 0)) return io.print('usage: awg 20 15 12', 'warn');
+    const g = gaugeForDrop(A, FT * 0.3048, V, P);
+    if (g === null) return io.print('No wire in the table is big enough. Shorten the run or raise the voltage.', 'warn');
+    const d = voltageDrop(g, A, FT * 0.3048, V);
+    io.print(`${awgLabel(g)} AWG`, 'ac');
+    io.print(`drop ${d.drop.toFixed(2)} V (${d.percent.toFixed(1)}%) · ${d.loss.toFixed(1)} W lost as heat · a guide — follow your local electrical code`, 'dim');
+  },
+});

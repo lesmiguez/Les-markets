@@ -176,10 +176,10 @@ export function fmtFreq(mhz: number, dp?: number): string {
 }
 
 /** Radio lengths: metric always, with feet/inches alongside when the deck is set to imperial. */
-export function fmtLen(m: number, imperial: boolean): string {
-  const metric = m >= 1000 ? `${+(m / 1000).toPrecision(3)} km` : m >= 1 ? `${+m.toPrecision(3)} m` : m >= 0.01 ? `${+(m * 100).toPrecision(3)} cm` : `${+(m * 1000).toPrecision(3)} mm`;
+export function fmtLen(m: number, imperial: boolean, sig = 3): string {
+  const metric = m >= 1000 ? `${+(m / 1000).toPrecision(sig)} km` : m >= 1 ? `${+m.toPrecision(sig)} m` : m >= 0.01 ? `${+(m * 100).toPrecision(sig)} cm` : `${+(m * 1000).toPrecision(sig)} mm`;
   if (!imperial) return metric;
   const ft = m * 3.28084;
-  const imp = ft >= 5280 ? `${+(ft / 5280).toPrecision(3)} mi` : ft >= 3 ? `${+ft.toPrecision(3)} ft` : `${+(ft * 12).toPrecision(3)} in`;
+  const imp = ft >= 5280 ? `${+(ft / 5280).toPrecision(sig)} mi` : ft >= 3 ? `${+ft.toPrecision(sig)} ft` : `${+(ft * 12).toPrecision(sig)} in`;
   return `${metric} · ${imp}`;
 }

@@ -142,7 +142,7 @@ function Budget() {
               ['ERP (dipole reference)', watts(rp.erpW)],
               ['Free-space path loss', `${fx(fsplDb(f!, km))} dB`],
               ['Total path loss', `${fx(b.pathLossDb)} dB`],
-              ['Free-space range at 0 dB margin', imp ? `${(b.maxKm * KM_MI).toPrecision(3)} mi` : `${b.maxKm.toPrecision(3)} km`],
+              ['Free-space range at 0 dB margin', imp ? `${Math.round(b.maxKm * KM_MI).toLocaleString()} mi` : `${Math.round(b.maxKm).toLocaleString()} km`],
             ]} />
             <div className="src">Free-space model: the best case with a clear, unobstructed path. It ignores the horizon, ground reflection, terrain and buildings, which usually cost tens of dB near the ground — check the horizon calculator and add your own extra loss. A margin of 10–20 dB is the usual planning target.</div>
           </>
@@ -163,8 +163,9 @@ function MatchCalc() {
   if (mode === 'rl' && ok(rl) && rl! > 0) m = matchFromReturnLoss(rl!);
   if (mode === 'pwr' && ok(fw, rf) && fw! > 0 && rf! >= 0 && rf! < fw!) m = matchFromVswr(vswrFromPower(fw!, rf!));
   return (
-    <Panel title="SWR · return loss · mismatch" code="RF-04" className="m3 l4" actions={<Seg value={mode} onChange={setMode} options={[{ v: 'vswr', l: 'SWR' }, { v: 'rl', l: 'RL' }, { v: 'pwr', l: 'Watts' }]} label="Input type" />}>
+    <Panel title="SWR · return loss · mismatch" code="RF-04" className="m3 l4">
       <div className="col">
+        <Seg value={mode} onChange={setMode} options={[{ v: 'vswr', l: 'From SWR' }, { v: 'rl', l: 'Return loss' }, { v: 'pwr', l: 'Watts' }]} label="Input type" />
         <div className="cm-form">
           {mode === 'vswr' && <Field label="SWR (x : 1)"><NumInput value={v} onChange={setV} min={1} step={0.1} /></Field>}
           {mode === 'rl' && <Field label="Return loss, dB"><NumInput value={rl} onChange={setRl} min={0} /></Field>}
@@ -238,8 +239,9 @@ function Levels() {
   const pick = (m: typeof mode) => { setMode(m); setV(m === 'dbm' ? -73 : m === 'w' ? 5 : 50); };
   const dbm = !ok(v) ? null : mode === 'dbm' ? v! : mode === 'w' ? (v! > 0 ? wattsToDbm(v!) : null) : v! > 0 ? microvoltsToDbm(v!) : null;
   return (
-    <Panel title="dBm · watts · microvolts" code="RF-06" className="m3 l4" actions={<Seg value={mode} onChange={pick} options={[{ v: 'dbm', l: 'dBm' }, { v: 'w', l: 'W' }, { v: 'uv', l: 'µV' }]} label="Input unit" />}>
+    <Panel title="dBm · watts · microvolts" code="RF-06" className="m3 l4">
       <div className="col">
+        <Seg value={mode} onChange={pick} options={[{ v: 'dbm', l: 'dBm' }, { v: 'w', l: 'Watts' }, { v: 'uv', l: 'µV' }]} label="Input unit" />
         <div className="cm-form">
           <Field label={mode === 'dbm' ? 'Level, dBm' : mode === 'w' ? 'Power, W' : 'Voltage, µV (50 Ω)'}><NumInput value={v} onChange={setV} /></Field>
         </div>

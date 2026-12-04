@@ -86,7 +86,7 @@ export function SpectrumTab() {
   const lane = bp === 'n' ? 15 : 19;
   const top = 34, axis = 22;
   const H = top + SERVICES.length * lane + 16 + axis;
-  const padL = bp === 'n' ? 0 : 88;
+  const padL = bp === 'n' ? 0 : 108;
   const plotW = W - padL;
   const x = (mhz: number) => padL + ((Math.log10(mhz) - view[0]) / (view[1] - view[0])) * plotW;
 
@@ -281,6 +281,18 @@ export function SpectrumTab() {
         <Detail sel={sel} probe={probe} />
       </Panel>
       <Panel title="The eight ITU bands" code="COM-S3" className="m6 l12" flush>
+        {bp === 'n' ? (
+          <div className="cm-itu-cards">
+            {ITU_BANDS.map((b) => (
+              <button key={b.id} onClick={() => setView(clampView(Math.log10(b.from) - 0.05, Math.log10(b.to) + 0.05))}>
+                <span className="row between"><b className="ac mono">{b.id}</b><span className="mono dim">{fmtFreq(b.from)} – {fmtFreq(b.to)}</span></span>
+                <span className="mono faint">waves {fmtLen(wavelengthM(b.to), false, 2)} – {fmtLen(wavelengthM(b.from), false, 2)}</span>
+                <span>{b.propagation}</span>
+                <span className="faint">{b.typical}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
         <div className="scroll-x">
           <table className="tbl">
             <thead><tr><th>Band</th><th>Frequency</th><th>Wavelength</th><th>How it travels</th><th>Typical use</th></tr></thead>
@@ -289,7 +301,7 @@ export function SpectrumTab() {
                 <tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => setView(clampView(Math.log10(b.from) - 0.05, Math.log10(b.to) + 0.05))}>
                   <td className="ac">{b.id}</td>
                   <td>{fmtFreq(b.from)} – {fmtFreq(b.to)}</td>
-                  <td>{fmtLen(wavelengthM(b.to), false)} – {fmtLen(wavelengthM(b.from), false)}</td>
+                  <td>{fmtLen(wavelengthM(b.to), false, 2)} – {fmtLen(wavelengthM(b.from), false, 2)}</td>
                   <td className="cm-wrap">{b.propagation}</td>
                   <td className="cm-wrap">{b.typical}</td>
                 </tr>
@@ -297,6 +309,7 @@ export function SpectrumTab() {
             </tbody>
           </table>
         </div>
+        )}
         <div className="pad src">ITU band names are international definitions; the propagation notes are general physics, not predictions for today — see the Propagation tab for current conditions.</div>
       </Panel>
     </div>

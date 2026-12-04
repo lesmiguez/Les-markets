@@ -8,7 +8,7 @@ import { clock, dateShort, utcStamp } from '../../core/format';
 import { kpClass, spaceWx, xrayClass } from '../../sources/space';
 import { DRAP_IMAGES, outlook27, solarIndices } from '../../sources/signals';
 import { landRings } from '../../viz/world';
-import { Gate, Legend, LineChart, Panel, Seg, Src, Stat, useNow, useSize } from '../../ui';
+import { Gate, Legend, LineChart, Panel, Seg, Src, Stat, useBp, useNow, useSize } from '../../ui';
 
 const HF = [
   { band: '160 m', f: 1.9 }, { band: '80 m', f: 3.75 }, { band: '60 m', f: 5.36 }, { band: '40 m', f: 7.15 }, { band: '30 m', f: 10.12 },
@@ -89,6 +89,7 @@ function Bands() {
   const si = useSource(solarIndices);
   const { loc } = useLocation();
   const now = useNow(5 * 60000);
+  const bp = useBp();
   const f107 = si.data?.f107 ?? sw.data?.f107 ?? null;
   const hours = useMemo(() => {
     const h0 = Math.floor(now / 3600000) * 3600000;
@@ -109,6 +110,23 @@ function Bands() {
         <span className="tag warn">estimated from solar indices</span>
         <span className="src">Not a measurement or an official forecast — a rule-of-thumb read for {loc.name}.</span>
       </div>
+      {bp === 'n' ? (
+        <div className="cm-bandlist">
+          <div className="src">Each strip is the next 24 hours for long-distance contacts, starting {clock(hours[0])}.</div>
+          {HF.map((b) => {
+            const e = estimateBand(b.f, elevNow, f107, xr, kp);
+            return (
+              <div key={b.band}>
+                <div className="row between"><span><b>{b.band}</b> <span className="faint mono">{b.f} MHz</span></span><b className={COND[e.long].cls}>{COND[e.long].label}</b></div>
+                <div className="row between faint" style={{ fontSize: 'var(--fs-xs)' }}><span>{e.why}</span><span>regional: <span className={COND[e.local].cls}>{COND[e.local].label.toLowerCase()}</span></span></div>
+                <div className="cm-strip" role="img" aria-label={`${b.band} hourly estimate`}>
+                  {hours.map((t) => <i key={t} style={{ background: COND[estimateBand(b.f, sunPosition(t, loc.lat, loc.lon).altitude, f107, null, null).long].color }} />)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
       <div className="scroll-x">
         <table className="tbl cm-bands">
           <thead>
@@ -136,6 +154,7 @@ function Bands() {
           </tbody>
         </table>
       </div>
+      )}
       <div className="pad col" style={{ gap: 6 }}>
         <div className="cm-sp-key">{(Object.keys(COND) as Cond[]).map((c) => <span key={c}><i style={{ background: COND[c].color }} />{COND[c].label}</span>)}</div>
         <div className="src">
@@ -164,20 +183,20 @@ function GreyLine() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const p = palette();
     const X = (lon: number) => ((lon + 180) / 360) * W, Y = (lat: number) => ((90 - lat) / 180) * H;
-    g.fillStyle = p.bg0; g.fillRect(0, 0, W, H);
-    g.fillStyle = p.bg3; g.beginPath();
+    g.fillStyle = p.bg2; g.fillRect(0, 0, W, H);
+    g.fillStyle = p.tx3; g.beginPath();
     for (const r of landRings) { r.forEach(([lo, la], i) => (i ? g.lineTo(X(lo), Y(la)) : g.moveTo(X(lo), Y(la)))); g.closePath(); }
     g.fill();
     // Shade by sun altitude on a 2° grid.
-    const d = (sub.lat * Math.PI) / 180, step = 2, cw = (step / 360) * W + 0.6, ch = (step / 180) * H + 0.6;
+    const d = (sub.lat * Math.PI) / 180, step = 1, cw = (step / 360) * W + 0.6, ch = (step / 180) * H + 0.6;
     for (let la = -90; la < 90; la += step) {
       const ph = ((la + step / 2) * Math.PI) / 180;
       for (let lo = -180; lo < 180; lo += step) {
         const hA = ((lo + step / 2 - sub.lon) * Math.PI) / 180;
         const alt = (Math.asin(Math.sin(ph) * Math.sin(d) + Math.cos(ph) * Math.cos(d) * Math.cos(hA)) * 180) / Math.PI;
         if (alt > 6) continue;
-        if (alt > -6) { g.globalAlpha = 0.34; g.fillStyle = p.warn; }
-        else { g.globalAlpha = alt > -12 ? 0.45 : 0.68; g.fillStyle = '#000'; }
+        if (alt > -6) { g.globalAlpha = 0.42; g.fillStyle = p.warn; }
+        else { g.globalAlpha = alt > -12 ? 0.5 : 0.78; g.fillStyle = p.bg0; }
         g.fillRect(X(lo), Y(la + step), cw, ch);
       }
     }
