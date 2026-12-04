@@ -281,3 +281,4 @@ td.wk-cmprow { display: flex; align-items: center; gap: 2px; min-height: 39px; c
 td.wk-cmprow .trunc { flex: 1; min-width: 0; }
 .wk-cmp td.lo .inp { border-color: var(--blue); box-shadow: inset 3px 0 0 var(--blue); }
 .wk-cmp td.hi .inp { border-color: var(--warn); box-shadow: inset 3px 0 0 var(--warn); }
+.wk-longres .fld-result .v { white-space: normal; overflow-wrap: anywhere; font-size: 17px; }

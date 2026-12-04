@@ -262,7 +262,7 @@ export function regimeReadings(snap: MarketSnapshot): Reading[] {
   if (hy.length > 120) {
     const v = hy.at(-1)!;
     const p = (hy.filter((x) => x <= v).length / hy.length) * 100;
-    out.push({ area: 'Credit', state: p > 85 ? 'Stressed' : p > 60 ? 'Widening' : 'Calm', tone: p > 85 ? 'crit' : p > 60 ? 'warn' : 'ok', evidence: `High-yield spread ${f(v, 2)}% — ${f(p, 0)}th percentile of the last ${hy.length} sessions`, rule: 'Percentile of the ICE BofA high-yield spread within the snapshot window: > 85 stressed, > 60 widening, otherwise calm.' });
+    out.push({ area: 'Credit', state: p > 85 ? 'Wide for this window' : p > 60 ? 'Above typical' : 'Calm', tone: p > 85 ? 'warn' : p > 60 ? 'warn' : 'ok', evidence: `High-yield spread ${f(v, 2)}% — ${f(p, 0)}th percentile of the last ${hy.length} sessions`, rule: 'Percentile of the ICE BofA high-yield spread within the snapshot window: above 85 is wide for this window, above 60 above typical, otherwise calm. It is relative to the last two years only, not to history.' });
   }
   const bs = S.WALCL?.obs ?? [];
   if (bs.length > 14) {

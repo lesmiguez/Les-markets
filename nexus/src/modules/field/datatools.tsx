@@ -82,10 +82,10 @@ export function SubnetCalc() {
           {r.err && <div className="note warn">{r.err}</div>}
           {sn && (
             <>
-              <Result rows={[
+              <div className="wk-longres"><Result rows={[
                 { label: 'Network', value: `${sn.network}/${sn.prefix}`, tone: 'ac', sub: sn.scope },
                 { label: sn.family === 4 ? 'Usable hosts' : 'Addresses', value: big(sn.hosts), sub: sn.family === 4 ? `${big(sn.size)} addresses in block` : `/${sn.prefix} prefix` },
-              ]} />
+              ]} /></div>
               <BitMap sn={sn} />
               <CopyRows rows={[
                 { label: 'Network', value: `${sn.network}/${sn.prefix}` },

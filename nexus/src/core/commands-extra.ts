@@ -359,3 +359,46 @@ def({
     rows(io, Object.entries(st).map(([k, v]) => [(SEARCH_KIND_LABEL as Record<string, string>)[k] ?? k, v]));
   },
 });
+
+// ---- Sky -----------------------------------------------------------------------------
+import { BODIES, bodyState, riseTransitSet, compass16 } from './planets';
+import { aurora, auroraAt } from '../sources/sky';
+def({
+  name: 'sky', aliases: ['planets'], usage: 'sky [all]', desc: 'Sun, Moon and planets: where they are in your sky right now',
+  args: () => ['all'],
+  run([all], io) {
+    const l = getActiveLocation(), t = Date.now();
+    const list = BODIES.map((b) => bodyState(b.id, t, l.lat, l.lon)).filter((b) => all === 'all' || b.alt > 0).sort((a, b) => b.alt - a.alt);
+    io.print('Computed on this device for your position.', 'dim');
+    if (!list.length) return io.print('Nothing in this list is above the horizon right now. Try "sky all".', 'dim');
+    rows(io, [['BODY', 'DIRECTION', 'HEIGHT', 'BRIGHTNESS'], ...list.map((b) => [b.name, `${compass16(b.az)} ${Math.round(b.az)}°`, `${b.alt.toFixed(0)}°${b.alt < 0 ? ' (below)' : ''}`, `mag ${b.mag.toFixed(1)}`])]);
+  },
+});
+def({
+  name: 'planet', usage: 'planet <name>', desc: 'One body in detail: position, rise and set, distance',
+  args: () => BODIES.map((b) => b.id),
+  run([name], io) {
+    const info = BODIES.find((b) => b.id === name?.toLowerCase() || b.name.toLowerCase() === name?.toLowerCase());
+    if (!info) return io.print(`Bodies: ${BODIES.map((b) => b.id).join(', ')}`, 'warn');
+    const l = getActiveLocation(), t = Date.now();
+    const b = bodyState(info.id, t, l.lat, l.lon);
+    const r = riseTransitSet(info.id, t, l.lat, l.lon);
+    io.print(b.name.toUpperCase(), 'head');
+    io.print(`${b.alt > 0 ? 'Up' : 'Down'} now: ${compass16(b.az)} (${Math.round(b.az)}°), ${b.alt.toFixed(1)}° ${b.alt > 0 ? 'above' : 'below'} the horizon · magnitude ${b.mag.toFixed(1)}`);
+    io.print(r.alwaysUp ? 'Does not set in the next 24 h' : r.alwaysDown ? 'Does not rise in the next 24 h' : `rises ${r.rise ? F.clock(r.rise) : '—'} · highest ${F.clock(r.transit)} at ${r.transitAlt.toFixed(0)}° · sets ${r.set ? F.clock(r.set) : '—'}`);
+    if (info.id !== 'sun') io.print(`${Math.round(b.elongation)}° from the Sun · light takes ${b.lightSec < 120 ? `${b.lightSec.toFixed(1)} s` : `${(b.lightSec / 60).toFixed(1)} min`} to arrive`, 'dim');
+    io.print('Computed on this device (approximate elements).', 'dim');
+  },
+});
+def({
+  name: 'aurora', desc: 'Chance of northern or southern lights overhead, from the NOAA forecast',
+  async run(_, io) {
+    const st = await aurora.ensure();
+    if (!st.data) return io.print(`Aurora forecast unavailable: ${st.error ?? 'no data'}`, 'crit');
+    const l = getActiveLocation();
+    const p = auroraAt(st.data, l.lat, l.lon);
+    io.print('[NOAA SWPC OVATION — short-term forecast]', 'dim');
+    io.print(`${Math.round(p)}% probability of visible aurora overhead at your position.`, p >= 30 ? 'ok' : p >= 10 ? 'warn' : '');
+    io.print(p < 5 ? 'Not expected where you are. It also has to be dark and clear.' : 'Possible if the sky is dark and clear. Look toward the pole.', 'dim');
+  },
+});

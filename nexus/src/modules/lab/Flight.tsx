@@ -44,7 +44,7 @@ export default function Flight() {
 
   const polar = useMemo(() => {
     const vs2: number[] = [], sink: number[] = [];
-    for (let v = vs; v <= vs * 3.6; v += vs / 60) { vs2.push(v); sink.push(-F.sinkRate(a, v, air.rho)); }
+    for (let v = vs; v <= vs * 2.8; v += vs / 60) { vs2.push(v); sink.push(-F.sinkRate(a, v, air.rho)); }
     return { v: vs2, sink };
   }, [a, air.rho, vs]);
 
@@ -86,6 +86,21 @@ export default function Flight() {
       ctx.beginPath(); ctx.moveTo(wx - 34 - 10 * dir, wy); ctx.lineTo(wx - 34 + 10 * dir, wy); ctx.lineTo(wx - 34 + 5 * dir, wy - 4); ctx.moveTo(wx - 34 + 10 * dir, wy); ctx.lineTo(wx - 34 + 5 * dir, wy + 4); ctx.stroke();
     }
     label(ctx, 'FLIGHT PATH · dashed: best glide in still air', padL, 12, c.tx2, 'left', 9);
+    // Inset: the first few phugoid cycles, magnified, when the release speed is off trim
+    if (Math.abs(p.launch - 1) > 0.02 && pw > 250) {
+      const tEnd = Math.min(traj.T, 6 * F.phugoidPeriod(vTrim));
+      const nI = Math.max(2, traj.t.findIndex((t) => t >= tEnd) + 1 || traj.t.length);
+      const ts = traj.t.slice(0, nI), hs = traj.h.slice(0, nI);
+      const iw = Math.min(250, pw * 0.42), ih = Math.min(96, ph * 0.5), ix = q.x0 + q.w - iw - 8, iy = q.y0 + (p.wind ? 26 : 8);
+      ctx.fillStyle = alpha(c.bg1, 0.92);
+      ctx.fillRect(ix - 30, iy, iw + 34, ih + 16);
+      const lo = Math.min(...hs), hiH = Math.max(...hs);
+      const z = plot(ix, iy + 12, iw, ih - 12, [0, tEnd], [lo - (hiH - lo) * 0.08, hiH + (hiH - lo) * 0.08 + 1]);
+      axes(ctx, z, { xt: 3, yt: 2, yf: (v) => v.toFixed(0), xf: (v) => `${v}s` });
+      path(ctx, z, ts, hs, c.ac, 1.5);
+      if (traj.t[idx] <= tEnd) { ctx.fillStyle = c.tx0; ctx.beginPath(); ctx.arc(z.x(traj.t[idx]), z.y(traj.h[idx]), 3, 0, 7); ctx.fill(); }
+      label(ctx, 'PHUGOID · first cycles, altitude m', ix, iy + 5, c.tx1, 'left', 9);
+    }
     // ---------- glide polar ----------
     const t2 = top + ph + 42, h2 = h - t2 - 24;
     if (h2 > 44) {
@@ -101,14 +116,14 @@ export default function Flight() {
       const slope = sy / (stf.v - p.wind);
       ctx.beginPath(); ctx.moveTo(r.x(p.wind), r.y(0)); ctx.lineTo(r.x(vmax), r.y(slope * (vmax - p.wind))); ctx.stroke();
       ctx.restore();
-      const dot = (v: number, color: string, text: string, dy: number) => {
+      const dot = (v: number, color: string, text: string, dy: number, left = false) => {
         const y = -F.sinkRate(a, v, air.rho);
         if (v > vmax || y < smin) return;
         ctx.fillStyle = color;
         ctx.beginPath(); ctx.arc(r.x(v), r.y(y), 3.5, 0, 7); ctx.fill();
-        label(ctx, text, Math.min(r.x0 + r.w - 30, r.x(v) + 6), r.y(y) + dy, color, 'left', 9);
+        label(ctx, text, left ? r.x(v) - 6 : Math.min(r.x0 + r.w - 30, r.x(v) + 6), r.y(y) + dy, color, left ? 'right' : 'left', 9);
       };
-      dot(ms.v, c.blue, 'MIN SINK', -9);
+      dot(ms.v, c.blue, 'MIN SINK', 12, true);
       dot(stf.v, c.ok, 'GOES FURTHEST', 11);
       dot(vTrim, c.ac, 'YOUR TRIM', -9);
       // Stall boundary
