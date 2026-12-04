@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MODULES, moduleById, FIELD_TOOLS, type ModuleDef } from './core/registry';
 import { go, useRoute } from './core/router';
 import { useSettings, patchSettings, applyAppearance, type ThemeId } from './core/settings';
@@ -11,6 +11,9 @@ import { useLink } from './sources/net';
 import { Icon, Sheet, Toasts, useBp, useNow, toast } from './ui';
 import { GUIDE, BASICS, guide } from './core/guide';
 import { useStore } from './core/store';
+import { logActivity } from './core/activity';
+
+const Dossier = lazy(() => import('./dossier'));
 
 export function enabledModules(mods: Record<string, boolean>): ModuleDef[] {
   return MODULES.filter((m) => m.core || mods[m.id] !== false);
@@ -320,6 +323,7 @@ export default function App() {
   }, [route.module, mods]);
   useEffect(() => {
     document.title = `NEXUS · ${mod.short}`;
+    logActivity('nav', mod.id, `Opened ${mod.label}`);
   }, [mod]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -357,6 +361,7 @@ export default function App() {
       {palette && <Palette mods={mods} onClose={() => setPalette(false)} />}
       {help && <Help mod={mod} mods={mods} onClose={() => setHelp(false)} />}
       {!g.welcomed && !help && <Welcome onClose={() => undefined} onHelp={() => setHelp(true)} />}
+      <Suspense fallback={null}><Dossier /></Suspense>
       <Toasts />
     </div>
   );

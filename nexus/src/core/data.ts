@@ -1,3 +1,4 @@
+import { logActivity } from './activity';
 import { useEffect, useSyncExternalStore } from 'react';
 import { idbGet, idbSet } from './store';
 import { settings, type Settings } from './settings';
@@ -157,9 +158,11 @@ export function defineSource<T>(def: SourceDef<T>): Source<T> {
     emit({ status: 'loading', lastAttempt: Date.now() });
     abort = new AbortController();
     try {
+      const t0 = Date.now();
       const data = await def.load({ signal: abort.signal, loc: getActiveLocation(), settings: settings.get() });
       if (variantOf(def) !== v) return state;
       const t = Date.now();
+      logActivity('fetch', def.id, `${def.label} — ${def.provider}`, { ms: t - t0 });
       emit({ data, status: 'ok', error: undefined, updatedAt: t, cached: false, failures: 0, nextRetry: 0 });
       void idbSet(cacheKey(v), { t, d: data });
     } catch (e: any) {
@@ -170,6 +173,7 @@ export function defineSource<T>(def: SourceDef<T>): Source<T> {
         const failures = state.failures + 1;
         const wait = e instanceof HttpError && e.retryAfter ? e.retryAfter : Math.min(30_000 * 2 ** (failures - 1), 15 * 60_000);
         emit({ status: 'error', error: String(e?.message ?? e), failures, nextRetry: Date.now() + wait });
+        logActivity('error', def.id, `${def.label}: ${String(e?.message ?? e)} (retry in ${Math.round(wait / 1000)} s)`);
       }
     }
     return state;

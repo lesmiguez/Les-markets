@@ -20,7 +20,9 @@ export const MODULES: ModuleDef[] = [
   { id: 'finance', label: 'Financial Intelligence', short: 'Markets', code: 'FIN', icon: 'finance', blurb: 'Rates, indices, crypto', view: lazy(() => import('../modules/finance')) },
   { id: 'comms', label: 'Communications & Network', short: 'Network', code: 'COM', icon: 'comms', blurb: 'Link diagnostics, radio', view: lazy(() => import('../modules/comms')) },
   { id: 'field', label: 'Field Operations', short: 'Tools', code: 'FLD', icon: 'field', blurb: 'Navigation and calculators', view: lazy(() => import('../modules/field')) },
-  { id: 'graph', label: 'Intelligence Network', short: 'Graph', code: 'PIN', icon: 'graph', blurb: 'Knowledge graph', view: lazy(() => import('../modules/graph')) },
+  { id: 'graph', label: 'Knowledge System', short: 'Knowledge', code: 'PIN', icon: 'graph', blurb: 'Graph, notebooks, bookmarks, search', view: lazy(() => import('../modules/graph')) },
+  { id: 'lab', label: 'Simulation Laboratory', short: 'Lab', code: 'SIM', icon: 'cpu', blurb: 'Interactive simulations', view: lazy(() => import('../modules/lab')) },
+  { id: 'system', label: 'System', short: 'System', code: 'SYS', icon: 'eye', blurb: 'Activity, briefing, health', view: lazy(() => import('../modules/system')) },
   { id: 'terminal', label: 'Terminal', short: 'Console', code: 'TRM', icon: 'terminal', blurb: 'Command console', view: lazy(() => import('../modules/terminal')) },
   { id: 'settings', label: 'Configuration', short: 'Settings', code: 'CFG', icon: 'settings', blurb: 'Themes, data, backup', core: true, view: lazy(() => import('../modules/settings')) },
 ];
