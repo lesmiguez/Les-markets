@@ -1,5 +1,5 @@
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MODULES, moduleById, FIELD_TOOLS, type ModuleDef } from './core/registry';
+import { MODULES, moduleById, FIELD_TOOLS, SCREENS, type ModuleDef } from './core/registry';
 import { go, useRoute } from './core/router';
 import { useSettings, patchSettings, applyAppearance, type ThemeId } from './core/settings';
 import { useHealth, refreshAll, isStale } from './core/data';
@@ -173,6 +173,7 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
     const themes: ThemeId[] = ['obsidian', 'phantom', 'signal'];
     const out: PItem[] = [
       ...mods.map((m) => ({ id: `m-${m.id}`, title: m.label, hint: 'Module', icon: m.icon, keys: `${m.short} ${m.blurb}`, run: () => go(m.id) })),
+      ...SCREENS.filter((x) => mods.some((m) => m.id === x.route.split('/')[0])).map((x) => ({ id: `v-${x.route}`, title: x.label, hint: 'Screen', icon: x.icon, keys: x.keys, run: () => go(x.route) })),
       ...FIELD_TOOLS.map((t) => ({ id: `t-${t.id}`, title: t.label, hint: 'Field tool', icon: t.icon, keys: t.group, run: () => go(`field/${t.id}`) })),
       { id: 'a-refresh', title: 'Refresh all data', hint: 'Action', icon: 'refresh', run: () => void refreshAll().then((r) => toast(`${r.filter((x) => x.status !== 'error').length}/${r.length} sources refreshed`)) },
       { id: 'a-gps', title: 'Use device position (GPS)', hint: 'Action', icon: 'locate', run: () => (patchSettings({ activeLocation: 'gps' }), startGps()) },

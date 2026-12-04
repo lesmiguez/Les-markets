@@ -23,8 +23,8 @@ export interface AuroraGrid {
 }
 
 export const aurora = defineSource<AuroraGrid>({
-  id: 'swpc-ovation',
-  label: 'Aurora forecast (OVATION)',
+  id: 'swpc-ovation-globe',
+  label: 'Aurora overlay for the globe (OVATION)',
   provider: 'NOAA Space Weather Prediction Center',
   home: 'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast',
   group: 'space',

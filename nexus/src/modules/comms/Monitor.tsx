@@ -79,10 +79,11 @@ function Sampler() {
   const start = () => { setSamples([]); setPhases(null); setFirst(null); setSkipped(0); setWhy(''); setRunning(true); };
   const st = useMemo(() => {
     // The first request of a run pays for connection setup, so it is charted but left out of the figures.
-    const good = samples.slice(samples.length > 1 ? 1 : 0).filter((s) => s.ms !== null).map((s) => s.ms!);
+    const base = samples.slice(samples.length > 1 ? 1 : 0);
+    const good = base.filter((s) => s.ms !== null).map((s) => s.ms!);
     const sorted = [...good].sort((a, b) => a - b);
     const jitter = good.length > 1 ? good.slice(1).reduce((a, v, i) => a + Math.abs(v - good[i]), 0) / (good.length - 1) : null;
-    return { n: samples.length, lost: samples.length - good.length, min: sorted[0] ?? null, med: pctile(sorted, 0.5), p95: pctile(sorted, 0.95), max: sorted[sorted.length - 1] ?? null, jitter };
+    return { n: base.length, lost: base.length - good.length, min: sorted[0] ?? null, med: pctile(sorted, 0.5), p95: pctile(sorted, 0.95), max: sorted[sorted.length - 1] ?? null, jitter };
   }, [samples]);
   const lossPct = st.n ? (st.lost / st.n) * 100 : 0;
   const top = st.max ?? 100;
