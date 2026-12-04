@@ -173,7 +173,7 @@ export function defineSource<T>(def: SourceDef<T>): Source<T> {
         const failures = state.failures + 1;
         const wait = e instanceof HttpError && e.retryAfter ? e.retryAfter : Math.min(30_000 * 2 ** (failures - 1), 15 * 60_000);
         emit({ status: 'error', error: String(e?.message ?? e), failures, nextRetry: Date.now() + wait });
-        logActivity('error', def.id, `${def.label}: ${String(e?.message ?? e)} (retry in ${Math.round(wait / 1000)} s)`);
+        logActivity('error', def.id, `${def.label}: ${String(e?.message ?? e)} (next try in ${wait >= 3600_000 ? `${(wait / 3600_000).toFixed(1)} h` : wait >= 60_000 ? `${Math.round(wait / 60_000)} min` : `${Math.round(wait / 1000)} s`})`);
       }
     }
     return state;

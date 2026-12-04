@@ -82,6 +82,15 @@ export const GUIDE: Record<string, GuideEntry> = {
       'The six shapes you see at first are examples. Clear them from the ⋯ menu when you are ready.',
     ],
   },
+  system: {
+    what: 'The control room: a plain-words briefing of what matters right now, plus a live record of what NEXUS itself is doing.',
+    tips: [
+      '"Briefing" lists what is worth knowing, most important first. Tap a line to open that topic.',
+      'Tap "Mark as read". Next time, NEXUS tells you what changed since then.',
+      '"Activity" shows every real request the app makes, as it happens.',
+      '"Device" shows what your phone and browser can do, and how much space NEXUS uses.',
+    ],
+  },
   terminal: {
     what: 'A text box for quick answers. Type a word like "weather" and press Enter.',
     tips: [

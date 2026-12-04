@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import './terminal.css';
 import { COMMANDS, complete, execute, routeIntent, type Io, type LineCls } from '../../core/commands';
+import '../../core/commands-extra';
 import { termHistory } from '../../core/userdata';
 import { useSettings } from '../../core/settings';
 import { getActiveLocation } from '../../core/location';

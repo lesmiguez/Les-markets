@@ -454,12 +454,22 @@ export function find(name: string): Command | undefined {
   return cmds.find((c) => c.name === n || c.aliases?.includes(n));
 }
 
-export async function execute(line: string, io: Io): Promise<void> {
-  const parts = line.trim().split(/\s+/).filter(Boolean);
+/** Set by commands-extra: user aliases and near-miss suggestions. */
+export const hooks: { expand: (line: string) => string; suggest: (name: string) => string | null } = { expand: (l) => l, suggest: () => null };
+
+export async function execute(line: string, io: Io, depth = 0): Promise<void> {
+  // "a ; b" runs commands in sequence.
+  const chain = line.split(/\s*;\s*/).filter(Boolean);
+  if (chain.length > 1 && depth === 0) {
+    for (const part of chain) await execute(part, io, 1);
+    return;
+  }
+  const parts = hooks.expand(line.trim()).split(/\s+/).filter(Boolean);
   if (!parts.length) return;
   const c = find(parts[0]);
   if (!c) {
-    io.print(`Unknown command: ${parts[0]} — type "help"`, 'crit');
+    const near = hooks.suggest(parts[0]);
+    io.print(`Unknown command: ${parts[0]}${near ? ` — did you mean "${near}"?` : ''} — type "help"`, 'crit');
     return;
   }
   try {

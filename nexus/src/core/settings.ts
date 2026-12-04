@@ -48,6 +48,8 @@ export interface Settings {
 }
 
 export const HOME_MODULES: { id: string; label: string }[] = [
+  { id: 'briefing', label: 'Briefing' },
+  { id: 'launcher', label: 'Screens' },
   { id: 'radar', label: 'Proximity radar' },
   { id: 'priority', label: 'Priority indicators' },
   { id: 'position', label: 'Position & link' },
@@ -91,7 +93,9 @@ export const settings = createStore<Settings>('settings', DEFAULT_SETTINGS, {
     const s = { ...initial, ...saved, notify: { ...initial.notify, ...saved.notify }, keys: { ...initial.keys, ...saved.keys } } as Settings;
     // New home modules introduced by an update are appended, not lost.
     const known = new Set(s.home.map((h) => h.id));
-    for (const m of HOME_MODULES) if (!known.has(m.id)) s.home.push({ id: m.id, on: true });
+    HOME_MODULES.forEach((m, i) => {
+      if (!known.has(m.id)) s.home.splice(Math.min(i, s.home.length), 0, { id: m.id, on: true });
+    });
     s.home = s.home.filter((h) => HOME_MODULES.some((m) => m.id === h.id));
     if (!s.locations?.length) s.locations = initial.locations;
     return s;

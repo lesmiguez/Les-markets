@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import './command.css';
+import '../system/system.css';
+import { useBriefing } from '../system/useBriefing';
+import { BriefLine } from '../system/BriefLine';
+import { MODULES } from '../../core/registry';
 import { useSource, useHealth, freshness, refreshAll, type Live } from '../../core/data';
 import { useSettings, patchSettings, HOME_MODULES } from '../../core/settings';
 import { useLocation, startGps } from '../../core/location';
@@ -15,7 +19,7 @@ import { spaceWx, satVisual, launches, ISS_ID, xrayClass, kpClass } from '../../
 import { quakes, eonet, newsWorld, techNews, quakeEvent, naturalEvent, alertEvent, articleEvent, storyEvent, CATS, type IntelEvent } from '../../sources/intel';
 import { snapshot, crypto, latest, usSession, sentiment } from '../../sources/finance';
 import { useLink, publicIp } from '../../sources/net';
-import { Panel, Gate, Stat, Icon, Sheet, Toggle, Spark, Src, Empty, useNow, useBp } from '../../ui';
+import { Panel, Gate, Stat, Icon, Sheet, Toggle, Spark, Src, Empty, useNow, useBp, toast } from '../../ui';
 import { Radar, type Contact } from './Radar';
 import { INDICATORS, indicatorById, type Ctx, type Need } from './indicators';
 
@@ -94,8 +98,48 @@ function PriorityEditor({ onClose }: { onClose: () => void }) {
 }
 
 const SPAN: Record<string, string> = {
+  briefing: 'm6 l7', launcher: 'm6 l5',
   radar: 'm6 l5 hero', priority: 'm6 l7', position: 'm3 l3', weather: 'm3 l4', alerts: 'm6 l4', intel: 'm6 l4', markets: 'm3 l4', space: 'm3 l4', health: 'm6 l8', tools: 'm6 l4',
 };
+
+function BriefPanel() {
+  const b = useBriefing();
+  const top = b.items.filter((x) => x.level > 0).slice(0, 5);
+  const rest = b.items.filter((x) => x.level === 0 && (x.id === 'wx-now' || x.id === 'session' || x.id === 'sun')).slice(0, Math.max(0, 4 - top.length));
+  return (
+    <Panel title="Briefing" code="BRF" of={b.feeds} flush>
+      <div style={{ padding: '10px 10px 8px' }}>
+        <div className={`brief-head ${['', 'blue', 'warn', 'crit'][b.head.level]}`}>
+          <b>{b.head.text}</b>
+          <span>{b.loaded} of {b.feeds.length} feeds in · fixed rules, no AI</span>
+        </div>
+      </div>
+      <div className="brief-list">{[...top, ...rest].map((it) => <BriefLine key={it.id} it={it} />)}</div>
+      <div className="row" style={{ padding: '8px 10px', gap: 6 }}>
+        <button className="btn sm pri" onClick={() => go('system')}>Full briefing</button>
+        <button className="btn sm" onClick={() => (b.markRead(), toast('Marked as read'))}>Mark as read</button>
+      </div>
+    </Panel>
+  );
+}
+
+function Launcher() {
+  const s = useSettings();
+  const mods = MODULES.filter((m) => m.id !== 'command' && (m.core || s.modules[m.id] !== false));
+  return (
+    <Panel title="Screens" code="NAV">
+      <div className="launch">
+        {mods.map((m) => (
+          <button key={m.id} onClick={() => go(m.id)}>
+            <Icon name={m.icon} size={18} />
+            <b>{m.short}</b>
+            <span>{m.blurb}</span>
+          </button>
+        ))}
+      </div>
+    </Panel>
+  );
+}
 
 export default function Command({ sub }: { sub: string }) {
   const s = useSettings();
@@ -171,6 +215,8 @@ export default function Command({ sub }: { sub: string }) {
   }, [al.data, sw.data, qk.data]);
 
   const panels: Record<string, () => ReactNode> = {
+    briefing: () => <BriefPanel />,
+    launcher: () => <Launcher />,
     radar: () => (
       <Panel title="Proximity radar" code="RDR" of={[qk, eo, na]} expandable>
         <Radar contacts={contacts} lat={loc.lat} lon={loc.lon} hidden={hidden} onToggle={(k) => setHidden((h) => (h.includes(k) ? h.filter((x) => x !== k) : [...h, k]))} />

@@ -1,0 +1,26 @@
+.brief-head { display: flex; flex-direction: column; gap: 4px; padding-left: 10px; border-left: 3px solid var(--ok); }
+.brief-head b { font: 600 20px / 1.2 var(--f-ui); color: var(--tx0); letter-spacing: 0.01em; }
+.brief-head span { font: 400 var(--fs-xs) / 1.4 var(--f-mono); color: var(--tx2); }
+.brief-head.blue { border-color: var(--blue); } .brief-head.warn { border-color: var(--warn); } .brief-head.crit { border-color: var(--crit); }
+.brief-list { display: flex; flex-direction: column; }
+.brief-li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px 9px 0; text-align: left; border-bottom: 1px solid var(--line); width: 100%; }
+.brief-li:last-child { border-bottom: 0; }
+.brief-li:hover { background: var(--bg2); }
+.brief-li .bar { flex: none; width: 3px; align-self: stretch; background: var(--line3); }
+.brief-li .bar.blue { background: var(--blue); } .brief-li .bar.warn { background: var(--warn); } .brief-li .bar.crit { background: var(--crit); }
+.brief-li .tx { display: block; font: 400 14px / 1.4 var(--f-ui); color: var(--tx0); }
+.brief-li.l0 .tx { color: var(--tx1); }
+.brief-li .basis { display: block; margin-top: 3px; font: 400 var(--fs-xs) / 1.4 var(--f-mono); color: var(--tx2); }
+.brief-li .tag { flex: none; margin-top: 1px; }
+.pulse { border: 1px solid var(--line); background: var(--bg0); }
+.log { max-height: 60vh; overflow-y: auto; font: 400 12px / 1.45 var(--f-mono); }
+.log-li { display: flex; align-items: baseline; gap: 8px; padding: 4px 10px; border-top: 1px solid var(--line); color: var(--tx1); }
+.log-li .dot { flex: none; transform: translateY(-1px); }
+.dot.vio { background: var(--vio); } .dot.tx2 { background: var(--tx2); } .dot.ac { background: var(--ac); } .dot.blue { background: var(--blue); }
+.bars { display: flex; flex-direction: column; gap: 5px; margin-top: 12px; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; font: 400 var(--fs-xs) / 1.2 var(--f-mono); color: var(--tx2); }
+.bar-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-row i { height: 4px; background: var(--bg3, var(--line)); }
+.bar-row b { display: block; height: 100%; background: var(--ac); }
+.sys .m { font: 400 var(--fs-xs) / 1.4 var(--f-mono); color: var(--tx2); }
+.sys .t { font-size: var(--fs); color: var(--tx0); }
