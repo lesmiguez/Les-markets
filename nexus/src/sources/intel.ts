@@ -340,7 +340,7 @@ export const outages = defineSource<Outage[]>({
 
 // ── Normalisation ────────────────────────────────────────────
 
-const MARINE = /marine|gale|small craft|hurricane force|storm warning|tsunami|surf|rip current|coastal flood|seas|lakeshore|low water|freezing spray|storm surge|tropical/i;
+const MARINE = /marine|gale|small craft|hurricane force wind|^storm (warning|watch)|tsunami|surf|rip current|coastal flood|hazardous seas|lakeshore|low water|freezing spray|storm surge/i;
 
 export function quakeEvent(q: Quake): IntelEvent {
   const pager = q.alert === 'orange' || q.alert === 'red';

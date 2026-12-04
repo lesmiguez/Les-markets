@@ -1,0 +1,25 @@
+.cfg { display: block; }
+.cfg-nav { display: none; }
+.cfg-body { padding: calc(var(--u) * 2); max-width: 760px; }
+@container main (min-width: 760px) {
+  .cfg { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: start; }
+  .cfg > .tabs { display: none; }
+  .cfg-nav { display: flex; flex-direction: column; position: sticky; top: 0; padding: 8px 0; border-right: 1px solid var(--line); min-height: 100%; }
+  .cfg-nav button { height: 34px; padding: 0 14px; text-align: left; font: 500 var(--fs-sm) / 1 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--tx2); position: relative; }
+  .cfg-nav button.on { color: var(--tx0); background: var(--ac-a08); }
+  .cfg-nav button.on::before { content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; background: var(--ac); }
+}
+.themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.themes button { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--line2); border-radius: var(--r); text-align: left; background: var(--bg2); }
+.themes button.on { border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac-a32); }
+.themes b { font: 600 var(--fs-sm) / 1.2 var(--f-ui); letter-spacing: 0.14em; text-transform: uppercase; }
+.themes span { font-size: var(--fs-sm); color: var(--tx2); }
+.themes .sw { display: flex; height: 26px; border: 1px solid var(--line3); margin-bottom: 4px; }
+.themes .sw i { flex: 1; }
+.cfg .m { font: 400 var(--fs-xs) / 1.4 var(--f-mono); color: var(--tx2); margin-top: 2px; }
+.cfg .t { font-size: var(--fs); color: var(--tx0); }
+.opt { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line2); border-radius: var(--r); text-align: left; width: 100%; color: var(--tx2); }
+.opt.on { border-color: var(--ac-dim); background: var(--ac-a08); color: var(--ac); }
+.steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--tx1); font-size: var(--fs); line-height: 1.45; }
+.steps b { color: var(--tx0); font-weight: 500; }
+.steps i { color: var(--ac); font-style: normal; }

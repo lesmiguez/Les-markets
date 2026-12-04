@@ -67,12 +67,12 @@
 .ibtn svg { width: 15px; height: 15px; }
 @media (pointer: coarse) { .btn { height: 32px; } .btn.sm { height: 26px; } .ibtn { width: 32px; height: 32px; } }
 
-.inp, .sel, .ta { width: 100%; height: 30px; padding: 0 8px; background: var(--bg0); border: 1px solid var(--line2); border-radius: var(--r); color: var(--tx0); font: 400 var(--fs) / 1.3 var(--f-mono); min-width: 0; }
+.inp, select.sel, .ta { width: 100%; height: 30px; padding: 0 8px; background: var(--bg0); border: 1px solid var(--line2); border-radius: var(--r); color: var(--tx0); font: 400 var(--fs) / 1.3 var(--f-mono); min-width: 0; }
 .ta { height: auto; min-height: 84px; padding: 8px; resize: vertical; line-height: 1.5; }
-.inp:focus, .sel:focus, .ta:focus { outline: none; border-color: var(--ac); }
+.inp:focus, select.sel:focus, .ta:focus { outline: none; border-color: var(--ac); }
 .inp::placeholder, .ta::placeholder { color: var(--tx3); }
-.sel { appearance: none; padding-right: 22px; background-image: linear-gradient(45deg, transparent 50%, var(--tx2) 50%), linear-gradient(135deg, var(--tx2) 50%, transparent 50%); background-position: calc(100% - 12px) 13px, calc(100% - 8px) 13px; background-size: 4px 4px; background-repeat: no-repeat; }
-@media (pointer: coarse) { .inp, .sel { height: 36px; font-size: 16px; } .ta { font-size: 16px; } }
+select.sel { appearance: none; padding-right: 22px; background-image: linear-gradient(45deg, transparent 50%, var(--tx2) 50%), linear-gradient(135deg, var(--tx2) 50%, transparent 50%); background-position: calc(100% - 12px) 13px, calc(100% - 8px) 13px; background-size: 4px 4px; background-repeat: no-repeat; }
+@media (pointer: coarse) { .inp, select.sel { height: 36px; font-size: 16px; } .ta { font-size: 16px; } }
 .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .field > span { font: 500 var(--fs-xs) / 1.2 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--tx2); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: calc(var(--u) * 2); }

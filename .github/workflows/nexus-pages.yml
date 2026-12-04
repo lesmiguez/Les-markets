@@ -1,0 +1,65 @@
+# Builds NEXUS (nexus/) and publishes it to GitHub Pages.
+#
+# Runs on pushes that touch nexus/, by hand, and on a schedule. The scheduled
+# runs exist to refresh public/data/markets.json: FRED sends no CORS headers,
+# so the browser cannot read it and this job fetches it instead.
+#
+# One-time setup: repository Settings -> Pages -> Source: "GitHub Actions".
+# Optional: add a FRED_API_KEY repository secret to include the economic
+# release calendar. It is used only inside this job, never shipped to the page.
+name: nexus-pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['nexus/**', '.github/workflows/nexus-pages.yml']
+  schedule:
+    - cron: '23 11 * * 1-5'
+    - cron: '23 22 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nexus-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nexus
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: nexus/package-lock.json
+      - run: npm ci
+      # A failed refresh keeps the committed snapshot; the app labels its age.
+      - name: Refresh market snapshot
+        run: npm run snapshot
+        continue-on-error: true
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+      - run: npm test
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: nexus/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,92 @@
+/* Aerospace & Orbital */
+.aero { min-height: 100%; }
+.aero .inl { display: inline; vertical-align: -2px; }
+
+/* Orbital display */
+.globe-stage { position: relative; width: 100%; height: min(100cqw, 62dvh); min-height: 300px; background: radial-gradient(ellipse at 50% 45%, var(--bg1), var(--bg0) 75%); overflow: hidden; }
+@container main (min-width: 620px) { .globe-stage { height: min(78cqw, 66dvh); } }
+@container main (min-width: 1020px) { .globe-stage { height: min(56cqw, calc(100dvh - 170px)); min-height: 440px; } }
+.panel.full .globe-stage { height: 100%; min-height: 0; }
+.panel.full.globe-panel .panel-b { overflow: hidden; }
+.globe-wrap { position: absolute; inset: 0; }
+.globe-hud { position: absolute; pointer-events: none; }
+.globe-hud.tl { top: 8px; left: 10px; }
+.globe-hud .lbl { color: var(--ac); }
+.hud-v { font-size: 11px; color: var(--tx0); margin-top: 2px; text-shadow: 0 0 6px var(--bg0); }
+.globe-ctl { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 2px; background: color-mix(in srgb, var(--bg1) 82%, transparent); border: 1px solid var(--line2); border-radius: var(--r); padding: 2px; }
+.globe-ctl .ibtn:disabled { opacity: 0.3; cursor: default; }
+.globe-ctl .ibtn.on { background: var(--ac-a16); }
+.globe-legend { position: absolute; left: 10px; bottom: 8px; right: 96px; display: flex; flex-wrap: wrap; gap: 3px 10px; font: 400 9px / 1.3 var(--f-mono); color: var(--tx2); text-transform: uppercase; letter-spacing: 0.06em; pointer-events: none; }
+.globe-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.globe-legend .k { width: 6px; height: 6px; display: inline-block; flex: none; }
+.k-iss { border-radius: 50%; background: var(--ac); }
+.k-lit { background: var(--tx0); width: 4px !important; height: 4px !important; }
+.k-ecl { background: var(--tx2); width: 4px !important; height: 4px !important; }
+.k-pad { width: 0 !important; height: 0 !important; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 7px solid var(--vio); }
+.k-you { border: 1px solid var(--ok); border-radius: 50%; }
+.k-sun { border: 1px solid var(--warn); border-radius: 50%; }
+.globe-cat { position: absolute; right: 8px; bottom: 8px; background: color-mix(in srgb, var(--bg2) 88%, transparent); }
+
+.aero-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 2); align-content: start; }
+@container main (min-width: 620px) and (max-width: 1019.9px) { .aero-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sat-pos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sat-pos .big { font-size: 19px; line-height: 1.2; color: var(--tx0); white-space: nowrap; }
+.cat-list { max-height: 360px; }
+.sheet .cat-list { max-height: none; }
+
+/* Passes */
+.countdown { font-size: 30px; line-height: 1.1; letter-spacing: 0.01em; color: var(--tx0); white-space: nowrap; }
+.countdown.ok { color: var(--ok); font-size: 22px; }
+.skyplot { width: min(100%, 240px); height: auto; }
+.skyplot .ring, .scope .ring { fill: none; stroke: var(--line2); stroke-width: 1; }
+.skyplot .rim, .scope .rim { fill: var(--bg0); stroke: var(--line3); stroke-width: 1; }
+.skyplot .card, .scope .card { font: 500 9px var(--f-mono); fill: var(--tx2); }
+.skyplot .card.n, .scope .card.n { fill: var(--ac); }
+.skyplot .tick, .scope .tick { font: 400 8px var(--f-mono); fill: var(--tx3); }
+.skyplot .tick.peak, .scope .tick.peak { fill: var(--tx0); font-size: 9px; }
+.skyplot .trk { fill: none; stroke: var(--ac); stroke-width: 1.6; stroke-linecap: round; }
+.skyplot .p-rise { fill: var(--ok); }
+.skyplot .p-set { fill: var(--bg0); stroke: var(--tx1); stroke-width: 1.2; }
+.skyplot .p-peak { fill: var(--bg0); stroke: var(--ac); stroke-width: 1.5; }
+.skyplot .p-live { fill: var(--tx0); stroke: var(--ac); stroke-width: 2; }
+.pass-tbl td { height: 30px; }
+.linkish { color: var(--tx0); font: inherit; text-decoration: underline; text-decoration-color: var(--line3); text-underline-offset: 3px; }
+.linkish:hover { color: var(--ac); }
+
+/* Launches */
+.launch-title { font: 500 var(--fs-lg) / 1.25 var(--f-ui); color: var(--tx0); text-align: left; }
+.launch-title:hover { color: var(--ac); }
+.launch-li { align-items: flex-start; }
+.launch-when { width: 50px; flex: none; font-size: var(--fs-sm); line-height: 1.35; }
+.launch-img { width: 100%; max-height: 180px; object-fit: cover; border: 1px solid var(--line2); filter: saturate(0.75) contrast(1.05); }
+.prov-row { display: grid; grid-template-columns: minmax(0, 46%) 1fr 22px; gap: 8px; align-items: center; font-size: var(--fs-sm); color: var(--tx1); }
+.prov-row .num { text-align: right; color: var(--tx0); }
+
+/* Space weather */
+.scale-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.scale-tile { border: 1px solid var(--line2); background: var(--bg2); padding: 8px 9px; position: relative; min-width: 0; color: var(--tx1); }
+.scale-tile .scale-k { font-size: 26px; line-height: 1; margin-bottom: 5px; }
+.scale-tile.ok .scale-k { color: var(--ok); }
+.scale-tile.warn .scale-k { color: var(--warn); }
+.scale-tile.crit .scale-k { color: var(--crit); }
+.scale-tile.warn { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.scale-tile.crit { border-color: color-mix(in srgb, var(--crit) 55%, transparent); }
+.scale-tile .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scale-t { font-size: var(--fs-sm); color: var(--tx0); margin-top: 2px; }
+.scale-bar { display: flex; gap: 2px; margin-top: 7px; }
+.scale-bar i { flex: 1; height: 3px; background: var(--bg4); }
+.scale-tile.warn .scale-bar i.on { background: var(--warn); }
+.scale-tile.crit .scale-bar i.on { background: var(--crit); }
+.swpc-alert { border-bottom: 1px solid var(--line); }
+.swpc-alert:last-child { border-bottom: 0; }
+.swpc-alert .li { border-bottom: 0; }
+.swpc-body { margin: 0; padding: 4px 12px 12px; font: 400 10.5px / 1.5 var(--f-mono); color: var(--tx1); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Airspace */
+.scope { width: min(100%, 340px); height: auto; }
+.scope .tk { stroke: var(--line3); stroke-width: 1; }
+.scope .me { fill: var(--ok); }
+.scope .ac { cursor: pointer; }
+.scope .ac path, .scope .ac rect { fill: var(--ac); }
+.scope .ac.gnd path, .scope .ac.gnd rect { fill: var(--tx2); }
+.scope .ac.sel path, .scope .ac.sel rect { fill: var(--tx0); stroke: var(--ac); stroke-width: 1; }

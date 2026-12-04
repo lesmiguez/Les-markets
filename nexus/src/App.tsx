@@ -188,7 +188,7 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
       .map((x) => x.i);
   }, [q, items]);
   useEffect(() => setSel(0), [q]);
-  useEffect(() => listRef.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [sel]);
+  useEffect(() => void listRef.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [sel]);
   const run = (i?: PItem) => {
     if (!i) return;
     onClose();

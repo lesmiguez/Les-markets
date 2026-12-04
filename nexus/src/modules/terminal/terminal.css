@@ -1,0 +1,22 @@
+.term-wrap { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.term-wrap.both { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); }
+.term-wrap.both .assist { border-left: 1px solid var(--line); }
+.term-tabs { padding: 8px 10px 0; flex: none; }
+.term, .assist { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--bg0); }
+.term-out, .assist-out { flex: 1; overflow-y: auto; padding: 10px 12px; font: 400 12px / 1.55 var(--f-mono); overscroll-behavior: contain; }
+.ln { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tx1); }
+.ln.in { color: var(--tx0); margin-top: 8px; }
+.ln.head { color: var(--tx0); font-weight: 500; letter-spacing: 0.06em; }
+.ln.dim { color: var(--tx2); } .ln.ac { color: var(--ac); } .ln.ok { color: var(--ok); } .ln.warn { color: var(--warn); } .ln.crit { color: var(--crit); }
+.pr { color: var(--ac); font-family: var(--f-mono); font-size: 12px; flex: none; }
+.term-sugg { display: flex; gap: 5px; padding: 6px 10px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--line); flex: none; }
+.term-sugg::-webkit-scrollbar { display: none; }
+.term-in { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; border-top: 1px solid var(--line2); background: var(--bg1); flex: none; }
+.term-in input { flex: 1; height: 42px; background: none; border: 0; outline: 0; font: 400 13px var(--f-mono); color: var(--tx0); min-width: 0; caret-color: var(--ac); }
+@media (pointer: coarse) { .term-in input { font-size: 16px; } }
+.assist-h { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--ac); flex: none; }
+.assist-h b { font: 600 var(--fs-sm) var(--f-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--tx1); }
+.msg { margin-bottom: 12px; }
+.msg pre { margin: 3px 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tx1); }
+.msg.you pre { color: var(--tx0); }
+.msg.nexus { border-left: 2px solid var(--ac-dim); padding-left: 8px; }

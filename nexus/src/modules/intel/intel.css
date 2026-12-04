@@ -1,0 +1,53 @@
+/* Global Intelligence module. */
+.intel { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 2); padding: calc(var(--u) * 2); align-items: start; }
+.intel.wide { grid-template-columns: minmax(0, 1fr) minmax(250px, 36%); }
+.intel-main, .intel-side { display: flex; flex-direction: column; gap: calc(var(--u) * 2); min-width: 0; }
+@container main (min-width: 1020px) {
+  .intel.wide { grid-template-columns: minmax(0, 1fr) minmax(320px, 30%); }
+  .intel-side { position: sticky; top: calc(var(--u) * 2); max-height: calc(100dvh - var(--bar-h) - var(--sat) - var(--u) * 4); overflow-y: auto; scrollbar-width: none; }
+}
+
+.intel-map { position: relative; width: 100%; height: clamp(210px, 56cqw, 58dvh); background: var(--bg0); overflow: hidden; }
+.intel.wide .intel-map { height: clamp(260px, 34cqw, 62dvh); }
+.panel.full > .panel-b:has(.intel-map) { overflow: hidden; display: flex; flex-direction: column; }
+.panel.full .intel-map { flex: 1; height: auto; min-height: 0; }
+.intel-map canvas:focus-visible { outline: 1px solid var(--ac); outline-offset: -1px; }
+.intel-readout { position: absolute; left: 6px; bottom: 5px; font-size: 9px; letter-spacing: 0.06em; color: var(--tx2); background: color-mix(in srgb, var(--bg0) 78%, transparent); padding: 2px 5px; pointer-events: none; }
+.intel-ctl { position: absolute; right: 6px; bottom: 6px; display: flex; flex-direction: column; gap: 1px; background: var(--line2); border: 1px solid var(--line2); }
+.intel-ctl .ibtn { background: var(--bg1); border-radius: 0; color: var(--tx1); }
+.intel-ctl .ibtn:hover { background: var(--bg3); color: var(--ac); }
+.intel-tip { position: absolute; max-width: 196px; padding: 3px 6px; background: var(--bg3); border: 1px solid var(--line3); font: 400 10px / 1.35 var(--f-mono); color: var(--tx0); pointer-events: none; z-index: 2; }
+.intel-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 10px; border-top: 1px solid var(--line); font: 400 9px / 1.4 var(--f-mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--tx2); }
+.intel-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.intel-legend i { display: inline-block; flex: none; }
+.lg-me { width: 9px; height: 9px; background: linear-gradient(var(--ac), var(--ac)) center / 100% 1px no-repeat, linear-gradient(var(--ac), var(--ac)) center / 1px 100% no-repeat; }
+.lg-night { width: 12px; height: 8px; background: rgb(0 0 0 / 0.6); border: 1px solid var(--tx3); }
+.lg-sun { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--warn); }
+
+.intel-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: calc(var(--u) * 2) calc(var(--u) * 2.5); align-items: end; }
+.intel-filters .seg { width: 100%; }
+.intel-filters .seg button { flex: 1; padding: 0 4px; }
+.intel-filters .intel-search { grid-column: 1 / -1; }
+@container main (min-width: 900px) { .intel-filters .intel-search { grid-column: auto; } }
+
+.intel-row { align-items: stretch; padding-left: 0; gap: calc(var(--u) * 2.5); }
+.intel-row > .pips { align-self: center; }
+.intel-bar { width: 2px; flex: none; opacity: 0.85; margin-left: 1px; }
+.intel-row.cur { background: var(--bg2); }
+.intel-row.cur .intel-bar { width: 3px; opacity: 1; margin-left: 0; }
+.intel-row:focus-visible { outline-offset: -1px; }
+.intel-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.pips { display: inline-flex; gap: 2px; flex: none; }
+.pips i { width: 3px; height: 10px; background: var(--bg4); }
+.pips i.on { background: currentColor; }
+.pips.faint i.on { background: var(--tx2); }
+.intel-more { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-top: 1px solid var(--line); }
+
+.intel-h { font: 500 var(--fs-lg) / 1.3 var(--f-ui); color: var(--tx0); overflow-wrap: anywhere; }
+.intel-detail { font: 400 var(--fs-sm) / 1.55 var(--f-mono); color: var(--tx1); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; padding: 8px 10px; background: var(--bg0); border: 1px solid var(--line); }
+.intel-near { margin-top: 10px; padding: 7px 8px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--bg2); }
+
+.intel-feeds { display: flex; flex-direction: column; }
+.intel-feed { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.intel-feed:last-child { border-bottom: 0; }
+.intel-feed .ibtn:disabled { opacity: 0.35; }

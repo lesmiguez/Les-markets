@@ -89,7 +89,8 @@ def({
     io.print(`link      ${l.online ? 'ONLINE' : 'OFFLINE'}${l.effectiveType ? ` · ${l.effectiveType}` : ''}${l.downlink ? ` · ~${l.downlink} Mbps (browser estimate)` : ''}`, l.online ? 'ok' : 'crit');
     const all = allSources().filter((s) => s.get().status !== 'idle' || s.get().data !== undefined);
     const bad = all.filter((s) => s.get().status === 'error');
-    io.print(`sources   ${all.length - bad.length}/${all.length} healthy${bad.length ? ` · failing: ${bad.map((s) => s.id).join(', ')}` : ''}`, bad.length ? 'warn' : 'ok');
+    if (!all.length) io.print('sources   none loaded yet in this session', 'dim');
+    else io.print(`sources   ${all.length - bad.length}/${all.length} healthy${bad.length ? ` · failing: ${bad.map((s) => s.id).join(', ')}` : ''}`, bad.length ? 'warn' : 'ok');
     io.print(`theme     ${settings.get().theme} · ${settings.get().density} · ${settings.get().units}`);
   },
 });
@@ -325,14 +326,16 @@ def({
 });
 
 def({
-  name: 'bearing', usage: 'bearing <lat,lon | waypoint>', desc: 'Distance and bearing from the active position',
+  name: 'bearing', usage: 'bearing <lat,lon | waypoint> | <A> to <B>', desc: 'Distance and bearing from the active position, or between two points',
   args: () => waypoints.get().map((w) => w.name),
   run(args, io) {
     const q = args.join(' ');
     const wp = waypoints.get().find((w) => w.name.toLowerCase() === q.toLowerCase());
     try {
-      const to = wp ?? parseCoordinate(q);
-      const l = getActiveLocation();
+      // "bearing A to B" (or two lat,lon pairs) measures between two points.
+      const pair = q.split(/\s+to\s+/i).length === 2 ? q.split(/\s+to\s+/i) : /^\S+,\S+\s+\S+,\S+$/.test(q.trim()) ? q.trim().split(/\s+/) : null;
+      const to = wp ?? parseCoordinate(pair ? pair[1] : q);
+      const l = pair ? parseCoordinate(pair[0]) : getActiveLocation();
       const d = distanceKm(l.lat, l.lon, to.lat, to.lon);
       const b = bearingDeg(l.lat, l.lon, to.lat, to.lon);
       io.print(`${F.qs(F.dist(d))} at ${b.toFixed(1)}° true (${compassPoint(b)})`, 'ac');
