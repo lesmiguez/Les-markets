@@ -8,7 +8,7 @@ import { Field, NumInput, Panel, Seg } from '../../ui';
 import { fmtFreq, fmtLen } from './bands';
 
 const KM_MI = 0.621371, M_FT = 3.28084;
-const ok = (...v: (number | null)[]): v is number[] => v.every((x) => x !== null && Number.isFinite(x));
+const ok = (...v: (number | null)[]): boolean => v.every((x) => x !== null && Number.isFinite(x));
 const fx = (v: number, dp = 1) => (Number.isFinite(v) ? v.toFixed(dp) : '∞');
 const watts = (w: number) => (w >= 1000 ? `${+(w / 1000).toPrecision(3)} kW` : w >= 1 ? `${+w.toPrecision(3)} W` : w >= 1e-3 ? `${+(w * 1e3).toPrecision(3)} mW` : w >= 1e-6 ? `${+(w * 1e6).toPrecision(3)} µW` : w >= 1e-9 ? `${+(w * 1e9).toPrecision(3)} nW` : `${+(w * 1e12).toPrecision(3)} pW`);
 

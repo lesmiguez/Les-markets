@@ -35,7 +35,7 @@ const KEYWORDS: Record<string, string> = {
   compare: 'versus side by side gear radios', battery: 'runtime amp hours ah', power: 'ohm watts volts amps', solar: 'panel charge', fuel: 'runtime gallons litres',
   generator: 'genset load surge starting watts runtime', banksim: 'battery solar simulation 24 72 hours state of charge off grid', inverter: 'ac dc efficiency draw amps',
   los: 'horizon antenna height', units: 'convert metric imperial', time: 'utc zulu epoch unix zones', planner: 'meeting time zones schedule overlap', dates: 'days between countdown add subtract week julian',
-  subnet: 'ip ipv4 ipv6 cidr netmask vlsm network hosts', codec: 'base64 hex url html binary rot13 morse jwt token decode', hash: 'sha256 sha1 sha512 hmac crc32 checksum file verify digest',
+  subnet: 'ip ipv4 ipv6 cidr netmask vlsm network hosts', codec: 'base64 hex url html binary rot13 morse jwt token decode', hash: 'sha sha256 sha1 sha512 hmac crc32 checksum file verify digest',
   password: 'passphrase diceware random uuid bytes entropy secret', qr: 'qr code wifi contact vcard link generate', qrscan: 'scan camera barcode read',
   resistor: 'ohm bands color colour code tolerance', divider: 'voltage divider led resistor current', filters: 'rc rl lc cutoff reactance resonance capacitor inductor time constant',
   combine: 'series parallel resistors capacitors inductors', wire: 'awg gauge ampacity voltage drop cable', decibel: 'db dbm watts gain loss ratio',
@@ -61,7 +61,15 @@ function Launcher({ active, rail }: { active: string; rail: boolean }) {
   const recents = rec.map(byId).filter((t): t is Tool => !!t && !s.favorites.includes(t.id)).slice(0, rail ? 4 : 6);
   const toggleFav = (id: string) => patchSettings({ favorites: s.favorites.includes(id) ? s.favorites.filter((f) => f !== id) : [...s.favorites, id] });
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = words.length ? FIELD_TOOLS.filter((t) => { const hay = `${t.label} ${t.group} ${t.id} ${KEYWORDS[t.id] ?? ''}`.toLowerCase(); return words.every((w) => hay.includes(w)); }) : [];
+  const hits = words.length
+    ? FIELD_TOOLS.map((t) => {
+        const hay = `${t.label} ${t.id} ${KEYWORDS[t.id] ?? ''} ${t.group}`.toLowerCase();
+        const parts = hay.split(/[^a-z0-9]+/);
+        // Whole word beats start-of-word beats anywhere; every search word must match somewhere.
+        const score = words.reduce((sum, w) => (sum < 0 || !hay.includes(w) ? -1 : sum + (parts.includes(w) ? 3 : parts.some((x) => x.startsWith(w)) ? 2 : 1)), 0);
+        return { t, score };
+      }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).map((x) => x.t)
+    : [];
 
   const tile = (t: Tool, key: string) => {
     const fav = s.favorites.includes(t.id);

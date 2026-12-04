@@ -296,8 +296,8 @@ export function HashTool() {
 const span = (s: number) => {
   if (s < 1) return 'under a second';
   const units: [number, string][] = [[31557600e9, 'billion years'], [31557600e6, 'million years'], [31557600e3, 'thousand years'], [31557600, 'years'], [86400, 'days'], [3600, 'hours'], [60, 'minutes'], [1, 'seconds']];
-  if (s > 31557600e12) return 'longer than the age of the universe ×70';
-  for (const [u, l] of units) if (s >= u) return `${(s / u).toPrecision(2)} ${l}`;
+  if (s > 31557600e12) return 'more than a trillion years';
+  for (const [u, l] of units) if (s >= u) return `${s / u >= 10 ? Math.round(s / u).toLocaleString('en-US') : (s / u).toFixed(1)} ${l}`;
   return '';
 };
 

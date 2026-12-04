@@ -89,8 +89,6 @@ function Bands() {
   const si = useSource(solarIndices);
   const { loc } = useLocation();
   const now = useNow(5 * 60000);
-  const tz = useSettings();
-  void tz;
   const f107 = si.data?.f107 ?? sw.data?.f107 ?? null;
   const hours = useMemo(() => {
     const h0 = Math.floor(now / 3600000) * 3600000;

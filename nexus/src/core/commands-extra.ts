@@ -402,3 +402,17 @@ def({
     io.print(p < 5 ? 'Not expected where you are. It also has to be dark and clear.' : 'Possible if the sky is dark and clear. Look toward the pole.', 'dim');
   },
 });
+
+// ---- Money -----------------------------------------------------------------------------
+import { levelPayment } from './fin-math';
+def({
+  name: 'loan', usage: 'loan <amount> <rate %> <years>', desc: 'Monthly payment and total interest for a fixed-rate loan (loan 300000 6.5 30)',
+  run([p, r, y], io) {
+    const P = +String(p ?? '').replace(/[,$]/g, ''), R = +r, Y = +y;
+    if (!(P > 0) || !(R >= 0) || !(Y > 0)) return io.print('usage: loan 300000 6.5 30', 'warn');
+    const pay = levelPayment(P, R / 100, Y * 12);
+    const money = (v: number) => v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+    io.print(`${money(pay)} per month`, 'ac');
+    io.print(`total paid ${money(pay * Y * 12)} · interest ${money(pay * Y * 12 - P)} · a model, not an offer`, 'dim');
+  },
+});
