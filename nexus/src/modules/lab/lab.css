@@ -5,17 +5,16 @@
 .lab-cat { margin: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
 .lab-cat::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .lab-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); }
-.lab-item { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; background: var(--bg1); text-align: left; transition: background 0.12s; }
+.lab-item { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 12px 10px 10px; background: var(--bg1); text-align: left; transition: background 0.12s; }
 .lab-item:hover, .lab-item:focus-visible { background: var(--bg2); }
 .lab-item svg.g { width: 56px; height: 56px; color: var(--ac); }
 .lab-item b { display: block; font: 600 13px / 1.25 var(--f-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tx0); }
 .lab-item span { display: block; margin-top: 3px; font: 400 12.5px / 1.4 var(--f-ui); color: var(--tx2); }
-.lab-item .code { font: 500 9px / 1 var(--f-mono); color: var(--tx3); letter-spacing: 0.08em; }
+.lab-item .code { display: block; margin-bottom: 4px; font: 500 9px / 1 var(--f-mono); font-style: normal; color: var(--tx3); letter-spacing: 0.08em; }
 @container main (min-width: 700px) {
   .lab-list { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; background: none; border: 0; }
-  .lab-item { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: start; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); position: relative; min-height: 190px; }
+  .lab-item { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: start; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); min-height: 190px; }
   .lab-item svg.g { width: 100%; height: 92px; }
-  .lab-item .code { position: absolute; top: 10px; right: 10px; }
 }
 
 .lab-sim { display: flex; flex-direction: column; min-height: 100%; background: var(--bg0); }

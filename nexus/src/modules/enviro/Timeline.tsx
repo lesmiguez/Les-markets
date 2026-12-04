@@ -195,7 +195,7 @@ function Strip({ a, alerts, lat, lon, now, onPick }: { a: Atmos; alerts: WxAlert
               }),
             )}
             {/* alerts */}
-            {activeAlerts.length === 0 && <text x={xt(now) + 6} y={yAlert + 10} className="tl-date">none in effect</text>}
+            {activeAlerts.length === 0 && <text x={xt(now) + 34} y={yAlert + 10} className="tl-date">none in effect</text>}
             {activeAlerts.map((al, r) => {
               const x0 = Math.max(0, xt(al.onset ?? al.sent) - pxh / 2), x1 = Math.min(W, al.ends ? xt(al.ends) - pxh / 2 : W);
               return (

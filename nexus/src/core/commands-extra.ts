@@ -303,3 +303,34 @@ def({
     io.print('That was: brief · quake near · moon · calc · uptime. Type "help" for everything.', 'dim');
   },
 });
+
+// ---- Planet ------------------------------------------------------------------------
+import { parseCoordinate, toDD } from './geo';
+import { go } from './router';
+import { waypoints } from './userdata';
+const pointArg = (args: string[]) => {
+  const q = args.join(' ').trim();
+  if (!q) return getActiveLocation();
+  const wp = waypoints.get().find((w) => w.name.toLowerCase() === q.toLowerCase());
+  return wp ?? parseCoordinate(q);
+};
+def({
+  name: 'globe', usage: 'globe [lat,lon | waypoint]', desc: 'Fly the 3D globe to a place (your position if none given)',
+  args: () => waypoints.get().map((w) => w.name),
+  async run(args, io) {
+    const p = pointArg(args);
+    const { globeRoute } = await import('../dossier/entity');
+    go(globeRoute(p.lat, p.lon));
+    io.print(`Globe → ${toDD(p.lat, p.lon, 3)}`, 'ok');
+  },
+});
+def({
+  name: 'inspect', usage: 'inspect [lat,lon | waypoint]', desc: 'Open the dossier for a place: local time, sun, distance, earthquake history',
+  args: () => waypoints.get().map((w) => w.name),
+  async run(args, io) {
+    const p = pointArg(args);
+    const { placeEntity } = await import('../dossier/entity');
+    openDossier(placeEntity(p.lat, p.lon));
+    io.print(`Dossier opened for ${toDD(p.lat, p.lon, 3)}`, 'ok');
+  },
+});

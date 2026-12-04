@@ -92,7 +92,10 @@ export function analysePath(p: Profile, fMHz: number): PathResult {
     diffraction += main.loss;
     // Deygout: secondary edges on each side, measured against the ray to the principal edge's tip.
     const tip = ground[main.index];
-    for (const sub of [principal(ground, dx, 0, main.index, hA, tip, fMHz), principal(ground, dx, main.index, n - 1, tip, hB, fMHz)]) {
+    // Sub-edges must be distinct obstacles: samples next to the principal edge are the same hill.
+    const gap = Math.max(2, Math.round(n * 0.12));
+    const far = (e: Edge | null) => (e && Math.abs(e.index - main.index) >= gap ? e : null);
+    for (const sub of [far(principal(ground, dx, 0, main.index, hA, tip, fMHz)), far(principal(ground, dx, main.index, n - 1, tip, hB, fMHz))]) {
       if (sub && sub.v > -0.78) { edges.push(sub); diffraction += sub.loss; }
     }
   }

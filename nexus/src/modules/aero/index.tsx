@@ -9,11 +9,17 @@ import { Passes } from './Passes';
 import { Launches } from './Launches';
 import { SpaceWeather } from './SpaceWeather';
 import { Airspace } from './Airspace';
+import { Sky } from './Sky';
+import { Planets } from './Planets';
+import { Aurora } from './Aurora';
 import { useSats, useTracked, usePasses, useOnDemand } from './shared';
 import './aero.css';
 
 const TABS = [
   { id: 'orbit', label: 'Orbit' },
+  { id: 'sky', label: 'Sky' },
+  { id: 'planets', label: 'Planets' },
+  { id: 'aurora', label: 'Aurora' },
   { id: 'passes', label: 'Passes' },
   { id: 'launches', label: 'Launches' },
   { id: 'spacewx', label: 'Space Wx' },
@@ -31,12 +37,27 @@ export default function Aero({ sub }: { sub: string }) {
   const passState = usePasses(sats, tracked, loc, minEl);
   // Launches feed the pad markers on the display as well as their own tab.
   const lch = useSource(launches);
-  const swx = useOnDemand(spaceWx, tab === 'spacewx');
+  const swx = useOnDemand(spaceWx, tab === 'spacewx' || tab === 'aurora');
 
   return (
     <div className="aero">
       <Tabs value={tab} tabs={TABS} onChange={(t) => go(`aero/${t}`)} />
       {tab === 'orbit' && <Orbit live={live} sats={sats} selected={selected} onSelect={setSelected} tracked={tracked} onTrack={setTracked} passes={passState.passes} launches={lch.data} />}
+      {tab === 'sky' && (
+        <Sky
+          loc={loc}
+          sats={sats}
+          satsLive={live}
+          tracked={tracked}
+          passes={passState}
+          onShowSat={(id) => {
+            setSelected(id);
+            go('aero/orbit');
+          }}
+        />
+      )}
+      {tab === 'planets' && <Planets loc={loc} />}
+      {tab === 'aurora' && <Aurora loc={loc} swx={swx} />}
       {tab === 'passes' && (
         <Passes
           live={live}

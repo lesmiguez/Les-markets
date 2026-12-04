@@ -167,3 +167,233 @@ function Feeds({ feeds }: { feeds: Live<any>[] }) {
   );
 }
 
+const ll = (lat: number, lon: number) => `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+
+function Recents() {
+  const list = useStore(recents);
+  const now = useNow(60_000);
+  return (
+    <Panel title="Recently opened" code="INT-04" flush>
+      {list.length ? (
+        <div className="list">
+          {list.slice(0, 7).map((r) => (
+            <button key={entityKey(r)} className="li" onClick={() => openDossier(r)}>
+              <span className="grow" style={{ minWidth: 0 }}>
+                <span className="t trunc" style={{ display: 'block', fontSize: 'var(--fs-sm)' }}>{r.title}</span>
+                <span className="m">{KIND_LABEL[r.kind]} · opened {rel(r.openedAt, now)}</span>
+              </span>
+              <Icon name="chevR" size={12} className="faint" />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Empty title="Nothing opened yet">Tap a marker or a row. Its dossier opens with location, nearby events and history.</Empty>
+      )}
+    </Panel>
+  );
+}
+
+export default function Intel({ sub }: { sub: string }) {
+  const [rootRef, size] = useSize<HTMLDivElement>();
+  const { events, feeds } = useIntel(true, countryCentroid);
+  const { loc } = useLocation();
+  const f = useStore(filters);
+  const now = useNow(60_000);
+  const open = useDossier();
+  const [text, setText] = useState('');
+  const [focus, setFocus] = useState<{ lat: number; lon: number; n: number } | null>(null);
+  const [place, setPlace] = useState<{ lat: number; lon: number } | null>(null);
+  const [asOf, setAsOf] = useState<number | null>(null);
+  const [noGl, setNoGl] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const wide = size.w >= 620;
+  const globe = f.view === 'globe' && !noGl;
+  const au = useSource(aurora, globe && f.aurora);
+  const tr = useSource(stormTracks, f.tracks);
+
+  // `events` is rebuilt on every render; key the derived data on what actually changes.
+  const dataKey = feeds.map((x) => `${x.updatedAt ?? 0}:${x.status === 'ok' ? 1 : 0}`).join('|');
+  const meKey = `${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}`;
+  const res = useMemo(() => applyFilters(events, f, loc, text, now), [dataKey, f, meKey, text, now]);
+  // Replay narrows the picture to the 24 hours behind the cursor.
+  const shown = useMemo(() => (asOf === null ? res.shown : res.shown.filter((e) => e.time <= asOf && e.time > asOf - REPLAY_TRAIL)), [res, asOf]);
+  const located = useMemo(() => res.shown.filter((e) => e.lat !== undefined && e.lon !== undefined), [res]);
+  const markers = useMemo<Marker[]>(
+    () =>
+      shown
+        .filter((e) => e.lat !== undefined && e.lon !== undefined)
+        .map((e) => ({
+          id: e.id, lat: e.lat!, lon: e.lon!, cat: e.cat, sig: e.sig, title: e.title, time: e.time,
+          mag: typeof e.meta?.magnitude === 'number' ? e.meta.magnitude : undefined,
+          alpha: asOf === null ? 1 : 1 - 0.7 * Math.min(1, (asOf - e.time) / REPLAY_TRAIL),
+        })),
+    [shown, asOf],
+  );
+  const selId = open?.id ?? null;
+  const me = useMemo(() => ({ lat: loc.lat, lon: loc.lon, gps: loc.source === 'gps' }), [meKey, loc.source]);
+  useEffect(() => setShowAll(false), [f, text]);
+
+  // Deep link: #/intel/@lat,lon flies the globe there and drops a pin.
+  useEffect(() => {
+    const at = parseGlobeRoute(sub);
+    if (!at) return;
+    setPlace(at);
+    setFocus((p) => ({ ...at, n: (p?.n ?? 0) + 1 }));
+    go('intel', true);
+    document.getElementById('intel-map')?.scrollIntoView({ block: 'start' });
+  }, [sub]);
+
+  const pick = (id: string) => {
+    const e = events.find((x) => x.id === id);
+    if (e) openDossier(entityFromIntel(e));
+  };
+
+  const loading = feeds.some((x) => x.data === undefined && (x.status === 'loading' || x.status === 'idle'));
+  const healthy = feeds.filter((x) => x.data !== undefined && x.status !== 'error').length;
+  const significant = shown.filter((e) => e.sig >= 3).length;
+  const nearest = useMemo(() => {
+    let best: { e: IntelEvent; d: number } | null = null;
+    for (const e of shown) {
+      if (e.lat === undefined || e.lon === undefined || e.time > now) continue;
+      const d = distanceKm(loc.lat, loc.lon, e.lat, e.lon);
+      if (!best || d < best.d) best = { e, d };
+    }
+    return best;
+  }, [shown, meKey]);
+  const rows = showAll ? shown : shown.slice(0, ROW_CAP);
+  const geoFeeds = feeds.slice(0, 3);
+  const tracks = f.tracks ? tr.data ?? [] : [];
+  const openTracks = tracks.filter((t) => t.open).length;
+
+  const picture = (
+    <Panel title="Picture" code="INT-03">
+      <div className="stats">
+        <Stat size="sm" label="In view" value={shown.length} sub={`${markers.length} plotted`} />
+        <Stat size="sm" label="Sig 3+" value={significant} tone={significant ? 'warn' : ''} sub="by fixed rules" />
+        <Stat size="sm" label="Feeds" value={`${healthy}/${feeds.length}`} tone={healthy === feeds.length ? 'ok' : 'warn'} sub={loading ? 'acquiring' : 'responding'} />
+        <Stat size="sm" label="Nearest" value={nearest ? dist(nearest.d).v : '—'} unit={nearest ? dist(nearest.d).u : undefined} sub={nearest ? catDef(nearest.e.cat).label : 'no located events'} />
+      </div>
+      {nearest && (
+        <button className="li intel-near" onClick={() => pick(nearest.e.id)}>
+          <Icon name="target" size={13} className="ac" />
+          <span className="trunc grow" style={{ fontSize: 'var(--fs-sm)' }}>{nearest.e.title}</span>
+          <Icon name="chevR" size={12} className="faint" />
+        </button>
+      )}
+    </Panel>
+  );
+
+  const placeChip = place && (
+    <div className="intel-place">
+      <button className="grow" onClick={() => openDossier(placeEntity(place.lat, place.lon))}>
+        <Icon name="target" size={13} className="ac" />
+        <span className="num">{ll(place.lat, place.lon)}</span>
+        <b>Inspect place</b>
+      </button>
+      <button onClick={() => setPlace(null)} aria-label="Clear picked place"><Icon name="close" size={13} /></button>
+    </div>
+  );
+
+  return (
+    <div className={`intel ${wide ? 'wide' : ''}`} ref={rootRef}>
+      <div className="intel-main">
+        <div id="intel-map">
+          <Panel
+            title={wide ? 'Planetary monitor' : 'Earth'}
+            code="INT-01"
+            of={geoFeeds}
+            flush
+            expandable
+            onRefresh={() => feeds.forEach((x) => x.refresh())}
+            actions={<Seg value={globe ? 'globe' : 'map'} options={[{ v: 'globe', l: 'Globe' }, { v: 'map', l: 'Chart' }]} onChange={(v) => (setNoGl(false), patch({ view: v }))} label="Display" />}
+          >
+            {globe ? (
+              <Globe
+                markers={markers}
+                selected={selId}
+                onSelect={pick}
+                me={me}
+                focus={focus}
+                time={asOf ?? now}
+                aurora={f.aurora ? au.data ?? null : null}
+                zones={f.zones}
+                tracks={tracks}
+                place={place}
+                onPlace={(lat, lon) => setPlace({ lat, lon })}
+                onUnavailable={() => setNoGl(true)}
+              >
+                {placeChip}
+              </Globe>
+            ) : (
+              <WorldMap markers={markers} selected={selId} onSelect={pick} me={me} focus={focus} />
+            )}
+            {noGl && f.view === 'globe' && <div className="src" style={{ padding: '4px 10px' }}>WEBGL IS NOT AVAILABLE IN THIS BROWSER — SHOWING THE FLAT CHART INSTEAD.</div>}
+            <Timeline events={located} now={now} asOf={asOf} onChange={setAsOf} />
+            <div className="intel-layers">
+              {globe && (
+                <>
+                  <button className={`chip ${f.aurora ? 'on' : ''}`} aria-pressed={f.aurora} onClick={() => patch({ aurora: !f.aurora })} title={aurora.note}>
+                    Aurora
+                    {f.aurora && <span className="num faint">{au.data ? `max ${au.data.max}%` : au.status === 'error' ? 'unavailable' : 'loading'}</span>}
+                  </button>
+                  <button className={`chip ${f.zones ? 'on' : ''}`} aria-pressed={f.zones} onClick={() => patch({ zones: !f.zones })} title="Nominal 15° solar time zones. Political zone boundaries differ.">Time zones</button>
+                </>
+              )}
+              <button className={`chip ${f.tracks ? 'on' : ''}`} aria-pressed={f.tracks} onClick={() => patch({ tracks: !f.tracks })} title={stormTracks.note}>
+                Storm tracks
+                {f.tracks && <span className="num faint">{tr.data ? `${openTracks} active · ${tracks.length - openTracks} ended` : tr.status === 'error' ? 'unavailable' : '…'}</span>}
+              </button>
+            </div>
+            <div className="intel-legend">
+              <span><i className="lg-me" /> {loc.source === 'gps' ? 'GPS position' : `Saved: ${loc.name}`}</span>
+              <span><i className="lg-sun" /> Subsolar point</span>
+              {globe ? <span className="faint">Quake size = magnitude · drag, pinch, double-tap to fly</span> : <span><i className="lg-night" /> Night</span>}
+              {globe && f.zones && <span className="faint">Bands = nominal 15° zones, not political boundaries</span>}
+              {globe && f.aurora && au.data && <span className="faint">Aurora = OVATION forecast for {utcStamp(au.data.forecast)}{au.data.edgeN !== null ? ` · 10% line near ${au.data.edgeN}°N` : ''}</span>}
+            </div>
+          </Panel>
+        </div>
+        <FilterBar f={f} counts={res.counts} text={text} setText={setText} unlocated={res.unlocated} />
+        {!wide && picture}
+        <Panel
+          title={asOf === null ? 'Event stream' : 'Event stream · replay'}
+          code="INT-06"
+          flush
+          actions={<Seg value={f.sort} options={[{ v: 'recent', l: 'Recent' }, { v: 'sig', l: 'Signif.' }]} onChange={(v) => patch({ sort: v })} label="Sort order" />}
+        >
+          {rows.length ? (
+            <div className="list" role="list">
+              {rows.map((e) => <Row key={e.id} e={e} sel={e.id === selId} onPick={() => pick(e.id)} now={now} />)}
+            </div>
+          ) : loading ? (
+            <div className="col" style={{ padding: 12 }} aria-busy="true">
+              {[80, 64, 72, 50].map((w) => <div key={w} className="skel" style={{ width: `${w}%` }} />)}
+            </div>
+          ) : healthy === 0 ? (
+            <div className="state err"><b>No feed is responding</b><span>{navigator.onLine ? 'Every source failed — see Feeds for the individual errors.' : 'Device is offline and nothing is cached yet.'}</span></div>
+          ) : asOf !== null ? (
+            <Empty title="Nothing in this 24-hour window">Move the replay cursor, or press Live.</Empty>
+          ) : (
+            <Empty title="Nothing matches">Widen the recency window, lower the significance floor or enable more layers.</Empty>
+          )}
+          {shown.length > rows.length && (
+            <div className="intel-more">
+              <span className="src">SHOWING {rows.length} OF {shown.length}</span>
+              <button className="btn sm" onClick={() => setShowAll(true)}>Show all</button>
+            </div>
+          )}
+          <div style={{ padding: '6px 10px', borderTop: '1px solid var(--line)' }}><Src of={feeds} /></div>
+        </Panel>
+        {!wide && <Recents />}
+        {!wide && <Feeds feeds={[...feeds, tr, ...(f.aurora ? [au] : [])]} />}
+      </div>
+      {wide && (
+        <aside className="intel-side">
+          {picture}
+          <Recents />
+          <Feeds feeds={[...feeds, tr, ...(f.aurora ? [au] : [])]} />
+        </aside>
+      )}
+    </div>
+  );
+}

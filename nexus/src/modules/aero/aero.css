@@ -90,3 +90,68 @@
 .scope .ac path, .scope .ac rect { fill: var(--ac); }
 .scope .ac.gnd path, .scope .ac.gnd rect { fill: var(--tx2); }
 .scope .ac.sel path, .scope .ac.sel rect { fill: var(--tx0); stroke: var(--ac); stroke-width: 1; }
+
+/* Sky chart, planets, aurora */
+.sky-stage { position: relative; width: 100%; height: min(100cqw, 60dvh); min-height: 300px; background: var(--bg0); overflow: hidden; }
+@container main (min-width: 620px) { .sky-stage { height: min(60cqw, 62dvh); } }
+@container main (min-width: 1020px) { .sky-stage { height: min(52cqw, calc(100dvh - 250px)); min-height: 420px; } }
+.panel.full .sky-stage { height: auto; flex: 1; min-height: 0; }
+.panel.full.globe-panel .panel-b { display: flex; flex-direction: column; }
+.sky-stage canvas { display: block; }
+.sky-msg { position: absolute; left: 10px; right: 52px; bottom: 8px; padding: 6px 8px; font: 400 var(--fs-sm) / 1.35 var(--f-ui); color: var(--tx0); background: color-mix(in srgb, var(--bg2) 90%, transparent); border: 1px solid var(--line2); border-radius: var(--r); }
+.sky-time { padding: 8px 10px 6px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.sky-time input[type='range'] { width: 100%; accent-color: var(--ac); height: 22px; }
+.sky-clock { font-size: var(--fs); color: var(--tx0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sky-layers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; padding: 10px; border-top: 1px solid var(--line); background: var(--bg2); }
+.sky-name { display: flex; align-items: center; gap: 8px; font: 600 15px / 1.2 var(--f-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--tx0); }
+.sky-name i, .sky-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.sky-kv dt { font: 500 var(--fs-xs) / 1.5 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tx2); }
+.sky-kv dd { margin: 0; text-align: right; color: var(--tx0); font-size: var(--fs); }
+.sky-sum { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.sky-sum b { font: 500 14px / 1.3 var(--f-ui); color: var(--tx0); }
+.sky-sum b.warn { color: var(--warn); }
+.sky-sum span { color: var(--tx1); font-size: var(--fs); line-height: 1.4; }
+.sky .lnk { color: var(--ac); text-align: right; text-decoration: underline; text-underline-offset: 2px; }
+.sky .li .t { display: block; color: var(--tx0); font-size: var(--fs); }
+.sky .li .m { display: block; font: 400 var(--fs-xs) / 1.4 var(--f-mono); color: var(--tx2); }
+.sky .li .m.ok { color: var(--ok); } .sky .li .m.warn { color: var(--warn); }
+.sky .li.cur { background: var(--bg2); box-shadow: inset 2px 0 0 var(--ac); }
+.sky-rows { margin-top: 10px; border-top: 1px solid var(--line); }
+@container main (min-width: 1020px) { .sky-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.sky-tl { width: 100%; overflow: hidden; }
+.sky-tl svg { display: block; }
+.tl-day { fill: color-mix(in srgb, var(--warn) 16%, transparent); background: color-mix(in srgb, var(--warn) 30%, transparent); }
+.tl-civ { fill: color-mix(in srgb, var(--blue) 22%, transparent); background: color-mix(in srgb, var(--blue) 40%, transparent); }
+.tl-nau { fill: color-mix(in srgb, var(--blue) 12%, transparent); }
+.tl-ast { fill: color-mix(in srgb, var(--blue) 5%, transparent); }
+.tl-ngt { fill: transparent; background: var(--bg0); border: 1px solid var(--line2); }
+.tl-tick { stroke: var(--line); stroke-width: 1; }
+.tl-h { font: 400 9px var(--f-mono); fill: var(--tx2); }
+.tl-n { font: 500 10px var(--f-mono); fill: var(--tx1); text-transform: uppercase; letter-spacing: 0.04em; }
+.tl-n.dim { fill: var(--tx3); }
+.tl-row { cursor: pointer; }
+.tl-row:hover rect, .tl-row:focus-visible rect { fill: var(--ac-a08); }
+.tl-best { fill: var(--bg0); }
+.tl-now { stroke: var(--ac); stroke-width: 1.25; }
+.tl-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font: 400 9px / 1.3 var(--f-mono); color: var(--tx2); text-transform: uppercase; letter-spacing: 0.06em; }
+.tl-key span { display: inline-flex; align-items: center; gap: 5px; }
+.tl-key i { width: 10px; height: 8px; display: inline-block; }
+.tl-key b { display: inline-block; width: 14px; background: var(--tx1); }
+.tl-key b.thin { height: 1.5px; opacity: 0.5; } .tl-key b.thick { height: 6px; } .tl-key b.now { width: 1.5px; height: 10px; background: var(--ac); }
+
+.orrery-top { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.sky-stage.orrery { background: radial-gradient(circle at 50% 50%, var(--bg1), var(--bg0) 70%); }
+
+.polar-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.polar-pair.one { grid-template-columns: minmax(0, 1fr); }
+.polar { position: relative; aspect-ratio: 1; width: 100%; max-height: 62dvh; display: grid; place-items: center; }
+.panel.full .polar { max-height: 78dvh; }
+.polar-tag { position: absolute; top: 0; left: 0; color: var(--tx1); }
+.aur-verdict { font: 500 15px / 1.35 var(--f-ui); color: var(--tx0); padding: 8px 10px; margin-bottom: 10px; border-left: 2px solid var(--line3); background: var(--bg2); }
+.aur-verdict.ok { border-color: var(--ok); } .aur-verdict.warn { border-color: var(--warn); } .aur-verdict.dim { color: var(--tx1); }
+.aur-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font: 400 9px / 1.3 var(--f-mono); color: var(--tx2); text-transform: uppercase; letter-spacing: 0.06em; }
+.aur-ramp { width: 84px; height: 7px; background: linear-gradient(90deg, rgba(46, 204, 140, 0.35), rgb(150, 222, 110), rgb(240, 216, 90), rgb(240, 96, 84)); }
+.aur-key i.aur-day { display: inline-block; width: 10px; height: 8px; background: rgba(242, 193, 78, 0.3); margin-right: 5px; }
+.aur-text { margin: 6px 0 8px; font: 400 10.5px / 1.45 var(--f-mono); color: var(--tx1); white-space: pre; overflow-x: auto; max-height: 300px; }
+.suvi { display: block; width: 100%; max-width: 420px; aspect-ratio: 1; margin: 0 auto; background: #000; border: 1px solid var(--line2); }

@@ -51,3 +51,29 @@
 .intel-feed { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .intel-feed:last-child { border-bottom: 0; }
 .intel-feed .ibtn:disabled { opacity: 0.35; }
+
+/* Globe */
+.intel-globe { height: clamp(300px, 92cqw, 62dvh); background: var(--bg0); }
+.intel.wide .intel-globe { height: clamp(360px, 52cqw, 68dvh); }
+.intel-globe canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.intel-place { position: absolute; left: 6px; top: 6px; display: flex; max-width: calc(100% - 12px); background: color-mix(in srgb, var(--bg1) 92%, transparent); border: 1px solid var(--line3); z-index: 2; }
+.intel-place button { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; font: 400 10px / 1 var(--f-mono); color: var(--tx1); min-width: 0; }
+.intel-place button + button { border-left: 1px solid var(--line2); color: var(--tx2); }
+.intel-place b { font: 600 9.5px / 1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ac); white-space: nowrap; }
+.intel-layers { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 10px 2px; }
+
+/* Timeline / replay */
+.intel-tl { padding: 6px 10px 4px; border-top: 1px solid var(--line); }
+.intel-tl-h { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.intel-tl-h .lbl { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.intel-tl-bars { position: relative; display: flex; align-items: flex-end; gap: 1px; height: 38px; padding-top: 4px; cursor: ew-resize; touch-action: none; border-bottom: 1px solid var(--line2); }
+.intel-tl-bars:focus-visible { outline: 1px solid var(--ac); outline-offset: 2px; }
+.intel-tl-bars i { flex: 1; min-width: 0; background: var(--tx3); }
+.intel-tl-bars i.blue { background: var(--blue); } .intel-tl-bars i.warn { background: var(--warn); } .intel-tl-bars i.crit { background: var(--crit); }
+.intel-tl-bars i.off { opacity: 0.22; }
+.intel-tl-cur { position: absolute; top: 0; bottom: -1px; width: 1px; background: var(--tx0); pointer-events: none; }
+.intel-tl-cur::before { content: ''; position: absolute; top: 0; left: -3px; border: 3.5px solid transparent; border-top-color: var(--tx0); }
+.intel-tl-days { display: flex; padding-top: 2px; }
+.intel-tl-days span { flex: 1; font: 400 8px / 1.4 var(--f-mono); letter-spacing: 0.08em; color: var(--tx3); text-align: center; border-left: 1px solid var(--line); }
+.intel .m { font: 400 var(--fs-xs) / 1.4 var(--f-mono); color: var(--tx2); }
+.intel-readout { max-width: calc(100% - 52px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

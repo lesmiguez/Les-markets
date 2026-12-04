@@ -81,3 +81,58 @@
 
 .sky-arc { width: 100%; height: auto; display: block; }
 .sky-t { font: 400 8px var(--f-mono); fill: var(--tx2); }
+
+/* Wind field */
+.wnd { display: flex; flex-direction: column; }
+.wnd-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; flex-wrap: wrap; }
+.wnd-alt { font-size: 10px; }
+.wnd-map { position: relative; height: clamp(260px, 52vh, 520px); background: var(--bg0); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; }
+.panel.full .wnd-map { height: calc(100dvh - 250px); }
+.wnd-map canvas { position: absolute; inset: 0; }
+.wnd-flow { width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation; }
+.wnd-probe { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 1px solid var(--tx0); border-radius: 50%; pointer-events: none; }
+.wnd-read { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; padding: 10px; }
+.wnd-v { font-size: 17px; color: var(--tx0); line-height: 1.25; }
+.wnd-v small { font-size: 0.6em; color: var(--tx2); margin-left: 3px; }
+.wnd-v .dim, .wnd-v .faint { font-size: 11px; }
+.wnd-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 10px 8px; font: 400 10px / 1.4 var(--f-mono); color: var(--tx1); }
+.wnd-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.wnd-legend i { width: 14px; height: 3px; }
+
+/* Timeline */
+.tl { position: relative; border-bottom: 1px solid var(--line); }
+.tl-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; touch-action: pan-x; }
+.tl-scroll.fit { overflow: hidden; cursor: crosshair; touch-action: pan-y; }
+.tl-centre { position: absolute; top: 26px; bottom: 0; left: 50%; width: 1px; background: var(--ac); pointer-events: none; }
+.tl-centre::before { content: ''; position: absolute; top: -5px; left: -4px; border: 4px solid transparent; border-top-color: var(--ac); }
+.tl-labels span { position: absolute; left: 4px; font: 500 8px / 1 var(--f-mono); letter-spacing: 0.1em; color: var(--tx2); background: color-mix(in srgb, var(--bg0) 72%, transparent); padding: 1px 3px; pointer-events: none; }
+.tl-scale span { position: absolute; right: 3px; font-size: 9px; color: var(--tx2); background: color-mix(in srgb, var(--bg0) 72%, transparent); padding: 0 2px; pointer-events: none; }
+.tl-day { font: 600 9.5px var(--f-mono); letter-spacing: 0.1em; fill: var(--tx0); }
+.tl-date { font: 400 8.5px var(--f-mono); fill: var(--tx2); }
+.tl-alert { font: 500 8px var(--f-mono); fill: var(--tx0); }
+.tl-now { font: 600 8px var(--f-mono); letter-spacing: 0.12em; fill: var(--tx0); }
+.tl-read { padding: 10px; }
+.tl-read-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: var(--fs-sm); }
+.tl-read-h b { color: var(--tx0); font-weight: 500; letter-spacing: 0.04em; }
+.tl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 0; }
+@container main (min-width: 620px) { .tl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tl-grid dt { font: 500 var(--fs-xs) / 1.2 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--tx2); }
+.tl-grid dd { margin: 2px 0 0; font-size: var(--fs); color: var(--tx0); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-grid dd .faint { font-size: 10px; }
+.tl-key { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 10px 8px; font: 400 10px / 1.4 var(--f-mono); color: var(--tx2); }
+.tl-key span { display: inline-flex; align-items: center; gap: 5px; }
+.tl-key i { width: 12px; height: 8px; display: inline-block; }
+
+/* History */
+.hist-cal { padding-bottom: 4px; }
+.hist-ramp { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 10px; color: var(--tx2); }
+.hist-ramp i { flex: 0 0 120px; height: 5px; }
+.hist-day { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.hist-rec dd .faint { font-size: 10px; margin-left: 4px; }
+
+/* Atmosphere */
+.atm-big { font: 600 19px / 1.15 var(--f-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+.atm-read { margin: 10px 0; font: 400 13px / 1.45 var(--f-ui); color: var(--tx0); }
+.prf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@container main (min-width: 620px) { .prf { grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); align-items: start; } }
+.skewt { width: 100%; max-width: 380px; height: auto; display: block; margin: 0 auto; }

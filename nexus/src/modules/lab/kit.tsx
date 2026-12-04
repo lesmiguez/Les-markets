@@ -152,12 +152,12 @@ export function Presets<T extends string>({ items, value, onPick }: { items: { i
   );
 }
 
-export interface RoItem { k: string; v: ReactNode; u?: string; tone?: 'ok' | 'warn' | 'crit' | 'ac' | 'blue' }
+export interface RoItem { k: string; v: ReactNode; u?: string; tone?: 'ok' | 'warn' | 'crit' | 'ac' | 'blue'; span?: boolean }
 export function Readout({ items }: { items: RoItem[] }) {
   return (
     <dl className="lab-ro">
       {items.map((i) => (
-        <div key={i.k}>
+        <div key={i.k} style={i.span ? { gridColumn: 'span 2' } : undefined}>
           <dt>{i.k}</dt>
           <dd className={`num ${i.tone ?? ''}`}>{i.v}{i.u && <small>{i.u}</small>}</dd>
         </div>

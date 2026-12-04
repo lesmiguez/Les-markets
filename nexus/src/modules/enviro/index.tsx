@@ -8,9 +8,13 @@ import { sunTimes } from '../../core/astro';
 import { compassPoint, toDD } from '../../core/geo';
 import * as F from '../../core/format';
 import { weather, wxText, wxKind, pressureTendency, localAlerts, nwsPoint, sevClass, type Weather, type WxAlert, type WxHour } from '../../sources/weather';
-import { Panel, Gate, Src, Stat, Seg, Sheet, Icon, Empty, LineChart, Legend, useBp, useNow, type ChartSeries } from '../../ui';
+import { Panel, Gate, Src, Stat, Seg, Sheet, Icon, Empty, LineChart, Legend, Tabs, useBp, useNow, type ChartSeries } from '../../ui';
 import { Radar } from './Radar';
 import { SunPanel, MoonPanel } from './Sky';
+import { WindMap } from './WindMap';
+import { Timeline } from './Timeline';
+import { History } from './History';
+import { Tendency, Convection, Profile, Storms } from './Atmos';
 
 // ── Condition glyph ──────────────────────────────────────────
 
@@ -530,24 +534,64 @@ function Nws({ className }: { className?: string }) {
 
 // ── Module ───────────────────────────────────────────────────
 
-export default function Enviro(_: { sub: string }) {
+const TABS = [
+  { id: 'now', label: 'Now' },
+  { id: 'wind', label: 'Wind' },
+  { id: 'timeline', label: 'Timeline' },
+  { id: 'atmosphere', label: 'Atmosphere' },
+  { id: 'history', label: 'History' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
+export default function Enviro({ sub }: { sub: string }) {
   const wx = useSource(weather);
   const { loc } = useLocation();
   const tz = wx.data?.tz;
+  const tab: TabId = TABS.some((t) => t.id === sub) ? (sub as TabId) : 'now';
   return (
-    <div className="deck env">
-      <LocationStrip wx={wx} />
-      <Current wx={wx} className="m6 l5" />
-      <Wind wx={wx} className="m3 l3" />
-      <Pressure wx={wx} className="m3 l4" />
-      <Alerts className="m6 l4" />
-      <Trends wx={wx} className="m6 l8" />
-      <Hourly wx={wx} className="m6 l12" />
-      <Radar lat={loc.lat} lon={loc.lon} tz={tz} className="m6 l6" />
-      <Daily wx={wx} className="m6 l6" />
-      <SunPanel lat={loc.lat} lon={loc.lon} tz={tz} className="m3 l4" />
-      <MoonPanel lat={loc.lat} lon={loc.lon} tz={tz} className="m3 l4" />
-      <Nws className="m6 l4" />
-    </div>
+    <>
+      <Tabs value={tab} tabs={TABS} onChange={(t) => go(t === 'now' ? 'enviro' : `enviro/${t}`)} />
+      <div className="deck env">
+        <LocationStrip wx={wx} />
+        {tab === 'now' && (
+          <>
+            <Current wx={wx} className="m6 l5" />
+            <Wind wx={wx} className="m3 l3" />
+            <Pressure wx={wx} className="m3 l4" />
+            <Alerts className="m6 l4" />
+            <Trends wx={wx} className="m6 l8" />
+            <Hourly wx={wx} className="m6 l12" />
+            <Radar lat={loc.lat} lon={loc.lon} tz={tz} className="m6 l6" />
+            <Daily wx={wx} className="m6 l6" />
+            <SunPanel lat={loc.lat} lon={loc.lon} tz={tz} className="m3 l4" />
+            <MoonPanel lat={loc.lat} lon={loc.lon} tz={tz} className="m3 l4" />
+            <Nws className="m6 l4" />
+          </>
+        )}
+        {tab === 'wind' && (
+          <>
+            <WindMap lat={loc.lat} lon={loc.lon} className="m6 l8 wnd-panel" />
+            <Wind wx={wx} className="m3 l4" />
+            <Storms lat={loc.lat} lon={loc.lon} className="m3 l4" />
+          </>
+        )}
+        {tab === 'timeline' && (
+          <>
+            <Timeline lat={loc.lat} lon={loc.lon} className="m6 l12" />
+            <SunPanel lat={loc.lat} lon={loc.lon} tz={tz} className="m3 l6" />
+            <MoonPanel lat={loc.lat} lon={loc.lon} tz={tz} className="m3 l6" />
+          </>
+        )}
+        {tab === 'atmosphere' && (
+          <>
+            <Tendency className="m6 l6" />
+            <Convection className="m6 l6" />
+            <Profile className="m6 l8" />
+            <Storms lat={loc.lat} lon={loc.lon} className="m6 l4" />
+          </>
+        )}
+        {tab === 'history' && <History />}
+      </div>
+    </>
   );
 }

@@ -42,7 +42,9 @@ export function fmtValue(s: Series | undefined, v: number | null | undefined): s
   if (s.unit === '%') return `${v.toFixed(2)}%`;
   if (s.unit.startsWith('$')) return `$${num(v, v < 10 ? 3 : 2)}`;
   if (s.unit === 'thousands' || s.unit === 'claims') return num(v, 0);
-  if (s.unit === 'USD') return v.toFixed(4);
+  if (s.unit === 'USD' || s.unit === 'FX') return v.toFixed(4);
+  if (s.unit === '$M') return `$${num(v / 1e6, 3)} tn`;
+  if (s.unit === '$B') return `$${num(v / 1e3, 2)} tn`;
   if (s.unit === 'JPY') return v.toFixed(2);
   return num(v, v >= 1000 ? 2 : 2);
 }

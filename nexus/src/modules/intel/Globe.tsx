@@ -66,9 +66,9 @@ void main(){
     float own = 1.-step(.5, abs(band - floor((uZoneLon+7.5)/15.)));
     base = mix(base, cAtmo, own*.14);
   }
-  float shade = mix(.34, .82+.24*max(sunAlt, 0.), day);
+  float shade = mix(.46, .86+.24*max(sunAlt, 0.), day);
   vec3 col = base*shade;
-  col = mix(col, cGrid, grid*(.2+.22*day));
+  col = mix(col, cGrid, grid*(.11+.15*day));
   // Thin band of scattered light along the terminator.
   float tw = exp(-pow((sunAlt+.06)/.085, 2.));
   col += cAtmo*tw*.07;
@@ -276,7 +276,7 @@ export function Globe({ markers, selected, onSelect, me, focus, time, aurora, zo
       gl.uniform1f(u.aurOn, cur.aurora ? 1 : 0);
       gl.uniform1f(u.zones, cur.zones ? 1 : 0);
       gl.uniform1f(u.zoneLon, cur.me.lon);
-      gl.uniform1f(u.degPx, 180 / Math.PI / (r * dpr) * 1.1);
+      gl.uniform1f(u.degPx, 180 / Math.PI / (r * dpr) * 0.8);
       gl.uniform1f(u.step, v.z >= 3.2 ? 10 : v.z >= 1.5 ? 15 : 30);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };

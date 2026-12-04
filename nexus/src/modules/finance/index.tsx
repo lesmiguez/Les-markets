@@ -7,16 +7,26 @@ import { useSettings, patchSettings } from '../../core/settings';
 import { useStore, uid } from '../../core/store';
 import { price, pct, signed, num, compact, dirClass, rel, stamp, countdown, DASH } from '../../core/format';
 import { snapshot, latest, yoy, sentiment, usSession, crypto, cryptoCandles, watchlists, equities, equityHistory, earnings, type MarketSnapshot, type Series, type Range, type CryptoQuote, type EquityBoard } from '../../sources/finance';
+import { Board } from './board';
+import { Analytics, Regime } from './analytics';
+import { CurveLab, TreasuryDebt } from './curve';
+import { DepthPanel, TapePanel, IndicatorPanel } from './depth';
+import { Models } from './models';
+import { Portfolio } from './portfolio';
+import { Schedule } from './sched';
 import { TimingTag, TimingLegend, SeriesChart, SeriesTable, CandleChart, Tile, fmtValue, fmtChange, valueAt, isoDaysAgo, yoySeries, diffSeries, periodLabel, dateTick, type Timing } from './parts';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'watch', label: 'Watchlist' },
+  { id: 'watch', label: 'Board' },
+  { id: 'analytics', label: 'Analytics' },
   { id: 'rates', label: 'Rates' },
   { id: 'cmdty', label: 'Commodities' },
   { id: 'crypto', label: 'Crypto' },
   { id: 'macro', label: 'Macro' },
   { id: 'cal', label: 'Calendar' },
+  { id: 'models', label: 'Models' },
+  { id: 'portfolio', label: 'Paper portfolio' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -252,6 +262,8 @@ function Rates({ snap }: { snap: Snap }) {
           <Gate of={snap}>{() => <SeriesChart key={sel} s={S[sel]} color="blue" zero={sel.startsWith('T10Y')} />}</Gate>
         </Panel>
       </div>
+      <CurveLab snap={snap} />
+      <TreasuryDebt snap={snap} />
       <Panel title="Yields by tenor" code="RT-04" of={snap} className="l12" flush actions={<TimingTag k="eod" />}>
         <Gate of={snap}>
           {() => (
@@ -306,11 +318,11 @@ function Commodities({ snap }: { snap: Snap }) {
     <div className="deck">
       <div className="stack m6 l5">
         <Panel title="Energy" code="CM-01" of={snap} flush actions={<TimingTag k="eod" />}>
-          <Gate of={snap}>{() => <SeriesTable rows={[S.DCOILWTICO, S.DCOILBRENTEU, S.DHHNGSP, S.GASREGW]} selected={sel} onSelect={setSel} nameWidth={170} />}</Gate>
+          <Gate of={snap}>{() => <SeriesTable rows={[S.DCOILWTICO, S.DCOILBRENTEU, S.DHHNGSP, S.GASREGW, S.DDFUELUSGULF, S.DJFUELUSGULF, S.DPROPANEMBTX].filter(Boolean)} selected={sel} onSelect={setSel} nameWidth={170} />}</Gate>
           {brentWti !== null && <div className="pad src">BRENT − WTI SPREAD {signed(brentWti, 2)} $/bbl (same-day closes)</div>}
         </Panel>
         <Panel title="Dollar & FX reference" code="CM-02" of={snap} flush actions={<TimingTag k="eod" />}>
-          <Gate of={snap}>{() => <SeriesTable rows={[S.DTWEXBGS, S.DEXUSEU, S.DEXJPUS]} selected={sel} onSelect={setSel} nameWidth={170} />}</Gate>
+          <Gate of={snap}>{() => <SeriesTable rows={[S.DTWEXBGS, S.DEXUSEU, S.DEXUSUK, S.DEXJPUS, S.DEXCAUS, S.DEXSZUS, S.DEXUSAL, S.DEXCHUS, S.DEXMXUS].filter(Boolean)} selected={sel} onSelect={setSel} nameWidth={170} />}</Gate>
           <div className="pad src">FX rates are the Federal Reserve H.10 noon buying rates, published with a lag of up to a week — reference values, not tradable quotes.</div>
         </Panel>
       </div>
@@ -318,10 +330,9 @@ function Commodities({ snap }: { snap: Snap }) {
         <Panel title={`History — ${S[sel]?.name ?? sel}`} code="CM-03" of={snap} actions={<TimingTag k="eod" />} expandable>
           <Gate of={snap}>{() => <SeriesChart key={sel} s={S[sel]} height={240} color={sel.startsWith('DEX') || sel === 'DTWEXBGS' ? 'vio' : 'warn'} />}</Gate>
         </Panel>
-        <Panel title="Metals" code="CM-04" actions={<TimingTag k="na" />}>
-          <div className="note warn">
-            Gold, silver and copper prices are <b>not available</b>. FRED no longer republishes the LBMA precious-metals fixes, and no other free source permits cross-origin or redistributed quotes. NEXUS shows nothing here rather than an ETF proxy mislabelled as a metal price. A licensed feed can be attached through the gateway setting (Config → Data providers).
-          </div>
+        <Panel title="Industrial metals & grains" code="CM-04" of={snap} flush actions={<TimingTag k="eod" label="Monthly avg" />}>
+          <Gate of={snap}>{() => <SeriesTable rows={[S.PCOPPUSDM, S.PALUMUSDM, S.PWHEAMTUSDM, S.PMAIZMTUSDM].filter(Boolean)} selected={sel} onSelect={setSel} nameWidth={170} />}</Gate>
+          <div className="pad src">Monthly average global prices in US dollars per metric ton (IMF, via FRED), published weeks after the month ends. Gold and silver are not shown: no free source permits republishing those quotes, and NEXUS does not substitute an ETF for a metal price.</div>
         </Panel>
         <div className="pad"><SnapshotAge snap={snap} /><Src of={snap} /></div>
       </div>
@@ -445,6 +456,9 @@ function Crypto() {
         </div>
       </Panel>
       <div className="m6 l6">{current && <CryptoChart key={current} symbol={current} />}</div>
+      {current && <div className="m6 l7"><DepthPanel key={current} symbol={current} /></div>}
+      {current && <div className="m6 l5"><TapePanel key={current} symbol={current} /></div>}
+      {current && <IndicatorPanel key={`i${current}`} symbol={current} />}
     </div>
   );
 }
@@ -478,7 +492,7 @@ function SymbolSheet({ symbol, board, onClose }: { symbol: string; board?: Equit
   );
 }
 
-function Watch() {
+function Watch({ snap }: { snap: Snap }) {
   const lists = useStore(watchlists);
   const s = useSettings();
   const eq = useSource(equities);
@@ -518,7 +532,9 @@ function Watch() {
   const timing: Timing = !board ? 'na' : board.timing === 'real-time' ? 'rt' : 'dl';
   return (
     <div className="deck">
-      <Panel title="Equity watchlists" code="WL-01" of={eq} className="l8" flush actions={<TimingTag k={timing} />}>
+      <Board snap={snap} />
+      <div className="fin-opt-h l12"><span className="lbl">Optional — individual stocks</span><span className="src">{s.equityProvider === 'none' ? 'Needs a free key of your own from a quote provider. Everything above works without one.' : 'Using your own provider key.'}</span></div>
+      <Panel title="Equity watchlists" code="WL-01" of={eq} className="l8 fin-opt" flush actions={<TimingTag k={timing} />}>
         <div className="fin-lists">
           <div className="chips scroll" style={{ margin: 0, padding: 0 }}>
             {lists.map((l) => (
@@ -592,7 +608,7 @@ function Watch() {
           </>
         )}
       </Panel>
-      <Panel title="Quote source" code="WL-02" className="l4">
+      <Panel title="Quote source" code="WL-02" className="l4 fin-opt">
         <dl className="kv">
           <dt>Provider</dt><dd>{s.equityProvider === 'none' ? 'none connected' : s.equityProvider === 'finnhub' ? 'Finnhub' : 'Twelve Data'}</dd>
           <dt>Timing</dt><dd>{board ? board.timing : DASH}</dd>
@@ -644,6 +660,7 @@ function Macro({ snap }: { snap: Snap }) {
   const cpi = yoy(S.CPIAUCSL);
   return (
     <div className="deck">
+      <Regime snap={snap} />
       <Panel title="Economic indicators" code="MC-01" of={snap} className="m6 l7" actions={<TimingTag k="eod" label="Periodic" />}>
         <Gate of={snap}>
           {() => (
@@ -695,7 +712,8 @@ function Calendar({ snap }: { snap: Snap }) {
   }, [cal, all, today]);
   return (
     <div className="deck">
-      <Panel title="Economic releases" code="CL-01" of={snap} className="m6 l6" actions={<TimingTag k={cal ? 'eod' : 'na'} label={cal ? 'Scheduled' : undefined} />}>
+      <Schedule snap={snap} />
+      <Panel title={cal ? 'Economic releases' : 'Exact release dates — optional'} code="CL-01" of={snap} className="m6 l6" actions={<TimingTag k={cal ? 'eod' : 'na'} label={cal ? 'Scheduled' : undefined} />}>
         <Gate of={snap}>
           {() =>
             cal ? (
@@ -712,14 +730,14 @@ function Calendar({ snap }: { snap: Snap }) {
             ) : (
               <div className="col">
                 <div className="note warn">
-                  <b>Economic calendar unavailable.</b> The FRED release calendar requires an API key, which must not be shipped in browser code. To enable it:
+                  <b>Agency-confirmed release dates are not loaded.</b> The rule-based schedule above needs nothing. Exact dates come from the FRED release calendar, which requires a free API key that must not be shipped in browser code. To add it:
                   <ol className="fin-steps">
                     <li>Request a free key at fred.stlouisfed.org → My Account → API Keys.</li>
                     <li>Add it to this repository as an Actions secret named <code>FRED_API_KEY</code>.</li>
                     <li>Re-run the snapshot workflow; the calendar is then published with the market snapshot.</li>
                   </ol>
                 </div>
-                <div className="src">NEXUS does not guess release dates from past patterns.</div>
+                <div className="src">Without it NEXUS shows only the conventions above, labelled as conventions.</div>
               </div>
             )
           }
@@ -777,7 +795,10 @@ export default function Finance({ sub }: { sub: string }) {
         ))}
       </div>
       {tab === 'overview' && <Overview snap={snap} />}
-      {tab === 'watch' && <Watch />}
+      {tab === 'watch' && <Watch snap={snap} />}
+      {tab === 'analytics' && <Analytics snap={snap} />}
+      {tab === 'models' && <Models snap={snap} sub={sub.split('/')[1] ?? ''} />}
+      {tab === 'portfolio' && <Portfolio snap={snap} />}
       {tab === 'rates' && <Rates snap={snap} />}
       {tab === 'cmdty' && <Commodities snap={snap} />}
       {tab === 'crypto' && <Crypto />}
