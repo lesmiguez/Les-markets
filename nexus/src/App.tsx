@@ -9,6 +9,8 @@ import { notes, waypoints, graph } from './core/userdata';
 import { clock, utcClock } from './core/format';
 import { useLink } from './sources/net';
 import { Icon, Sheet, Toasts, useBp, useNow, toast } from './ui';
+import { GUIDE, BASICS, guide } from './core/guide';
+import { useStore } from './core/store';
 
 export function enabledModules(mods: Record<string, boolean>): ModuleDef[] {
   return MODULES.filter((m) => m.core || mods[m.id] !== false);
@@ -58,7 +60,7 @@ function HealthDot() {
   );
 }
 
-function StatusBar({ mod, onPalette, onSwipe }: { mod: ModuleDef; onPalette: () => void; onSwipe: (dir: 1 | -1) => void }) {
+function StatusBar({ mod, onPalette, onSwipe, onHelp }: { mod: ModuleDef; onPalette: () => void; onSwipe: (dir: 1 | -1) => void; onHelp: () => void }) {
   const link = useLink();
   const { loc, gps } = useLocation();
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -96,6 +98,9 @@ function StatusBar({ mod, onPalette, onSwipe }: { mod: ModuleDef; onPalette: () 
         <span className={`lbl from-wide ${link.online ? '' : 'crit'}`}>{link.online ? link.effectiveType?.toUpperCase() ?? 'LINK' : 'OFFLINE'}</span>
       </button>
       <HealthDot />
+      <button className="sb-pill" onClick={onHelp} aria-label="How to use this screen" title="How to use this screen">
+        <b className="sb-q" aria-hidden="true">?</b>
+      </button>
       <button className="sb-pill sb-k" onClick={onPalette} aria-label="Open command palette" title="Command palette (Ctrl/⌘ K)">
         <Icon name="search" size={13} />
         <kbd className="from-wide">⌘K</kbd>
@@ -120,7 +125,7 @@ function Nav({ mods, active, onDeck }: { mods: ModuleDef[]; active: string; onDe
       {!rail && (
         <button className={primary.some((m) => m.id === active) ? '' : 'on'} onClick={onDeck} aria-label="All modules">
           <Icon name="grid" size={18} />
-          <span>Deck</span>
+          <span>More</span>
         </button>
       )}
     </nav>
@@ -129,7 +134,7 @@ function Nav({ mods, active, onDeck }: { mods: ModuleDef[]; active: string; onDe
 
 function Deck({ mods, active, onClose }: { mods: ModuleDef[]; active: string; onClose: () => void }) {
   return (
-    <Sheet title="Deck" onClose={onClose}>
+    <Sheet title="All screens" onClose={onClose}>
       <div className="deck-grid">
         {mods.map((m) => (
           <button key={m.id} className={m.id === active ? 'on' : ''} onClick={() => (go(m.id), onClose())}>
@@ -229,11 +234,79 @@ function Palette({ mods, onClose }: { mods: ModuleDef[]; onClose: () => void }) 
   );
 }
 
+
+/** One-line plain description of the current screen, until dismissed. */
+function Intro({ mod, onHelp }: { mod: ModuleDef; onHelp: () => void }) {
+  const g = useStore(guide);
+  const entry = GUIDE[mod.id];
+  if (!entry || g.hidden[mod.id]) return null;
+  return (
+    <div className="intro" role="note">
+      <p>{entry.what}</p>
+      <button className="btn sm" onClick={onHelp}>How to use</button>
+      <button className="ibtn" aria-label="Hide this tip" onClick={() => guide.set((v) => ({ ...v, hidden: { ...v.hidden, [mod.id]: true } }))}><Icon name="close" size={14} /></button>
+    </div>
+  );
+}
+
+function Help({ mod, mods, onClose }: { mod: ModuleDef; mods: ModuleDef[]; onClose: () => void }) {
+  const [id, setId] = useState(mod.id);
+  const cur = mods.find((m) => m.id === id) ?? mod;
+  const entry = GUIDE[cur.id];
+  return (
+    <Sheet title="How to use NEXUS" onClose={onClose}>
+      <div className="help">
+        <div className="chips" role="tablist" aria-label="Screen">
+          {mods.map((m) => (
+            <button key={m.id} role="tab" aria-selected={m.id === id} className={`chip ${m.id === id ? 'on' : ''}`} onClick={() => setId(m.id)}>{m.short}</button>
+          ))}
+        </div>
+        <h3>{cur.label}</h3>
+        {entry && (
+          <>
+            <p className="help-what">{entry.what}</p>
+            <div className="lbl">Things to try</div>
+            <ol>{entry.tips.map((t) => <li key={t}>{t}</li>)}</ol>
+          </>
+        )}
+        {cur.id !== mod.id && <button className="btn pri" onClick={() => (go(cur.id), onClose())}>Open {cur.short}</button>}
+        <div className="lbl" style={{ marginTop: 16 }}>The basics</div>
+        <ul>{BASICS.map((t) => <li key={t}>{t}</li>)}</ul>
+        <button className="btn sm" onClick={() => (guide.set((v) => ({ ...v, hidden: {} })), toast('Screen tips are showing again'))}>Show the tips on every screen again</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function Welcome({ onClose, onHelp }: { onClose: () => void; onHelp: () => void }) {
+  const done = () => (guide.set((v) => ({ ...v, welcomed: true })), onClose());
+  return (
+    <Sheet title="Welcome to NEXUS" onClose={done}>
+      <div className="help">
+        <p className="help-what">NEXUS is one place to check what is going on: weather, world events, space, markets and your internet connection, plus tools that work offline.</p>
+        <ol>
+          <li><b>Look around.</b> The bar at the bottom switches screens. Tapping things is safe — nothing here sends messages or spends money.</li>
+          <li><b>Set your place.</b> Weather and alerts start at Zachary, Louisiana. Tap “Use my location” below to use your phone’s GPS instead.</li>
+          <li><b>Stuck?</b> Tap the <b>?</b> at the top of any screen. It explains that screen in plain words.</li>
+        </ol>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <button className="btn pri" onClick={() => (patchSettings({ activeLocation: 'gps' }), startGps(), done())}>Use my location</button>
+          <button className="btn" onClick={() => (done(), go('settings/locations'))}>Pick a city</button>
+          <button className="btn" onClick={() => (done(), onHelp())}>Show me how</button>
+          <button className="btn" onClick={done}>Just start</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 export default function App() {
   const s = useSettings();
   const route = useRoute();
   const [palette, setPalette] = useState(false);
   const [deck, setDeck] = useState(false);
+  const [help, setHelp] = useState(false);
+  const g = useStore(guide);
   const mods = useMemo(() => {
     const en = enabledModules(s.modules);
     const order = s.navOrder;
@@ -270,7 +343,8 @@ export default function App() {
   const View = mod.view;
   return (
     <div className="app">
-      <StatusBar mod={mod} onPalette={() => setPalette(true)} onSwipe={cycle} />
+      <StatusBar mod={mod} onPalette={() => setPalette(true)} onSwipe={cycle} onHelp={() => setHelp(true)} />
+      <Intro mod={mod} onHelp={() => setHelp(true)} />
       <Nav mods={mods} active={mod.id} onDeck={() => setDeck(true)} />
       <main className="main" id="main" key={mod.id}>
         <Boundary name={mod.label}>
@@ -281,6 +355,8 @@ export default function App() {
       </main>
       {deck && <Deck mods={mods} active={mod.id} onClose={() => setDeck(false)} />}
       {palette && <Palette mods={mods} onClose={() => setPalette(false)} />}
+      {help && <Help mod={mod} mods={mods} onClose={() => setHelp(false)} />}
+      {!g.welcomed && !help && <Welcome onClose={() => undefined} onHelp={() => setHelp(true)} />}
       <Toasts />
     </div>
   );

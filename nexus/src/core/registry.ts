@@ -13,16 +13,16 @@ export interface ModuleDef {
 }
 
 export const MODULES: ModuleDef[] = [
-  { id: 'command', label: 'Command Center', short: 'Command', code: 'CMD', icon: 'command', blurb: 'Situational awareness', core: true, view: lazy(() => import('../modules/command')) },
-  { id: 'intel', label: 'Global Intelligence', short: 'Intel', code: 'INT', icon: 'intel', blurb: 'World monitoring map', view: lazy(() => import('../modules/intel')) },
-  { id: 'enviro', label: 'Environmental', short: 'Enviro', code: 'ENV', icon: 'enviro', blurb: 'Weather, radar, sky', view: lazy(() => import('../modules/enviro')) },
-  { id: 'aero', label: 'Aerospace & Orbital', short: 'Orbital', code: 'ORB', icon: 'sat', blurb: 'Satellites, launches, space weather', view: lazy(() => import('../modules/aero')) },
+  { id: 'command', label: 'Command Center', short: 'Home', code: 'CMD', icon: 'command', blurb: 'Situational awareness', core: true, view: lazy(() => import('../modules/command')) },
+  { id: 'intel', label: 'Global Intelligence', short: 'World', code: 'INT', icon: 'intel', blurb: 'World monitoring map', view: lazy(() => import('../modules/intel')) },
+  { id: 'enviro', label: 'Environmental', short: 'Weather', code: 'ENV', icon: 'enviro', blurb: 'Weather, radar, sky', view: lazy(() => import('../modules/enviro')) },
+  { id: 'aero', label: 'Aerospace & Orbital', short: 'Space', code: 'ORB', icon: 'sat', blurb: 'Satellites, launches, space weather', view: lazy(() => import('../modules/aero')) },
   { id: 'finance', label: 'Financial Intelligence', short: 'Markets', code: 'FIN', icon: 'finance', blurb: 'Rates, indices, crypto', view: lazy(() => import('../modules/finance')) },
-  { id: 'comms', label: 'Communications & Network', short: 'Comms', code: 'COM', icon: 'comms', blurb: 'Link diagnostics, radio', view: lazy(() => import('../modules/comms')) },
-  { id: 'field', label: 'Field Operations', short: 'Field', code: 'FLD', icon: 'field', blurb: 'Navigation and calculators', view: lazy(() => import('../modules/field')) },
+  { id: 'comms', label: 'Communications & Network', short: 'Network', code: 'COM', icon: 'comms', blurb: 'Link diagnostics, radio', view: lazy(() => import('../modules/comms')) },
+  { id: 'field', label: 'Field Operations', short: 'Tools', code: 'FLD', icon: 'field', blurb: 'Navigation and calculators', view: lazy(() => import('../modules/field')) },
   { id: 'graph', label: 'Intelligence Network', short: 'Graph', code: 'PIN', icon: 'graph', blurb: 'Knowledge graph', view: lazy(() => import('../modules/graph')) },
-  { id: 'terminal', label: 'Terminal', short: 'Term', code: 'TRM', icon: 'terminal', blurb: 'Command console', view: lazy(() => import('../modules/terminal')) },
-  { id: 'settings', label: 'Configuration', short: 'Config', code: 'CFG', icon: 'settings', blurb: 'Themes, data, backup', core: true, view: lazy(() => import('../modules/settings')) },
+  { id: 'terminal', label: 'Terminal', short: 'Console', code: 'TRM', icon: 'terminal', blurb: 'Command console', view: lazy(() => import('../modules/terminal')) },
+  { id: 'settings', label: 'Configuration', short: 'Settings', code: 'CFG', icon: 'settings', blurb: 'Themes, data, backup', core: true, view: lazy(() => import('../modules/settings')) },
 ];
 
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
