@@ -152,6 +152,21 @@ for (const [id, name, unit, freq, group] of SERIES) {
   await sleep(300);
 }
 
+// Orbital elements: the app reads CelesTrak directly; these copies are its fallback
+// when CelesTrak is unreachable or has rate-limited the visitor's address.
+for (const group of ['visual', 'stations']) {
+  try {
+    const text = await get(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=json`);
+    const rows = JSON.parse(text);
+    if (!Array.isArray(rows) || !rows.length || !rows[0].NORAD_CAT_ID) throw new Error('unexpected payload');
+    mkdirSync(dirname(OUT), { recursive: true });
+    writeFileSync(resolve(dirname(OUT), `orbits-${group}.json`), JSON.stringify(rows));
+    console.log(`ok    orbits-${group.padEnd(9)} ${rows.length} objects`);
+  } catch (e) {
+    console.error(`FAIL  orbits-${group.padEnd(9)} ${e.message} — kept previous if present`);
+  }
+}
+
 if (!Object.keys(series).length) {
   console.error('No series could be loaded; leaving the existing snapshot untouched.');
   process.exit(1);

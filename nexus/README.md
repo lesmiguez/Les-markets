@@ -72,7 +72,7 @@ All sources are free and public. Each is a small adapter in `src/sources/` with 
 | USGS | Earthquakes | Browser, no key |
 | NASA EONET | Wildfires, storms, volcanoes | Browser, no key |
 | NOAA SWPC | Kp, X-ray flux, solar wind, alerts | Browser, no key |
-| CelesTrak | Orbital elements | Browser, no key |
+| CelesTrak | Orbital elements | Browser, no key; rate-limited per address, so the snapshot job also publishes a fallback copy |
 | The Space Devs — Launch Library 2 | Launch schedule | Browser, no key (15 requests/hour) |
 | IODA (Georgia Tech) | Internet outage signals | Browser, no key |
 | CISA KEV (GitHub mirror) | Exploited vulnerabilities | Browser, no key |

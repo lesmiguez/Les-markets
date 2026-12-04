@@ -154,8 +154,23 @@ const celestrak = (group: string, label: string, ttl: number, note?: string) =>
     group: 'space',
     kind: 'delayed',
     ttl,
-    note: note ?? 'Element sets are refreshed a few times per day; positions are propagated on-device with SGP4.',
-    load: ({ signal }) => getJSON(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=json`, { signal, timeout: 45000 }),
+    note: note ?? 'Element sets are refreshed a few times per day; positions are propagated on-device with SGP4. If CelesTrak is unreachable, the copy published with the app is used.',
+    load: async ({ signal }) => {
+      try {
+        return await getJSON<Omm[]>(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=json`, { signal, timeout: 45000 });
+      } catch (e) {
+        // CelesTrak rate-limits by address. Fall back to the element sets published with
+        // the app by the snapshot job; each set carries its own epoch, shown in the UI.
+        if (group === 'starlink') throw e;
+        try {
+          const rows = await getJSON<Omm[]>(`./data/orbits-${group}.json`, { signal, timeout: 15000 });
+          if (Array.isArray(rows) && rows.length) return rows;
+        } catch {
+          /* no bundled copy */
+        }
+        throw e;
+      }
+    },
   });
 
 /** ~150 brightest objects: ISS, Tiangong, Hubble and other naked-eye satellites. */

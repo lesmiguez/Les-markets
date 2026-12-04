@@ -49,7 +49,7 @@ self.addEventListener('fetch', (e) => {
   // Navigations: serve the cached shell immediately, refresh it in the background.
   if (req.mode === 'navigate') {
     e.respondWith(
-      caches.match('index.html').then((cached) => {
+      caches.match('index.html', { ignoreVary: true }).then((cached) => {
         const net = fetch(req)
           .then((res) => {
             if (res.ok) caches.open(SHELL).then((c) => c.put('index.html', res.clone()));
@@ -64,7 +64,7 @@ self.addEventListener('fetch', (e) => {
 
   // Hashed assets and static files: cache first.
   e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(
+    caches.match(req, { ignoreSearch: true, ignoreVary: true }).then(
       (cached) =>
         cached ||
         fetch(req).then((res) => {
