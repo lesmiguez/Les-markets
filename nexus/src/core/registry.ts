@@ -78,6 +78,7 @@ export const SCREENS: { route: string; label: string; icon: string; keys: string
   { route: 'system/activity', label: 'Activity log', icon: 'eye', keys: 'requests history what is it doing' },
   { route: 'system/sources', label: 'Source health', icon: 'eye', keys: 'data feeds status' },
   { route: 'system/device', label: 'Device and storage', icon: 'cpu', keys: 'capabilities sensors space battery' },
+  { route: 'intel/nuclear', label: 'Nuclear near me', icon: 'intel', keys: 'nuclear threat reactor power plant radiation fallout emergency zone' },
   { route: 'aero/sky', label: 'Star map — your sky now', icon: 'sat', keys: 'stars constellations night' },
   { route: 'aero/planets', label: 'Planets tonight', icon: 'sat', keys: 'mars jupiter venus saturn solar system rise set' },
   { route: 'aero/aurora', label: 'Aurora forecast', icon: 'sat', keys: 'northern lights' },

@@ -572,3 +572,28 @@ def({
     io.print(n ? `Opening the ${n} simulation. It is a model, not live data.` : 'Opening the Simulation Laboratory.', 'dim');
   },
 });
+
+// ---- Nuclear awareness -----------------------------------------------------------------
+import { nuclearSites } from '../sources/nuclear';
+import { zoneOf } from './nuclear';
+def({
+  name: 'nuclear', aliases: ['nuke', 'reactors'], desc: 'Nearest nuclear power plants and whether you are inside an emergency zone',
+  async run(_, io) {
+    const st = await nuclearSites.ensure();
+    if (!st.data) return io.print(`Reactor list unavailable: ${st.error ?? 'no data'}`, 'crit');
+    const l = getActiveLocation();
+    const seen = new Set<string>();
+    const near = st.data.plants
+      .filter((p) => p.s === 'op')
+      .map((p) => ({ p, km: distanceKm(l.lat, l.lon, p.la, p.lo) }))
+      .sort((a, b) => a.km - b.km)
+      .filter(({ p }) => { const k = `${p.la.toFixed(1)},${p.lo.toFixed(1)}`; return seen.has(k) ? false : (seen.add(k), true); })
+      .slice(0, 5);
+    io.print(`[reference list, last edited ${st.data.datasetUpdated} — not a live feed]`, 'dim');
+    rows(io, near.map(({ p, km }) => {
+      const z = zoneOf(km);
+      return [p.n.replace(/\s*\(.*?\)\s*$/, '').replace(/[-\s]\d+[A-Z]?$/, ''), `${F.qs(F.dist(km))} ${compassPoint(bearingDeg(l.lat, l.lon, p.la, p.lo))}`, z === 'plume' ? 'inside 10-mile zone' : z === 'ingestion' ? 'inside 50-mile zone' : 'outside both zones'];
+    }));
+    io.print('A nearby plant is normal and is not a warning. Full picture: World → Nuclear near me.', 'dim');
+  },
+});

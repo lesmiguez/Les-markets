@@ -207,6 +207,24 @@ for (const group of ['visual', 'stations']) {
   }
 }
 
+// Nuclear power reactors: positions and status from the open GeoNuclearData set (ODbL).
+// Optional; a failure leaves the previous file in place. (The NRC daily power-status file
+// answers scripts with an HTML redirect, so live power levels are not included.)
+try {
+  const all = JSON.parse(await get('https://raw.githubusercontent.com/cristianst85/GeoNuclearData/master/data/json/denormalized/nuclear_power_plants.json'));
+  const KEEP = { Operational: 'op', 'Under Construction': 'build', 'Suspended Operation': 'paused', Shutdown: 'shut' };
+  const plants = all
+    .filter((x) => Number.isFinite(x.Latitude) && Number.isFinite(x.Longitude) && KEEP[x.Status])
+    .map((x) => ({ n: x.Name, cc: x.CountryCode, la: +x.Latitude.toFixed(3), lo: +x.Longitude.toFixed(3), s: KEEP[x.Status], t: x.ReactorType ?? null, mw: x.Capacity ?? null }));
+  if (plants.length < 300) throw new Error('unexpected payload');
+  const updated = all.map((x) => x.LastUpdatedAt ?? '').sort().pop().slice(0, 10);
+  mkdirSync(dirname(OUT), { recursive: true });
+  writeFileSync(resolve(dirname(OUT), 'nuclear.json'), JSON.stringify({ generated: Date.now(), datasetUpdated: updated, plants }));
+  console.log(`ok    nuclear-sites    ${plants.length} reactors (dataset ${updated})`);
+} catch (e) {
+  console.error(`FAIL  nuclear-sites    ${e.message} — kept previous if present`);
+}
+
 if (!Object.keys(series).length) {
   console.error('No series could be loaded; leaving the existing snapshot untouched.');
   process.exit(1);

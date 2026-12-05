@@ -49,7 +49,7 @@ On a foldable, the layout follows the window: a single column with a bottom navi
 | Module | What it does |
 | --- | --- |
 | Command Center (Home) | Clocks, a plain-words briefing, a launcher for every screen, position, link state, weather, warnings, market status, space weather, a proximity radar of real events around you, and priority indicators you choose. |
-| Global Intelligence (World) | A WebGL globe (with a flat chart fallback) showing day and night, earthquakes, natural events, storm tracks, weather and marine alerts, internet outages, launches and an optional aurora overlay. A timeline replays the last seven days. Any event or place opens a dossier: details, what is nearby, earthquake history since 1976, bookmarks and notes. |
+| Global Intelligence (World) | A WebGL globe (with a flat chart fallback) showing day and night, earthquakes, natural events, storm tracks, weather and marine alerts, internet outages, launches and an optional aurora overlay. A timeline replays the last seven days. Any event or place opens a dossier: details, what is nearby, earthquake history since 1976, bookmarks and notes. "Nuclear near me" maps power reactors around you with their emergency planning zones and the current wind. |
 | Environmental (Weather) | Current conditions, hourly and extended forecast, pressure tendency, precipitation radar, NWS alerts and discussion, sun and moon, an animated wind field at four heights, a timeline from three days back to a week ahead with twilight bands, an atmosphere profile, and a 92-day history. |
 | Aerospace (Space) | Satellite tracking by on-device SGP4, ISS, pass predictions, launches, a star chart of your sky (1,018 stars), planet positions and a solar-system view, the NOAA aurora forecast, solar and geomagnetic conditions, aircraft (when OpenSky answers). |
 | Financial (Markets) | A keyless board of 72 Federal Reserve series, cross-asset heatmaps, relative strength, drawdown, correlation, the Treasury curve, commodities, macro indicators, live crypto with order-book depth, calendars, nine calculators and a paper portfolio. Every figure is tagged real-time, delayed, end-of-day or unavailable. |
@@ -79,6 +79,7 @@ Everything works on first open with no key and no account. Each source is a smal
 | NOAA SWPC | Kp, X-ray flux, solar wind, alerts, OVATION aurora forecast, solar flux and sunspot number, 3-day and 27-day outlooks, solar cycle, D-RAP and SUVI images | Browser, no key |
 | CelesTrak | Orbital elements | Browser, no key; rate-limited per address, so the snapshot job also publishes a fallback copy |
 | The Space Devs — Launch Library 2 | Launch schedule | Browser, no key (15 requests/hour) |
+| GeoNuclearData (WNA / IAEA) | Nuclear power reactor locations and status for "Nuclear near me" | **Snapshot job** → `public/data/nuclear.json`; a reference list last edited 2024-03, not a live feed |
 | IODA (Georgia Tech) | Internet outage signals | Browser, no key |
 | CISA KEV (GitHub mirror) | Exploited vulnerabilities | Browser, no key |
 | Hacker News | Technology headlines | Browser, no key |
@@ -91,7 +92,7 @@ Everything works on first open with no key and no account. Each source is a smal
 
 Computed on the device, with no network: satellite positions and passes (SGP4), sun, moon, planets and the star chart, the day/night terminator, coordinate conversions, every calculator, QR codes, hashes, and every simulation.
 
-Bundled reference data: Natural Earth land outlines (public domain, via world-atlas); bright-star and constellation data from d3-celestial (BSD 3-Clause, © Olaf Frohn), derived from the Hipparcos and Yale catalogues; the EFF Long Wordlist for passphrases (CC BY 3.0 US); planetary elements from JPL's approximate-positions tables.
+Bundled reference data: Natural Earth land outlines (public domain, via world-atlas); bright-star and constellation data from d3-celestial (BSD 3-Clause, © Olaf Frohn), derived from the Hipparcos and Yale catalogues; the EFF Long Wordlist for passphrases (CC BY 3.0 US); reactor data © GeoNuclearData contributors (Open Database License); planetary elements from JPL's approximate-positions tables.
 
 ## What NEXUS does not do
 
@@ -102,6 +103,7 @@ These are limits of a browser application with no backend, stated in the interfa
 - **Simulations are models.** The Simulation Laboratory, the paper portfolio, the battery-bank simulator, HF band estimates and every calculator work from inputs and equations, and say so on screen. They are not telemetry.
 - **Sky positions are computed, not observed.** Star, planet and satellite positions come from published elements and the device clock. Planet positions are good to a fraction of a degree; they are not for navigation.
 - **No radio or dish hardware access.** A browser cannot talk to a Starlink dish or, in most browsers, to a Meshtastic radio. Those sections are reference and planning tools. The spectrum chart is a rounded summary of US allocations; the FCC table is the authority.
+- **No live nuclear-threat, missile or radiation feed exists** that a web page can read, so none is shown. "Nuclear near me" shows power-plant locations, the two NRC emergency planning distances (10 and 50 miles), the current surface wind, and any NWS radiological or civil-emergency warning. Reactor status comes from a reference list and can be out of date; military and research sites are not included. Its what-if calculator is a simulation using textbook scaling (Glasstone & Dolan), accurate to roughly ±20%, with no fallout model.
 - **No maritime AIS.** There is no free, keyless, browser-readable AIS feed. The Maritime layer shows NWS marine warnings only.
 - **Compass, GPS and the QR scanner depend on the device** and on permission. The QR scanner needs the browser's `BarcodeDetector` (Chrome on Android; not Firefox or desktop Safari). Where something is missing NEXUS says so instead of showing a dead control.
 - **Latency figures are HTTPS round-trip times** measured from the browser, not ICMP ping. IPv6 reachability is not tested.

@@ -27,6 +27,7 @@ export const GUIDE: Record<string, GuideEntry> = {
       'Tap the coloured buttons to show or hide a type of event.',
       'Drag the timeline under the globe to replay the last hours and days.',
       'Tap "Chart" to switch to the flat map. Use "Near me" to see only what is close to you.',
+      'Tap "Nuclear near me" under the globe to see nuclear power plants around you, their emergency zones and which way the wind is blowing.',
     ],
   },
   enviro: {

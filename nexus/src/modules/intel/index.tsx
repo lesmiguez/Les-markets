@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import './intel.css';
 import { CATS, SIGNIFICANCE_RULES, useIntel, type IntelCat, type IntelEvent } from '../../sources/intel';
 import { countryCentroid } from '../../viz/world';
@@ -193,7 +193,13 @@ function Recents() {
   );
 }
 
+const Nuclear = lazy(() => import('./Nuclear'));
+
 export default function Intel({ sub }: { sub: string }) {
+  return sub === 'nuclear' ? <Suspense fallback={null}><Nuclear /></Suspense> : <IntelMain sub={sub} />;
+}
+
+function IntelMain({ sub }: { sub: string }) {
   const [rootRef, size] = useSize<HTMLDivElement>();
   const { events, feeds } = useIntel(true, countryCentroid);
   const { loc } = useLocation();
@@ -343,6 +349,7 @@ export default function Intel({ sub }: { sub: string }) {
                 Storm tracks
                 {f.tracks && <span className="num faint">{tr.data ? `${openTracks} active · ${tracks.length - openTracks} ended` : tr.status === 'error' ? 'unavailable' : '…'}</span>}
               </button>
+              <button className="chip" onClick={() => go('intel/nuclear')} title="Nuclear power plants near you, emergency zones and wind">Nuclear near me ›</button>
             </div>
             <div className="intel-legend">
               <span><i className="lg-me" /> {loc.source === 'gps' ? 'GPS position' : `Saved: ${loc.name}`}</span>
