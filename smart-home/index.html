@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Home</title>
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Home">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- Sign-in screen -->
+  <main id="login" class="login" hidden>
+    <div class="login-card">
+      <img src="icon.svg" alt="" class="login-icon">
+      <h1>Home</h1>
+      <p class="muted">Lights, locks, climate, cameras and your alarm in one place. Connects to your Home Assistant.</p>
+
+      <form id="login-form">
+        <label for="ha-url">Home Assistant address</label>
+        <input id="ha-url" type="url" placeholder="http://homeassistant.local:8123" autocomplete="url" required>
+        <button type="submit" class="btn primary wide">Sign in with Home Assistant</button>
+      </form>
+
+      <details class="advanced">
+        <summary>Use an access token instead</summary>
+        <form id="token-form">
+          <label for="ha-token">Long-lived access token</label>
+          <input id="ha-token" type="password" autocomplete="off" placeholder="Paste token">
+          <p class="hint">In Home Assistant: your profile → Security → Long-lived access tokens → Create token.</p>
+          <button type="submit" class="btn wide">Connect with token</button>
+        </form>
+      </details>
+
+      <button id="demo-btn" class="btn ghost wide" type="button">Look around with demo data</button>
+      <p id="login-error" class="error" role="alert" hidden></p>
+    </div>
+  </main>
+
+  <!-- Dashboard -->
+  <div id="app" hidden>
+    <header class="topbar">
+      <div>
+        <h1 id="home-name">Home</h1>
+        <p id="conn" class="conn"><span class="dot"></span><span id="conn-text">Connecting…</span></p>
+      </div>
+      <button id="settings-btn" class="icon-btn" type="button" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Zm7.43-2.53c.04-.32.07-.64.07-.97s-.03-.66-.07-1l2.11-1.63a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.58-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.49.49 0 0 0 .12.64L4.57 11c-.04.34-.07.67-.07 1s.03.65.07.97l-2.11 1.66a.49.49 0 0 0-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1.01c.52.4 1.08.74 1.69.99l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65a7.4 7.4 0 0 0 1.69-.99l2.49 1.01c.22.08.49 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.66Z"/></svg>
+      </button>
+    </header>
+
+    <section id="summary" class="summary" aria-label="At a glance"></section>
+    <div id="sections"></div>
+    <p id="empty" class="muted center" hidden>Nothing to show yet. If you just connected, give it a second.</p>
+  </div>
+
+  <!-- Camera viewer -->
+  <dialog id="cam-dialog" class="sheet cam-sheet">
+    <div class="sheet-head"><h2 id="cam-title"></h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <img id="cam-big" alt="">
+  </dialog>
+
+  <!-- Confirm / code entry -->
+  <dialog id="ask-dialog" class="sheet small">
+    <form method="dialog" id="ask-form">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text" class="muted"></p>
+      <input id="ask-code" type="password" inputmode="numeric" autocomplete="off" placeholder="Code" hidden>
+      <div class="row end">
+        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
+        <button value="ok" id="ask-ok" class="btn primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="settings-dialog" class="sheet">
+    <div class="sheet-head"><h2>Settings</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <p class="muted" id="settings-where"></p>
+    <h3>Show on dashboard</h3>
+    <div id="visibility-list" class="visibility"></div>
+    <div class="row">
+      <button id="signout-btn" class="btn danger" type="button">Sign out</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
