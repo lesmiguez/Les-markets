@@ -1,0 +1,40 @@
+name = "home-os"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# The web app's files. Requests that don't match a file go to the Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/oauth/*", "/hooks/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "home-os"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# One live-update hub per household (free plan: SQLite-backed Durable Objects).
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "HomeHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["HomeHub"]
+
+# Every minute: scheduled routines, token refresh, background checks.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+# Set to "true" only for a demo deployment. Demo devices are clearly labelled in the app.
+DEMO_MODE = "false"
+
+# Secrets (set with `wrangler secret put NAME`, never committed):
+#   SETUP_CODE              one-time code needed to create the household owner
+#   ENCRYPTION_KEY          32 random bytes, base64 — encrypts integration logins at rest
+#   SMARTTHINGS_CLIENT_ID / SMARTTHINGS_CLIENT_SECRET
+#   NEST_PROJECT_ID / GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / NEST_PUBSUB_TOKEN
