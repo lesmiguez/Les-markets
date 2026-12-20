@@ -774,6 +774,8 @@ $('#sections').addEventListener('click', onClick);
 $('#sections').addEventListener('change', onChange);
 
 (async function start() {
+  // Hosted preview: there is no Home Assistant to reach, so go straight to the demo.
+  if (window.HOME_PREVIEW) { auth.useDemo(); $('#signout-btn').hidden = true; return showApp(); }
   try {
     if (await auth.finishLogin()) return showApp();
   } catch (e) {
