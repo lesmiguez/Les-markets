@@ -70,6 +70,17 @@ To try the app with sample devices, set `DEMO_MODE = "true"` in `wrangler.toml` 
 3. Each person can add more passkeys, for example for a laptop, under **Settings → Your passkeys**.
 4. To install the app, open Home OS on a phone and choose **Add to Home Screen**.
 
+## Deploying from a restricted network
+
+`wrangler deploy` uploads the web app's files with a short-lived upload token. Some corporate or sandboxed networks rewrite API credentials, and Cloudflare then rejects that upload with `401 Unauthorized`. If that happens to you:
+
+1. Copy `wrangler.toml` to `wrangler.deploy.toml`. That file is gitignored, so it can hold your database ID.
+2. In the copy, set `main = "src/worker/standalone.ts"`.
+3. In the copy, remove the `[assets]` section.
+4. Run `npm run deploy:embedded`.
+
+This bundles the same files into the Worker, with the same security headers.
+
 ## Secrets reference
 
 | Name | Purpose |

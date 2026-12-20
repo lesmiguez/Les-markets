@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply home-os --local",
     "db:migrate": "wrangler d1 migrations apply home-os --remote",
-    "deploy": "npm run build && wrangler d1 migrations apply home-os --remote && wrangler deploy"
+    "deploy": "npm run build && wrangler d1 migrations apply home-os --remote && wrangler deploy",
+    "deploy:embedded": "npm run build && node scripts/embed-assets.mjs && wrangler deploy -c wrangler.deploy.toml"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",

@@ -3,3 +3,5 @@ node_modules/
 .dev.vars
 public/vendor/
 public/fonts/
+wrangler.deploy.toml
+src/worker/embedded-assets.generated.ts
