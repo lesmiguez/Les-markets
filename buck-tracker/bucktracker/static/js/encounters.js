@@ -1,10 +1,10 @@
 // Timeline and the single-encounter page.
 import { h, fill, api, edit, ask, toast, day, weekday, time, when, span, bname, btag, state, dot, plural, empty, mapSelect, opts, field, LEVEL, STATE } from './lib.js';
-import { photo, img, openViewer, pickBuck, tagPhotos, pane } from './photo.js';
+import { photo, closeup, openViewer, pickBuck, tagPhotos, pane } from './photo.js';
 import { historyList } from './bucks.js';
 import { app, reload } from './main.js';
 
-const ORIGIN = { prior_window: 'Review window', historical: 'Historical photos', human: 'Grouped by you', tagged: 'From your tags' };
+const ORIGIN = { auto: 'Grouped automatically', prior_window: 'Review window', historical: 'Historical photos', human: 'Grouped by you', tagged: 'From your tags' };
 
 export function encCard(e) {
   const names = e.bucks.filter((b) => b.state !== 'rejected');
@@ -64,8 +64,10 @@ export async function encounter(root, id) {
   h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Bucks here')), e.bucks.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, e.bucks.map((b) => h('tr', {}, h('td', {}, h('a', { href: '#/bucks/' + b.buck_id }, btag(b))), h('td', {}, state(b.state)), h('td', { class: 'muted' }, b.source !== 'human' && e.prior_confidence ? `${e.prior_confidence} (first screening)` : LEVEL[b.confidence]), h('td', { class: 'muted' }, b.rationale),
     h('td', {}, live && h('div', { class: 'row' }, b.state !== 'confirmed' && h('button', { class: 'tight', onclick: () => setState(b, 'confirmed') }, 'Confirm'), b.state === 'confirmed' && h('button', { class: 'tight', onclick: () => setState(b, 'probable') }, 'Mark probable'), b.state !== 'rejected' && h('button', { class: 'tight quiet', onclick: () => setState(b, 'rejected') }, 'Rule out')))))))) : h('p', { class: 'muted' }, 'No buck identified. This is not counted as an extra individual.'),
     e.unidentified_tags ? h('p', { class: 'small muted', style: 'margin-top:8px' }, `${plural(e.unidentified_tags, 'unidentified buck tag')} in these photos.`) : null),
+  e.deer.length ? h('section', { class: 'section' }, h('header', {}, h('h2', {}, e.deer.length > 1 ? `${e.deer.length} deer followed through this visit` : 'Deer followed through this visit'), h('p', {}, 'One card per animal, showing his clearest photo.')),
+    h('div', { class: 'tiles', style: '--tile:230px' }, e.deer.map((d) => h('a', { class: 'deer', href: `#/review/bucks?id=${d.id}` }, closeup(d.best, 'deer'), h('div', { class: 'row small' }, d.buck_id ? btag(d) : h('span', { class: 'tag' }, d.status === 'unsure' ? 'Couldn’t tell' : d.tier === 'possible' ? 'Possible buck' : 'To identify'), h('span', { class: 'dim' }, plural(d.photos_n, 'photo'))))))) : null,
   h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Photos'), live && h('div', { class: 'row' }, count, tagBtn, splitBtn)), strip),
-  live && (e.state === 'unassigned' || e.unidentified_tags > 0) && cands.length ? h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Who could this be?'), h('p', {}, 'Ordered by how useful each comparison is. You decide; nothing is matched automatically.')), cands.map((c) => candidate(e, evidence, c, setState))) : null,
+  live && !e.deer.length && (e.state === 'unassigned' || e.unidentified_tags > 0) && cands.length ? h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Who could this be?'), h('p', {}, 'Ordered by how useful each comparison is. You decide; nothing is matched automatically.')), cands.map((c) => candidate(e, evidence, c, setState))) : null,
   e.candidates.encounters.length ? h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Possibly the same deer as')), e.candidates.encounters.map((c) => h('p', {}, h('a', { href: '#/encounters/' + c.encounter.id }, `${c.encounter.code}, ${when(c.encounter.start_ts)}`), `. ${c.rationale} `, h('a', { href: '#/review/matches' }, 'Compare')))) : null,
   h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Change history')), historyList(e.history)));
 }

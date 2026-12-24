@@ -2,3 +2,6 @@
 Flask==3.1.3
 waitress==3.0.2
 pillow==13.0.0
+# Automatic sorting. If these are ever unavailable the rest of the tracker still works.
+numpy>=2.3,<3
+onnxruntime==1.32.0

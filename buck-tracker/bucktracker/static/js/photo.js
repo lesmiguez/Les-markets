@@ -11,11 +11,27 @@ export function img(p, kind = 'small') {
 export const photo = (p, onclick, kind) => onclick && p?.asset
   ? h('button', { type: 'button', class: 'photo', onclick, 'aria-label': `Open photo ${p.ts ? when(p.ts) : ''}` }, img(p, kind)) : h('div', { class: 'photo' }, img(p, kind));
 
+/** A thumbnail framed on the deer. The photo itself is untouched; only the frame moves. */
+export function closeup(p, kind = 'body', onclick) {
+  const f = p?.focus, s = src(p, 'large');
+  if (!f || !s) return photo(p, onclick);
+  const [x, y, w, h_] = frame(f, kind, p), im = h('img', { src: s, loading: 'lazy', decoding: 'async', alt: `Deer photographed ${when(p.ts)}`, style: `position:absolute;max-width:none;width:${100 / w}%;height:${100 / h_}%;left:${-100 * x / w}%;top:${-100 * y / h_}%;object-fit:fill` });
+  return onclick ? h('button', { type: 'button', class: 'photo', onclick, 'aria-label': `Open photo ${when(p.ts)}` }, im) : h('div', { class: 'photo' }, im);
+}
+/** A 4:3 view around the deer or his head, as shares of the photo, kept inside the picture where possible. */
+function frame(f, kind, p) {
+  const r = (p.asset.width || 4) / (p.asset.height || 3), head = kind === 'head' && f.hw, pad = head ? 1.15 : 1.25;
+  const cx = head ? f.hx + f.hw / 2 : f.x + f.w / 2, cy = head ? f.hy + f.hh / 2 : f.y + f.h / 2;
+  let h_ = Math.max(head ? f.hh : f.h, (head ? f.hw : f.w) * r * 3 / 4) * pad; h_ = Math.min(1, h_);
+  const w = Math.min(1, h_ * 4 / 3 / r);
+  return [Math.min(1 - w, Math.max(0, cx - w / 2)), Math.min(1 - h_, Math.max(0, cy - h_ / 2)), w, h_];
+}
+
 /** A pannable, zoomable stage. Pinch, wheel, double-tap or buttons. */
 export function stage(fit) {
   const layer = h('div', { class: 'zoom' });
   const el = h('div', { class: 'stage' + (fit ? ' fit' : '') }, layer);
-  let base = { w: 1, h: 1 }, k = 1, x = 0, y = 0, cur = null, drawing = null;
+  let base = { w: 1, h: 1 }, k = 1, x = 0, y = 0, cur = null, drawing = null, aim = null;
   const pts = new Map();
   const place = () => {
     const W = el.clientWidth, H = el.clientHeight, w = base.w * k, hh = base.h * k;
@@ -28,9 +44,10 @@ export function stage(fit) {
     const W = el.clientWidth, H = el.clientHeight, r = (cur.asset.width || 4) / (cur.asset.height || 3);
     base = W / H > r ? { w: H * r, h: H } : { w: W, h: W / r };
     layer.style.width = base.w + 'px'; layer.style.height = base.h + 'px';
+    if (aim) { const [fx, fy, fw, fh] = aim; k = Math.min(10, Math.max(1, Math.min(W / (fw * base.w), H / (fh * base.h)))); x = W / 2 - (fx + fw / 2) * base.w * k; y = H / 2 - (fy + fh / 2) * base.h * k; }
     place();
   };
-  const zoomAt = (f, cx, cy) => { const n = Math.min(10, Math.max(1, k * f)); x = cx - (cx - x) * n / k; y = cy - (cy - y) * n / k; k = n; place(); };
+  const zoomAt = (f, cx, cy) => { aim = null; const n = Math.min(10, Math.max(1, k * f)); x = cx - (cx - x) * n / k; y = cy - (cy - y) * n / k; k = n; place(); };
   const local = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const unit = (e) => { const r = layer.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map((v) => Math.min(1, Math.max(0, v))); };
   el.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, ...local(e)); }, { passive: false });
@@ -47,7 +64,7 @@ export function stage(fit) {
     if (pts.size === 2) {
       const other = [...pts].find(([id]) => id !== e.pointerId)[1];
       zoomAt(Math.hypot(now[0] - other[0], now[1] - other[1]) / (Math.hypot(old[0] - other[0], old[1] - other[1]) || 1), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
-    } else { x += now[0] - old[0]; y += now[1] - old[1]; place(); }
+    } else { aim = null; x += now[0] - old[0]; y += now[1] - old[1]; place(); }
     pts.set(e.pointerId, now);
   });
   const up = (e) => {
@@ -57,11 +74,13 @@ export function stage(fit) {
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   new ResizeObserver(measure).observe(el);
   return {
-    el, zoom: (f) => zoomAt(f, el.clientWidth / 2, el.clientHeight / 2), reset() { k = 1; place(); },
+    el, zoom: (f) => zoomAt(f, el.clientWidth / 2, el.clientHeight / 2), reset() { aim = null; k = 1; place(); },
+    /** Frame the deer or his head. View only. */
+    focus(kind) { aim = cur?.focus && kind !== 'whole' ? frame(cur.focus, kind, cur) : null; k = 1; measure(); },
     filter(v) { layer.style.filter = v; },
     draw() { el.classList.add('draw'); return new Promise((done) => { drawing = { done }; }); },
     show(p, boxes = true) {
-      cur = p; k = 1;
+      cur = p; k = 1; aim = null;
       const s = src(p, 'original');
       fill(layer, s ? h('img', { src: s, alt: p.ts ? `Original photo, ${when(p.ts)}` : 'Original photo', draggable: false }) : img(p));
       if (boxes) for (const a of p?.animals || []) if (a.w) { const b = h('div', { class: 'box', style: `--c:${a.color || '#cfd3c6'}` }, h('span', {}, a.buck_id ? bname(a) : 'Unidentified')); pos(b, a); layer.append(b); }
@@ -72,20 +91,27 @@ export function stage(fit) {
 }
 const pos = (el, b) => { for (const [k, v] of [['left', b.x], ['top', b.y], ['width', b.w], ['height', b.h]]) el.style[k] = v * 100 + '%'; };
 
-/** One side of a comparison: big photo, caption and a filmstrip of alternatives. */
-export function pane(title, photos, start = 0) {
+/** One side of a comparison: big photo, caption and a filmstrip of alternatives. `view` frames the deer or his head when the app knows where he is. */
+export function pane(title, photos, start = 0, { view, small, onshow } = {}) {
   const s = stage(true), cap = h('div', { class: 'cap' }), film = h('div', { class: 'film' });
-  let i = Math.max(0, start);
+  let i = Math.max(0, start), mode = view || 'whole';
+  const known = photos.some((p) => p?.focus), bar = known && !small ? views(mode, (m) => { mode = m; s.focus(m); }) : null;
   const show = (n) => {
-    i = n; s.show(photos[i], false);
+    i = n; s.show(photos[i], false); if (known) s.focus(mode);
     const p = photos[i];
-    fill(cap, h('span', {}, p ? when(p.ts) : 'No photo'), h('span', { class: 'dim' }, p?.asset ? `${p.camera} · ${p.asset.width}×${p.asset.height}` : ''));
+    fill(cap, h('span', {}, p ? when(p.ts) : 'No photo'), h('span', { class: 'dim' }, p?.asset ? `${p.batch_frame_id ? `#${p.batch_frame_id} · ` : ''}${p.asset.width}×${p.asset.height}` : ''));
     [...film.children].forEach((b, j) => b.setAttribute('aria-current', j === i));
+    onshow?.(p);
   };
   photos.forEach((p, j) => film.append(h('button', { type: 'button', onclick: () => show(j), 'aria-label': when(p.ts) }, img(p))));
-  const el = h('div', { class: 'pane' }, title, s.el, cap, photos.length > 1 && film);
+  const el = h('div', { class: 'pane' }, title, s.el, bar && h('div', { class: 'over' }, bar), cap, photos.length > 1 && film);
   requestAnimationFrame(() => show(i));
-  return { el, get photo() { return photos[i]; } };
+  return { el, get photo() { return photos[i]; }, view(m) { mode = m; s.focus(m); }, step(n) { if (photos[i + n]) show(i + n); } };
+}
+export const VIEWS = { whole: 'Whole photo', deer: 'Deer', head: 'Antlers' };
+export function views(now, onpick) {
+  const el = h('div', { class: 'seg small', role: 'group', 'aria-label': 'View' }, Object.entries(VIEWS).map(([k, t]) => h('button', { type: 'button', class: 'tight', 'aria-pressed': k === now, onclick: () => { [...el.children].forEach((c, j) => c.setAttribute('aria-pressed', Object.keys(VIEWS)[j] === k)); onpick(k); } }, t)));
+  return el;
 }
 
 /** Choose a buck with his photos beside the photo being identified. */

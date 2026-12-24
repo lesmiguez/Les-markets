@@ -50,3 +50,8 @@ jobs:
           cmd /c '"benchmark\Run Photo Benchmark.bat" --no-open'
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python -c "import json; r=json.load(open('benchmark/results/benchmark-results.json')); print(r['computer'], r['seconds_per_photo'], r['load_seconds']); assert r['photos']==40 and len(r['seconds_per_photo'])==4"
+      - name: Time the describer used for each deer (public DINOv2-small)
+        shell: pwsh
+        run: |
+          curl.exe -sSfL --retry 3 -o d.onnx "https://huggingface.co/onnx-community/dinov2-small/resolve/main/onnx/model.onnx"
+          python tests/time_describer.py d.onnx

@@ -206,7 +206,7 @@ def import_csv(con, import_id):
 
 
 EXPORT_TABLES = ("cameras", "imports", "captures", "assets", "bucks", "buck_seasons", "encounters", "encounter_captures", "encounter_bucks", "detections",
-                 "match_proposals", "version_links", "audit_log")
+                 "match_proposals", "version_links", "tracks", "animals", "verdicts", "downloads", "audit_log")
 
 
 def export_json(con):
@@ -215,4 +215,5 @@ def export_json(con):
         data[t] = rows(con, f"SELECT * FROM {t} ORDER BY id")
         for r in data[t]:
             r.pop("signature", None)
+            r.pop("look", None)
     return json.dumps(data, indent=1)

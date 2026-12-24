@@ -104,6 +104,29 @@ def load(store, con, app_dir):
     return problems
 
 
+PENDING = "pending_changes.json"
+
+
+def load_pending(con, app_dir):
+    """Proposed identity changes that wait for a person. Added once, to new and existing catalogues alike."""
+    path = Path(app_dir) / "seed" / PENDING
+    if not path.exists() or not loaded(con) or one(con, "SELECT id FROM seed_records WHERE name=?", PENDING):
+        return
+    raw = path.read_bytes()
+    insert(con, "seed_records", name=PENDING, sha256=hashlib.sha256(raw).hexdigest(), content=raw.decode("utf-8"), loaded_at=now())
+
+    def cap(frame):
+        return one(con, "SELECT id FROM captures WHERE batch_frame_id=?", frame)["id"]
+    for c in json.loads(raw)["changes"]:
+        was, new = (one(con, "SELECT id FROM bucks WHERE code=? AND status='active'", c[k]) for k in ("from", "to"))
+        e = one(con, "SELECT id FROM encounters WHERE code=? AND status='active'", c["encounter"])
+        frames = [cap(f) for f in c["frames"]]
+        tagged = was and [f for f in frames if one(con, "SELECT id FROM detections WHERE capture_id=? AND buck_id=? AND state='probable'", f, was["id"])]
+        if e and new and tagged:  # skipped if someone has already changed or confirmed these photos
+            insert(con, "match_proposals", encounter_id=e["id"], buck_id=new["id"], from_buck_id=was["id"], captures=",".join(map(str, tagged)),
+                   pairs=";".join(f"{cap(a)}|{cap(b)}|{cap(d)}" for a, b, d in c["pairs"]), prior_state=c["title"], rationale=c["reason"], source="photo_review")
+
+
 def status(con):
     """How much of the catalogued archive is actually on this computer."""
     total, present = con.execute("""SELECT COUNT(*), COUNT(a.id) FROM captures c LEFT JOIN assets a ON a.capture_id=c.id AND a.sha256=c.expected_sha256

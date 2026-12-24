@@ -1,15 +1,15 @@
 // Buck inventory and the individual buck profile.
 import { h, fill, api, edit, ask, toast, day, when, time, bname, state, tally, dot, field, select, range, plural, empty, mapSelect, opts, LEVEL } from './lib.js';
-import { photo, openViewer, pane } from './photo.js';
+import { photo, closeup, openViewer, pane, views } from './photo.js';
 import { app, reload } from './main.js';
 
 export function buckCard(b) {
-  return h('a', { class: 'buck', href: '#/bucks/' + b.id }, photo(b.hero), h('div', { class: 'in' },
+  return h('a', { class: 'buck', href: '#/bucks/' + b.id }, closeup(b.hero, 'deer'), h('div', { class: 'in' },
     h('div', { class: 'idline' }, dot(b.color), h('span', { class: 'code' }, b.code), b.status !== 'active' && h('span', { class: 'tag' }, b.status)), h('h3', {}, bname(b)),
     h('div', { class: 'row' }, tally(b)),
     h('p', { class: 'small muted' }, lastSeen(b)), h('p', { class: 'small dim' }, `Confidence: ${LEVEL[b.confidence].toLowerCase()}`)));
 }
-const lastSeen = (b) => b.confirmed_last ? `Last confirmed ${when(b.confirmed_last)}` : b.probable_last ? `Last probable ${when(b.probable_last)}` : 'No sightings yet';
+const lastSeen = (b) => b.confirmed_last ? `Last confirmed ${day(b.confirmed_last)}` : b.probable_last ? `Last probable ${day(b.probable_last)}` : 'No sightings yet';
 
 export async function inventory(root) {
   const all = await api('bucks');
@@ -59,7 +59,7 @@ export async function profile(root, id) {
       live && h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => editBuck(b, all) }, 'Edit profile'), h('button', { onclick: () => merge(b) }, 'Merge'), h('button', { onclick: () => split(b), disabled: b.sightings.length < 2 }, 'Split')),
       b.notes && h('p', { class: 'pre', style: 'margin-top:16px' }, b.notes))),
 
-    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Season by season'), h('button', { onclick: () => compare(b), disabled: all.filter((p) => p.asset).length < 2 }, 'Compare side by side'),
+    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Season by season'), h('a', { class: 'btn', href: `#/bucks/${b.id}/seasons` }, 'Antler progression'),
       h('p', {}, 'Antlers regrow every year. An empty season means no photos of him here, not that he was gone.')),
     b.season_cards.length ? h('div', { class: 'seasons', tabIndex: 0, 'aria-label': 'Seasons, scroll sideways' }, b.season_cards.map((c) => seasonCard(b, c, open, live))) : empty('No seasons yet. Tag him in a photo to begin.')),
 
@@ -78,17 +78,21 @@ const seen = (b, k) => { const c = b[`confirmed_${k}`], p = b[`probable_${k}`]; 
 function seasonCard(b, c, open, live) {
   const r = c.record, has = c.confirmed || c.probable;
   if (!has && !r) return h('article', { class: 'season gap' }, h('h3', {}, c.label), h('p', { class: 'small muted' }, 'No confirmed sightings in imported data'), h('p', { class: 'small dim' }, c.imported_photos ? `${plural(c.imported_photos, 'photo')} imported from this season` : 'No photos imported from this season'), live && h('button', { class: 'tight', onclick: () => editSeason(b, c) }, 'Add notes'));
-  const ready = c.photos.filter((p) => p.asset), hero = c.photos.find((p) => p.id === b.hero_capture_id);
+  const ready = clearest(c.photos), hero = c.photos.find((p) => p.id === b.hero_capture_id);
   const front = c.front || (hero?.asset ? hero : ready.find((p) => p.id !== c.side?.id)) || hero || c.photos[0];
   const side = c.side || ready.find((p) => p.id !== front?.id) || c.photos.find((p) => p.id !== front?.id);
-  const slot = (p, name, set) => h('div', { class: 'slot' }, photo(p, p?.asset && (() => open(p))), h('span', { class: 'what' }, set ? name : p ? `${name}: not chosen yet` : name), p && h('div', { class: 'cap' }, h('span', {}, when(p.ts))));
+  const slot = (p, name, set) => h('div', { class: 'slot' }, closeup(p, 'deer', p?.asset && (() => open(p))), h('span', { class: 'what' }, set ? name : p ? (name === 'Front' ? 'Clearest' : 'Next clearest') : name), p && h('div', { class: 'cap' }, h('span', {}, when(p.ts))));
   const row = (k, v) => [h('dt', {}, k), h('dd', {}, v || h('span', { class: 'dim' }, 'Not recorded'))];
   return h('article', { class: 'season has' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, c.label), live && h('button', { class: 'tight', onclick: () => editSeason(b, c) }, r ? 'Edit' : 'Record details')),
     h('div', { class: 'row' }, tally(c)),
     slot(front, 'Front', c.front), slot(side, 'Broadside', c.side),
-    h('dl', { class: 'kv' }, row('Age', r?.age_low != null ? [`${range(r.age_low, r.age_high)} years`, h('span', { class: 'dim' }, r.age_basis === 'known' ? ' known' : ` estimated${r.age_confidence !== 'unrated' ? `, ${r.age_confidence} confidence` : ''}`), r.age_baseline ? h('span', { class: 'dim' }, ', baseline') : ''] : c.derived_age && [`${range(c.derived_age.low, c.derived_age.high)} years`, h('span', { class: 'dim' }, ` counted from your ${c.derived_age.from} estimate`)]),
+    h('dl', { class: 'kv' }, row('Age', age(c)),
       row('Points', points(r)), row('Score', r?.score_low != null && [`${range(r.score_low, r.score_high)}″`, h('span', { class: 'dim' }, r.score_type === 'measured' ? ' measured' : ' rough estimate'), h('div', { class: 'small muted' }, r.score_reason)]),
       row('Antlers', r?.antler_notes), row('Body', r?.body_notes), r?.notes && row('Notes', r.notes), r && r.confidence !== 'unrated' && row('Confidence', LEVEL[r.confidence])));
+}
+function age(c) {
+  const r = c.record;
+  return r?.age_low != null ? [`${range(r.age_low, r.age_high)} years`, h('span', { class: 'dim' }, r.age_basis === 'known' ? ' known' : ` estimated${r.age_confidence !== 'unrated' ? `, ${r.age_confidence} confidence` : ''}`), r.age_baseline ? h('span', { class: 'dim' }, ', baseline') : ''] : c.derived_age && [`${range(c.derived_age.low, c.derived_age.high)} years`, h('span', { class: 'dim' }, ` counted from your ${c.derived_age.from} estimate`)];
 }
 function points(r) {
   if (!r || (r.points_total == null && r.points_left == null && r.points_right == null)) return null;
@@ -102,7 +106,7 @@ async function editSeason(b, c) {
   const v = await ask({ title: `${bname(b)}, ${c.label}`, wide: true, body: h('div', { class: 'stack', style: 'gap:24px' },
     h('div', { class: 'duo' }, pick('front_capture_id'), pick('side_capture_id')),
     h('fieldset', {}, h('legend', {}, 'Age'), h('div', { class: 'fields' }, field('Youngest (years)', n('age_low', 25, .5)), field('Oldest (years)', n('age_high', 25, .5)), field('Based on', select('age_basis', { estimated: 'Estimate from photos', known: 'Known age' }, r.age_basis)), field('Confidence', select('age_confidence', LEVEL, r.age_confidence))),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'age_baseline', checked: !!r.age_baseline }), 'Use this as his baseline age. Other confirmed seasons count forward or back from it.')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'age_baseline', checked: !!r.age_baseline }), 'Use this as his baseline age. Other confirmed seasons count forward or back from it.'), h('details', {}, h('summary', {}, 'What to look for when estimating age'), h('ul', { class: 'reasons' }, ['1½: thin neck, long legs, looks like a doe with antlers', '2½: neck a little thicker in the rut, still slim and leggy', '3½: deep chest and thick neck in the rut, but a clear line between neck and shoulder', '4½: neck blends into the shoulder, legs start to look short', '5½ and older: full chest and belly, sagging back or skin'].map((t) => h('li', {}, t))), h('p', { class: 'small dim' }, 'Judge on body, not antlers, and give a range. The rut and the season change how he looks.'))),
     h('fieldset', {}, h('legend', {}, 'Points'), h('div', { class: 'fields' }, field('Left', n('points_left', 40)), field('Right', n('points_right', 40)), field('Total', n('points_total', 80)), field('How counted', select('points_certainty', { visible_minimum: 'Visible in photos', estimated: 'Estimated', counted: 'Fully counted' }, r.points_certainty)), field('Uncertain side', select('uncertain_side', { none: 'Neither', left: 'Left', right: 'Right', both: 'Both' }, r.uncertain_side)))),
     h('fieldset', {}, h('legend', {}, 'Score (optional)'), h('div', { class: 'fields' }, field('Low (inches)', n('score_low', 400, .125)), field('High (inches)', n('score_high', 400, .125)), field('Type', select('score_type', { rough: 'Rough estimate', measured: 'Physically measured' }, r.score_type)), field('Reason for the score', h('input', { name: 'score_reason', value: r.score_reason || '' })))),
     h('fieldset', {}, h('legend', {}, 'What you see'), h('div', { class: 'duo' }, field('Antlers: shape, spread, mass, odd points', h('textarea', { name: 'antler_notes', value: r.antler_notes || '' })), field('Body: neck, chest, belly, back, legs, scars', h('textarea', { name: 'body_notes', value: r.body_notes || '' })), field('Other notes', h('textarea', { name: 'notes', value: r.notes || '' })), field('Overall confidence', select('confidence', LEVEL, r.confidence))))) });
@@ -139,17 +143,23 @@ async function split(b) {
   if (made) location.hash = '#/bucks/' + made.id;
 }
 
-async function compare(b) {
-  const cards = b.season_cards.filter((c) => c.photos.some((p) => p.asset));
-  const side = (start, view) => {
-    const box = h('div');
-    const draw = (season) => { const c = cards.find((x) => x.season === +season), list = c.photos.filter((p) => p.asset), want = c[view]?.id; fill(box, pane(null, list, want ? list.findIndex((p) => p.id === want) : cards.length === 1 && view === 'side' ? 1 : 0).el); };
-    draw(start);
-    return h('div', { class: 'stack' }, select('season', Object.fromEntries(cards.map((c) => [c.season, c.label])), String(start), (e) => draw(e.target.value)), box);
-  };
-  const d = h('dialog', { class: 'wide', onclose: () => d.remove() }, h('div', { class: 'in' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', {}, `Compare ${bname(b)}`), h('p', { class: 'small muted' }, 'Whole original photos. Scroll or pinch to zoom. Distance from the camera affects apparent size.')), h('button', { class: 'icon', onclick: () => d.close(), 'aria-label': 'Close' }, '✕')),
-    h('div', { class: 'duo' }, side(cards[0].season, 'front'), side(cards[cards.length - 1].season, cards.length > 1 ? 'front' : 'side'))));
-  document.body.append(d); d.showModal();
+const clearest = (list) => list.filter((p) => p.asset).sort((x, y) => (y.focus?.quality ?? -50) - (x.focus?.quality ?? -50));
+
+/** Every season side by side, same view, with the recorded details lined up underneath. */
+export async function progression(root, id) {
+  const b = await api('bucks/' + id), cards = b.season_cards.filter((c) => c.record || c.photos.length), panes = [];
+  let mode = 'head';
+  const cell = (c, f) => { const v = c.record ? f(c.record) : null; return h('div', { class: 'cell' }, v || h('span', { class: 'dim' }, 'Not recorded')); };
+  const change = (c, i) => { const now = c.record?.points_total, was = cards[i - 1]?.record?.points_total; return now != null && was != null && now !== was ? h('span', { class: 'dim' }, ` (${now > was ? '+' : '−'}${Math.abs(now - was)} on the season before)`) : ''; };
+  const line = (name, f) => [h('div', { class: 'lab' }, name), cards.map(f)];
+  const shots = (which) => cards.map((c) => { const list = clearest(c.photos), want = which === 'side' ? c.side : c.front, start = want ? list.findIndex((p) => p.id === want.id) : which === 'side' ? 1 : 0; if (!list[Math.max(0, start)]) return h('div', { class: 'cell' }, h('div', { class: 'photo' }, h('span', { class: 'none' }, 'No second photo yet'))); const v = pane(null, list, start, { view: mode, small: true }); panes.push(v); return h('div', { class: 'cell' }, v.el); });
+  fill(root, h('div', { class: 'head' }, h('div', {}, h('div', { class: 'idline' }, dot(b.color), h('a', { class: 'code', href: '#/bucks/' + b.id }, b.code)), h('h1', { style: 'margin-top:6px' }, `${bname(b)}, season by season`), h('p', {}, 'Compare the same kind of view. Angle and distance change how big antlers look.')), views(mode, (m) => { mode = m; panes.forEach((p) => p.view(m)); })),
+    !cards.length ? empty('No seasons yet. Identify him in a photo to begin.') : h('div', { class: 'grid-wrap' }, h('div', { class: 'progress', style: `--n:${cards.length}` },
+      h('div', { class: 'lab' }), cards.map((c) => h('div', { class: 'cell' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, c.label), b.status !== 'merged' && h('button', { class: 'tight', onclick: () => editSeason(b, c) }, c.record ? 'Edit' : 'Record details')), h('div', { class: 'row' }, tally(c)))),
+      line('Best view', () => null).slice(0, 1), shots('front'), h('div', { class: 'lab' }, 'Second view'), shots('side'),
+      line('Age', (c) => h('div', { class: 'cell' }, age(c) || h('span', { class: 'dim' }, 'Not recorded'))), line('Points', (c, i) => cell(c, (r) => points(r) && [points(r), change(c, i)])),
+      line('Score', (c) => cell(c, (r) => r.score_low != null && `${range(r.score_low, r.score_high)}″ ${r.score_type === 'measured' ? 'measured' : 'rough estimate'}`)), line('Antlers', (c) => cell(c, (r) => r.antler_notes)), line('Body', (c) => cell(c, (r) => r.body_notes)))),
+    cards.length === 1 ? h('p', { class: 'muted', style: 'margin-top:18px' }, 'One season so far. Each new season he is confirmed in adds a column here.') : null);
 }
 
 export function historyList(items) {

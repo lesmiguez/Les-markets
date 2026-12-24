@@ -1,4 +1,5 @@
 """Domain rules: photos, encounters, bucks, seasons, matching. All edits go through Op so they can be undone."""
+from .vision import overlap
 from .db import (Op, UserError, get, minutes_between, next_number, now, one, rows, season_label, season_of, setting)
 
 LEVELS = ("unrated", "low", "moderate", "high")
@@ -16,6 +17,35 @@ def month(con):
 
 def buck_label(b):
     return f"{b['code']} “{b['nickname']}”" if b["nickname"] else b["code"]
+
+
+# ---------- what the computer saw ----------
+
+def deer_tags(con, capture_ids, track_id=None):
+    """Which detected animal each existing buck tag refers to: {animal id: tag}. Unclear cases are left out."""
+    out, ids = {}, list(capture_ids)
+    for i in range(0, len(ids), 500):
+        q, chunk, found, tags = marks(ids[i:i + 500]), ids[i:i + 500], {}, {}
+        for a in rows(con, f"SELECT id, capture_id, x, y, w, h, buck FROM animals WHERE kind='deer' AND capture_id IN ({q})", *chunk):
+            found.setdefault(a["capture_id"], []).append(a)
+        for d in rows(con, f"SELECT * FROM detections WHERE capture_id IN ({q}) ORDER BY x IS NULL, id", *chunk):
+            tags.setdefault(d["capture_id"], []).append(d)
+        for cap, own in tags.items():
+            free = found.get(cap, [])
+            for d in [d for d in own if d["w"]]:
+                a = max(free, key=lambda a: overlap(at(a), at(d)), default=None)
+                if a and overlap(at(a), at(d)) >= 0.3:
+                    out[a["id"]] = d
+                    free = [f for f in free if f is not a]
+            loose = [d for d in own if not d["w"]]
+            if len(loose) == 1 and free:
+                out[max(free, key=lambda a: a["buck"])["id"]] = loose[0]
+    own = {r["id"] for r in rows(con, "SELECT id FROM animals WHERE track_id=?", track_id)} if track_id else out
+    return {k: d for k, d in out.items() if d["buck_id"] and k in own}
+
+
+def at(a):
+    return a["x"], a["y"], a["w"], a["h"]
 
 
 # ---------- photos ----------
@@ -65,6 +95,8 @@ REVIEW_QUEUES = {
     "unidentified": "EXISTS (SELECT 1 FROM detections d WHERE d.capture_id=c.id AND d.buck_id IS NULL)",
     "damaged": "EXISTS (SELECT 1 FROM assets a WHERE a.capture_id=c.id AND a.decode_status<>'ok')",
     "undated": "c.ts IS NULL",
+    **{f"tray_{t}": f"EXISTS (SELECT 1 FROM scans s WHERE s.capture_id=c.id AND s.tray='{t}')" for t in ("buck", "possible", "deer", "other", "empty")},
+    "tray_unsorted": "NOT EXISTS (SELECT 1 FROM scans s WHERE s.capture_id=c.id AND s.tray<>'failed')",
     "done": "c.triage IS NOT NULL",
     "all": "1",
 }
@@ -291,10 +323,69 @@ def set_encounter_buck(con, enc_id, buck_id, state, confidence=None, rationale=N
                 if not same:
                     op.update("detections", d["id"], buck_id=buck_id, state=state, source="human")
         close_proposals(con, op, enc_id, buck_id, state)
+        if state != "rejected":  # tag the rest of his photos in this visit, when it is clear which deer is meant
+            open_ = rows(con, "SELECT * FROM tracks WHERE encounter_id=? AND status IN ('open','unsure')", enc_id)
+            named = {t["id"]: {d["buck_id"] for d in deer_tags(con, [a["capture_id"] for a in track_animals(con, t["id"])], t["id"]).values()} for t in open_}
+            his = [t for t in open_ if named[t["id"]] == {buck_id}]
+            likely = [t for t in open_ if t["tier"] == "buck"]
+            if not already and not his and len(likely) == 1 and not named[likely[0]["id"]]:
+                his = likely
+            for t in his if state == "confirmed" or not already else []:
+                assign_track(con, op, t, buck_id, state)
+
+
+def track_animals(con, track_id):
+    return rows(con, "SELECT an.*, c.ts, c.camera_id, c.triaged_at FROM animals an JOIN captures c ON c.id=an.capture_id WHERE an.track_id=? ORDER BY c.ts, c.id", track_id)
+
+
+def assign_track(con, op, t, buck_id, state, rationale=None):
+    """Tag one followed deer as a buck in every photo of the visit he appears in."""
+    who, animals, linked = buck_label(get(con, "bucks", buck_id)), track_animals(con, t["id"]), set()
+    tags = deer_tags(con, [a["capture_id"] for a in animals])
+    claimed = {d["id"] for d in tags.values()}
+    home = t["encounter_id"] if t["encounter_id"] and get(con, "encounters", t["encounter_id"])["status"] == "active" else None
+    for a in animals:
+        here = rows(con, "SELECT * FROM detections WHERE capture_id=?", a["capture_id"])
+        mine = tags.get(a["id"]) or next((d for d in here if d["buck_id"] == buck_id and d["id"] not in claimed), None)
+        if any(d["buck_id"] == buck_id and (not mine or d["id"] != mine["id"]) for d in here):
+            raise UserError(f"{who} is already tagged on another deer in one of these photos ({a['ts'][11:16]}). One deer can't be in two places.")
+        if not mine:  # an older tag that said "some buck" without saying which animal
+            mine = next((d for d in here if d["buck_id"] is None and not d["note"]), None)
+        enc = home
+        if enc and not one(con, "SELECT id FROM encounter_captures WHERE encounter_id=? AND capture_id=?", enc, a["capture_id"]):
+            e = get(con, "encounters", enc)
+            op.insert("encounter_captures", encounter_id=enc, capture_id=a["capture_id"], is_reference=0)
+            op.update("encounters", enc, start_ts=min(e["start_ts"], a["ts"]), end_ts=max(e["end_ts"], a["ts"]))
+        if not enc:
+            enc = home = encounter_for(con, op, {"id": a["capture_id"], "ts": a["ts"], "camera_id": a["camera_id"]}, buck_id)
+        values = dict(buck_id=buck_id, state=state, encounter_id=enc, source="human", **dict(zip("xywh", at(a))))
+        if mine:
+            op.update("detections", mine["id"], **values)
+            if mine["buck_id"] != buck_id or mine["encounter_id"] != enc:
+                tidy_link(con, op, mine["encounter_id"], mine["buck_id"])
+        else:
+            op.insert("detections", capture_id=a["capture_id"], created_at=now(), **values)
+        op.update("captures", a["capture_id"], triage="buck", triaged_at=a["triaged_at"] or now())
+        if enc not in linked:
+            old = one(con, "SELECT state FROM encounter_bucks WHERE encounter_id=? AND buck_id=?", enc, buck_id)
+            set_link(con, op, enc, buck_id, "confirmed" if old and old["state"] == "confirmed" else state, None, rationale)
+            close_proposals(con, op, enc, buck_id, state)
+            linked.add(enc)
+    op.update("tracks", t["id"], status="buck", buck_id=buck_id, fixed=1, decided_at=now(), encounter_id=home)
+    verdict(con, op, t["id"], buck_id, 1)
+
+
+def verdict(con, op, track_id, buck_id, same):
+    """Remember a yes or no about one deer. These are what later suggestions learn from."""
+    old = one(con, "SELECT * FROM verdicts WHERE track_id=? AND buck_id=?", track_id, buck_id)
+    if old:
+        op.update("verdicts", old["id"], same=same, at=now())
+    else:
+        op.insert("verdicts", track_id=track_id, buck_id=buck_id, same=same, at=now())
 
 
 def close_proposals(con, op, enc_id, buck_id, state):
-    for p in rows(con, "SELECT * FROM match_proposals WHERE encounter_id=? AND buck_id=? AND state='open'", enc_id, buck_id):
+    for p in rows(con, "SELECT * FROM match_proposals WHERE encounter_id=? AND buck_id=? AND state='open' AND captures IS NULL", enc_id, buck_id):
         op.update("match_proposals", p["id"], state="rejected" if state == "rejected" else "accepted", decided_at=now())
 
 
@@ -347,6 +438,9 @@ def split_encounter(con, enc_id, capture_id):
         for d in rows(con, "SELECT * FROM detections WHERE encounter_id=?", enc_id):
             if d["capture_id"] in moved:
                 op.update("detections", d["id"], encounter_id=new)
+        for t in rows(con, "SELECT id, start_ts FROM tracks WHERE encounter_id=?", enc_id):
+            if t["start_ts"] >= after[0]["ts"]:
+                op.update("tracks", t["id"], encounter_id=new)
         for link in rows(con, "SELECT * FROM encounter_bucks WHERE encounter_id=?", enc_id):
             has = {r["encounter_id"] for r in rows(con, "SELECT DISTINCT encounter_id FROM detections WHERE buck_id=? AND encounter_id IN (?,?)", link["buck_id"], enc_id, new)}
             if new in has and enc_id not in has:
@@ -374,6 +468,8 @@ def fold_encounter(con, op, source, target):
             op.delete("encounter_bucks", link["id"])
     for d in rows(con, "SELECT * FROM detections WHERE encounter_id=?", source["id"]):
         op.update("detections", d["id"], encounter_id=target["id"])
+    for t in rows(con, "SELECT id FROM tracks WHERE encounter_id=?", source["id"]):
+        op.update("tracks", t["id"], encounter_id=target["id"])
     for p in rows(con, "SELECT * FROM match_proposals WHERE encounter_id=? AND state='open'", source["id"]):
         op.update("match_proposals", p["id"], encounter_id=target["id"])
         if p["buck_id"] and one(con, "SELECT id FROM encounter_bucks WHERE encounter_id=? AND buck_id=? AND state<>'rejected'", target["id"], p["buck_id"]):
@@ -398,6 +494,7 @@ def encounters(con, where="1", args=(), limit=None, offset=0):
               (SELECT COUNT(DISTINCT capture_id) FROM detections d WHERE d.encounter_id=e.id) evidence,
               COALESCE((SELECT d.capture_id FROM detections d JOIN assets a ON a.capture_id=d.capture_id WHERE d.encounter_id=e.id ORDER BY
                         d.capture_id IN (SELECT hero_capture_id FROM bucks) DESC, a.width DESC, d.id LIMIT 1),
+                       (SELECT an.capture_id FROM tracks t JOIN animals an ON an.id=t.best_id WHERE t.encounter_id=e.id AND t.status<>'not_buck' ORDER BY t.tier, an.quality DESC LIMIT 1),
                        (SELECT ec.capture_id FROM encounter_captures ec WHERE ec.encounter_id=e.id ORDER BY is_reference DESC, id LIMIT 1)) cover_id
               FROM encounters e JOIN cameras cam ON cam.id=e.camera_id WHERE {where} ORDER BY e.start_ts DESC, e.id DESC"""
     if limit:
@@ -433,6 +530,12 @@ def encounter_detail(con, enc_id):
         con, "e.camera_id=? AND e.id<>? AND e.status='active' AND e.end_ts>=datetime(?, '-3 hours') AND e.start_ts<=strftime('%Y-%m-%dT%H:%M:%S', ?, '+3 hours')",
         (e["camera_id"], enc_id, e["start_ts"], e["end_ts"]))]
     e["candidates"] = candidates(con, e)
+    deer = rows(con, """SELECT t.id, t.status, t.tier, t.buck_id, a.capture_id, a.x, a.y, a.w, a.h, a.hx, a.hy, a.hw, a.hh, b.code, b.nickname, b.color,
+                               (SELECT COUNT(*) FROM animals n WHERE n.track_id=t.id) photos_n FROM tracks t JOIN animals a ON a.id=t.best_id LEFT JOIN bucks b ON b.id=t.buck_id
+                        WHERE t.encounter_id=? AND t.status<>'not_buck' ORDER BY t.tier, photos_n DESC""", enc_id)
+    covers = {p["id"]: p for p in photos(con, [d["capture_id"] for d in deer])}
+    e["deer"] = [{**{k: d[k] for k in ("id", "status", "tier", "buck_id", "code", "nickname", "color", "photos_n")},
+                  "best": {**covers[d["capture_id"]], "focus": {k: d[k] for k in ("x", "y", "w", "h", "hx", "hy", "hw", "hh")}}} for d in deer]
     e["history"] = history(con, encounter_id=enc_id)
     return e
 
@@ -504,12 +607,22 @@ def summarise(b, items):
 
 
 def hero(con, b):
-    """The chosen cover photo, or the largest tagged photo if that file is not on this computer yet."""
+    """His cover photo, with a box around him when the app knows where he is."""
+    p = cover_photo(con, b)
+    if p:
+        mine = [a for a, d in deer_tags(con, [p["id"]]).items() if d["buck_id"] == b["id"]]
+        p["focus"] = one(con, "SELECT x, y, w, h, hx, hy, hw, hh FROM animals WHERE id=?", mine[0]) if mine else None
+    return p
+
+
+def cover_photo(con, b):
+    """The chosen cover, or his clearest tagged photo if none is chosen or that file is not on this computer yet."""
     p = photos(con, [b["hero_capture_id"]])[0] if b["hero_capture_id"] else None
     if p and p["asset"]:
         return p
     r = one(con, """SELECT d.capture_id FROM detections d JOIN assets a ON a.capture_id=d.capture_id WHERE d.buck_id=? AND a.decode_status='ok'
-                    ORDER BY a.width DESC, d.id LIMIT 1""", b["id"])
+                    ORDER BY (SELECT MAX(n.quality) FROM animals n WHERE n.capture_id=d.capture_id AND (d.x IS NULL OR ABS(n.x-d.x)+ABS(n.y-d.y)<0.05)) DESC NULLS LAST,
+                    a.width DESC, d.id LIMIT 1""", b["id"])
     return photos(con, [r["capture_id"]])[0] if r else p
 
 
@@ -538,8 +651,12 @@ def buck_detail(con, buck_id):
     m = month(con)
     tagged = photos(con, [r["capture_id"] for r in rows(con, """SELECT d.capture_id FROM detections d JOIN captures c ON c.id=d.capture_id
                                                                WHERE d.buck_id=? ORDER BY c.ts""", buck_id)])
+    his = {a: d for a, d in deer_tags(con, [p["id"] for p in tagged]).items() if d["buck_id"] == buck_id}
+    seen_at = {r["capture_id"]: r for i in range(0, len(his), 500) for r in rows(con, f"""SELECT capture_id, x, y, w, h, hx, hy, hw, hh, quality FROM animals
+                                                                      WHERE id IN ({marks(list(his)[i:i + 500])})""", *list(his)[i:i + 500])}
     for p in tagged:
         p["season"] = season_of(p["ts"], m) if p["ts"] else None
+        p["focus"] = seen_at.get(p["id"])
     records = {r["season"]: r for r in rows(con, "SELECT * FROM buck_seasons WHERE buck_id=?", buck_id)}
     imported = {}
     for r in rows(con, f"SELECT substr(ts,1,10) ts, COUNT(*) n FROM captures c WHERE ts IS NOT NULL AND version_of IS NULL AND {HAS_FILE} GROUP BY 1"):
@@ -675,6 +792,13 @@ def merge_bucks(con, source_id, target_id):
                 op.insert("buck_seasons", buck_id=target_id, **copy)
         for p in rows(con, "SELECT * FROM match_proposals WHERE buck_id=?", source_id):
             op.update("match_proposals", p["id"], buck_id=target_id)
+        for t in rows(con, "SELECT id FROM tracks WHERE buck_id=?", source_id):
+            op.update("tracks", t["id"], buck_id=target_id)
+        for v in rows(con, "SELECT * FROM verdicts WHERE buck_id=?", source_id):
+            if one(con, "SELECT id FROM verdicts WHERE track_id=? AND buck_id=?", v["track_id"], target_id):
+                op.delete("verdicts", v["id"])
+            else:
+                op.update("verdicts", v["id"], buck_id=target_id)
         op.update("bucks", source_id, status="merged", merged_into=target_id)
 
 
@@ -693,6 +817,10 @@ def split_buck(con, buck_id, encounter_ids, nickname=""):
             for d in rows(con, "SELECT * FROM detections WHERE encounter_id=? AND buck_id=?", link["encounter_id"], buck_id):
                 op.update("detections", d["id"], buck_id=new)
                 moved.add(d["capture_id"])
+            for t in rows(con, "SELECT id FROM tracks WHERE encounter_id=? AND buck_id=?", link["encounter_id"], buck_id):
+                op.update("tracks", t["id"], buck_id=new)
+                for v in rows(con, "SELECT id FROM verdicts WHERE track_id=? AND buck_id=? AND same=1", t["id"], buck_id):
+                    op.update("verdicts", v["id"], buck_id=new)
         if b["hero_capture_id"] in moved:
             op.update("bucks", buck_id, hero_capture_id=None)
             op.update("bucks", new, hero_capture_id=b["hero_capture_id"])
@@ -707,7 +835,7 @@ def split_buck(con, buck_id, encounter_ids, nickname=""):
 
 def candidates(con, enc):
     """Rank profiles worth comparing, with plain-language evidence. No scores and no automatic decisions."""
-    m, out = month(con), []
+    out = []
     linked = {b["buck_id"]: b["state"] for b in enc["bucks"]}
     open_p = {p["buck_id"]: p for p in rows(con, "SELECT * FROM match_proposals WHERE encounter_id=? AND buck_id IS NOT NULL AND state='open'", enc["id"])}
     together = {r["buck_id"]: r["ts"] for r in rows(con, """SELECT k.buck_id, MIN(c.ts) ts FROM detections u JOIN detections k ON k.capture_id=u.capture_id AND k.buck_id IS NOT NULL
@@ -774,13 +902,14 @@ def human_gap(minutes):
 
 def open_proposals(con):
     out = rows(con, """SELECT p.* FROM match_proposals p JOIN encounters e ON e.id=p.encounter_id LEFT JOIN encounters o ON o.id=p.other_encounter_id
-                       WHERE p.state='open' AND e.status='active' AND COALESCE(o.status,'active')='active' ORDER BY p.id""")
+                       WHERE p.state='open' AND e.status='active' AND COALESCE(o.status,'active')='active' ORDER BY p.pairs IS NULL, p.id""")
     for p in out:
         p["encounter"] = encounters(con, "e.id=?", (p["encounter_id"],))[0]
         p["other"] = encounters(con, "e.id=?", (p["other_encounter_id"],))[0] if p["other_encounter_id"] else None
-        if p["buck_id"]:
-            b = get(con, "bucks", p["buck_id"])
-            p["buck"] = {**{k: b[k] for k in ("id", "code", "nickname", "color")}, "hero": hero(con, b)}
+        for key, pk in (("buck", p["buck_id"]), ("from_buck", p["from_buck_id"])):
+            if pk:
+                b = get(con, "bucks", pk)
+                p[key] = {**{k: b[k] for k in ("id", "code", "nickname", "color")}, "hero": hero(con, b)}
     return out
 
 
@@ -835,6 +964,10 @@ def decide_version(con, pk, accept):
         if not accept:
             return
         op.update("captures", alt["id"], version_of=keep["id"])
+        for a in rows(con, "SELECT id, track_id FROM animals WHERE capture_id=? AND track_id IS NOT NULL", alt["id"]):
+            op.update("animals", a["id"], track_id=None)  # the same deer must not count twice
+            left = one(con, "SELECT id FROM animals WHERE track_id=? ORDER BY quality DESC LIMIT 1", a["track_id"])
+            op.update("tracks", a["track_id"], best_id=left["id"] if left else None)
         for d in rows(con, "SELECT * FROM detections WHERE capture_id=?", alt["id"]):
             twin = one(con, "SELECT id FROM detections WHERE capture_id=? AND (buck_id IS ? OR ? IS NULL)", keep["id"], d["buck_id"], d["buck_id"])
             if twin:

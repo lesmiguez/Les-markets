@@ -105,10 +105,39 @@ MIGRATIONS = [
         id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL, buck_id INTEGER, encounter_id INTEGER,
         changes TEXT NOT NULL, undone_by INTEGER REFERENCES audit_log(id));
     """,
+    # 2: automatic sorting. These rows are the computer's opinion; people's decisions stay in the tables above.
+    """
+    CREATE TABLE scans (
+        capture_id INTEGER PRIMARY KEY REFERENCES captures(id), asset_id INTEGER NOT NULL REFERENCES assets(id), model TEXT NOT NULL,
+        tray TEXT NOT NULL CHECK (tray IN ('buck','possible','deer','other','empty','failed')), seconds REAL, at TEXT NOT NULL);
+    CREATE INDEX ix_scan_tray ON scans(tray);
+    CREATE TABLE tracks (
+        id INTEGER PRIMARY KEY, camera_id INTEGER NOT NULL REFERENCES cameras(id), encounter_id INTEGER REFERENCES encounters(id),
+        start_ts TEXT NOT NULL, end_ts TEXT NOT NULL, tier TEXT NOT NULL CHECK (tier IN ('buck','possible')), best_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','buck','unsure','not_buck')), buck_id INTEGER REFERENCES bucks(id),
+        fixed INTEGER NOT NULL DEFAULT 0, decided_at TEXT);
+    CREATE INDEX ix_track_status ON tracks(status, tier);
+    CREATE INDEX ix_track_encounter ON tracks(encounter_id);
+    CREATE TABLE animals (
+        id INTEGER PRIMARY KEY, capture_id INTEGER NOT NULL REFERENCES captures(id), track_id INTEGER REFERENCES tracks(id),
+        x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL, hx REAL, hy REAL, hw REAL, hh REAL,
+        det REAL NOT NULL, kind TEXT NOT NULL, buck REAL NOT NULL, size REAL NOT NULL, quality REAL NOT NULL, look BLOB);
+    CREATE INDEX ix_animal_capture ON animals(capture_id);
+    CREATE INDEX ix_animal_track ON animals(track_id);
+    CREATE TABLE verdicts (
+        id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL REFERENCES tracks(id), buck_id INTEGER NOT NULL REFERENCES bucks(id),
+        same INTEGER NOT NULL, at TEXT NOT NULL, UNIQUE (track_id, buck_id));
+    CREATE TABLE downloads (
+        id INTEGER PRIMARY KEY, capture_id INTEGER NOT NULL UNIQUE REFERENCES captures(id),
+        state TEXT NOT NULL CHECK (state IN ('wanted','requested','skipped')), at TEXT NOT NULL);
+    ALTER TABLE match_proposals ADD COLUMN from_buck_id INTEGER REFERENCES bucks(id);
+    ALTER TABLE match_proposals ADD COLUMN captures TEXT;
+    ALTER TABLE match_proposals ADD COLUMN pairs TEXT;
+    """,
 ]
 
 DEFAULTS = {"season_start_month": "7", "encounter_gap_minutes": "15", "next_buck_number": "1", "next_encounter_number": "1",
-            "backup_folder": "", "max_unzipped_gb": "12"}
+            "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0"}
 
 
 class UserError(Exception):

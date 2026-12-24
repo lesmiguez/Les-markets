@@ -253,9 +253,11 @@ def run(store, import_id, sources, camera_id=None, cleanup=None):
                     if not item or len(pending) >= 20:
                         flush()
                 flush()
+            from .identity import arrived
             from .screening import score_new
             with transaction(con):
                 score_new(con)
+                arrived(con)
                 save(con, status="complete", completed_at=now())
     except Exception as e:
         traceback.print_exc()

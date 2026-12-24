@@ -1,6 +1,7 @@
 // Import, activity, settings and backup pages.
 import { h, fill, svg, api, edit, ask, toast, day, when, time, bname, plural, size, empty, mapSelect, opts, field, select } from './lib.js';
 import { label as seasonLabel, historyList } from './bucks.js';
+import { scanPanel, pokeScan } from './identify.js';
 import { app, reload, refreshState } from './main.js';
 
 const PHOTO = /\.(jpe?g|webp|png|tiff?|zip)$/i;
@@ -28,7 +29,7 @@ export async function imports(root) {
     try {
       for (;;) {
         const [i] = await api('imports');
-        if (!i || i.status !== 'running') { if (status.isConnected) { fill(status); await refreshState(); draw(); if (i) toast(i.status === 'complete' ? `Import finished: ${summary(i)}.` : i.message, { bad: i.status !== 'complete' }); } break; }
+        if (!i || i.status !== 'running') { if (status.isConnected) { fill(status); await refreshState(); draw(); pokeScan(); if (i) toast(i.status === 'complete' ? `Import finished: ${summary(i)}.` : i.message, { bad: i.status !== 'complete' }); } break; }
         fill(status, h('div', { class: 'panel stack' }, h('p', {}, `Importing ${i.source_name}: ${i.processed.toLocaleString()} of ${i.total.toLocaleString()}`), h('progress', { max: i.total, value: i.processed }), h('p', { class: 'muted small' }, `${summary(i)}. You can keep using the tracker while this runs.`)));
         await new Promise((r) => setTimeout(r, 500));
       }
@@ -47,8 +48,8 @@ export async function imports(root) {
     h('h2', {}, 'Drop REVEAL ZIPs or photos here'), h('p', { class: 'muted' }, 'Your original files are copied, never changed. Exact duplicates are skipped.'), h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => files.click() }, 'Choose files'), h('button', { onclick: () => dir.click() }, 'Choose a folder')), files, dir);
   const path = h('input', { placeholder: 'C:\\Users\\You\\Downloads\\export.zip', class: 'grow', 'aria-label': 'Full path to a ZIP or folder' });
   fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Import photos'))), h('div', { class: 'stack' }, archiveNotice(fromPath), field('Camera', cam), drop,
-    h('details', {}, h('summary', {}, 'Import from a path on this computer (fastest for very large exports)'), h('div', { class: 'row', style: 'margin-top:8px' }, path, h('button', { onclick: () => fromPath(path.value) }, 'Import'))), status),
-  h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Past imports'), app.queues.new ? h('a', { href: '#/review/photos?queue=new' }, `Review ${plural(app.queues.new, 'new photo')}`) : null), log));
+    h('details', {}, h('summary', {}, 'Import from a path on this computer (fastest for very large exports)'), h('div', { class: 'row', style: 'margin-top:8px' }, path, h('button', { onclick: () => fromPath(path.value) }, 'Import'))), status, scanPanel()),
+  h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Past imports'), app.sightings.identify ? h('a', { href: '#/review/bucks' }, `Identify ${plural(app.sightings.identify, 'buck sighting')}`) : null), log));
   await draw();
   if ((await api('imports'))[0]?.status === 'running') watch();
 }
@@ -134,6 +135,7 @@ export async function settings(root) {
       h('div', { class: 'row', style: 'margin-top:14px' }, h('span', { class: 'muted' }, 'Save backups to'), folder, h('button', { onclick: () => save({ backup_folder: folder.value }) }, 'Save folder')))),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Cameras'), h('button', { onclick: addCamera }, 'Add camera')), h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Location', 'Camera ID', 'Photos', 'First to last', ''].map((t, i) => h('th', { class: i === 3 ? 'r' : '' }, t)))), h('tbody', {}, app.cameras.map((c) => h('tr', {}, h('td', {}, c.name), h('td', {}, c.location || '—'), h('td', { class: 'num muted' }, c.source_id || '—'), h('td', { class: 'r' }, c.photos.toLocaleString()), h('td', {}, c.first_ts ? `${day(c.first_ts)} – ${day(c.last_ts)}` : '—'), h('td', {}, h('button', { class: 'tight', onclick: () => editCamera(c) }, 'Edit')))))))),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Seasons and grouping')), h('div', { class: 'fields', style: 'max-width:560px' }, field('Season starts in', select('m', months, app.settings.season_start_month, (e) => save({ season_start_month: +e.target.value }))), field('Join photos within (minutes)', h('input', { type: 'number', min: 1, max: 240, value: app.settings.encounter_gap_minutes, onchange: (e) => save({ encounter_gap_minutes: +e.target.value }) }))), h('p', { class: 'small dim', style: 'margin-top:8px' }, 'With July, January 2025 belongs to the 2024–25 season. Exact dates never change.')),
+    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Finding bucks'), h('a', { href: '#/review/learning' }, 'How well suggestions are doing')), scanPanel(), h('div', { style: 'max-width:560px;margin-top:12px' }, field('How careful to be', select('sensitivity', { cautious: 'Cautious: keep anything that could be a buck (recommended)', balanced: 'Balanced: fewer photos to check, may miss a few bucks', likely: 'Strict: only clear antlers' }, app.settings.sensitivity, (e) => save({ sensitivity: e.target.value })))), h('p', { class: 'small dim', style: 'margin-top:8px' }, 'This changes which list a photo appears in. Every photo stays in All photos whatever you choose, and your own answers are kept.')),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Export')), h('div', { class: 'row' }, h('a', { class: 'btn', href: '/api/export/sightings.csv' }, 'Sightings for Excel (CSV)'), h('a', { class: 'btn', href: '/api/export/data.json' }, 'All data (JSON)'))),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Change history'), h('p', {}, 'Every identity decision, newest first.')), historyList(history)),
     h('section', { class: 'section' }, h('p', { class: 'small dim', style: 'overflow-wrap:anywhere' }, `Buck Tracker ${app.version}. Data is stored only on this computer in ${app.data_dir}`)));

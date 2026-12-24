@@ -1,28 +1,45 @@
 // Review inbox: fast photo labelling, match decisions and same-photo checks.
 import { h, fill, api, edit, toast, when, time, plural, empty, mapSelect, opts, dot, bname, btag, state, LABEL } from './lib.js';
-import { photo, openViewer, tagPhotos, pane } from './photo.js';
+import { photo, openViewer, tagPhotos, pane, views } from './photo.js';
 import { encCard, byDay } from './encounters.js';
+import { identify, check, downloads, learning } from './identify.js';
 import { app, reload, refreshState } from './main.js';
 
-const QUEUES = { new: 'Never screened', prior: 'Screened before, no label', evidence: 'Evidence to check', buck: 'Bucks', unidentified: 'Unidentified bucks', unclear: 'Unclear', damaged: 'Damaged files', undated: 'No date', all: 'All photos' };
+const QUEUES = { tray_buck: 'Buck', tray_possible: 'Possible buck', tray_deer: 'No buck seen', tray_other: 'Other animals', tray_empty: 'Nothing seen', tray_unsorted: 'Not sorted yet', new: 'Never screened', prior: 'Screened before, no label', evidence: 'Evidence to check', buck: 'Labelled buck', unidentified: 'Unidentified bucks', unclear: 'Unclear', damaged: 'Damaged files', undated: 'No date', all: 'All photos' };
 let teardown = null;
 
-export async function review(root, tab = 'photos', query = {}) {
+export async function review(root, tab, query = {}) {
   teardown?.();
-  const q = app.queues, tabs = { photos: 'Photos', matches: `Possible matches (${app.proposals})`, versions: `Same photo? (${app.versions})`, unassigned: `Unassigned sightings (${app.unassigned})` };
+  const q = app.queues, n = app.sightings, sorted = q.tray_buck + q.tray_possible + q.tray_deer + q.tray_other + q.tray_empty > 0;
+  tab ||= n.identify || sorted ? 'bucks' : 'photos';
+  const tabs = { bucks: ['Identify bucks', n.identify], check: ['Quick check', n.check], matches: ['Possible matches', app.proposals], versions: ['Same photo?', app.versions], downloads: ['Get full resolution'], photos: ['All photos'], ...(sorted ? {} : { unassigned: ['Unassigned', app.unassigned] }) };
   const body = h('div');
-  fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Review'), h('p', {}, 'Nothing is deleted or matched without you.')), h('div', { class: 'chips' }, Object.entries(tabs).map(([k, t]) => h('button', { 'aria-pressed': k === tab, onclick: () => { location.hash = '#/review/' + k; } }, t)))), body);
-  if (tab === 'photos') return grid(body, query.queue || ['new', 'evidence', 'prior'].find((k) => q[k]) || 'all');
+  fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Review'), h('p', {}, 'Nothing is deleted or named without you.')), h('div', { class: 'chips' }, Object.entries(tabs).map(([k, [t, c]]) => h('button', { 'aria-pressed': k === tab, onclick: () => { location.hash = '#/review/' + k; } }, t, c ? h('span', { class: 'count' }, c.toLocaleString()) : null)))), body);
+  if (tab === 'bucks') return identify(body, query);
+  if (tab === 'check') return check(body);
+  if (tab === 'downloads') return downloads(body);
+  if (tab === 'learning') return learning(body);
+  if (tab === 'photos') return grid(body, query.queue || (sorted ? 'tray_buck' : ['new', 'evidence', 'prior'].find((k) => q[k])) || 'all');
   const m = await api('matches');
-  if (tab === 'matches') fill(body, m.proposals.length ? m.proposals.map(proposal) : empty('No possible matches waiting.'));
+  if (tab === 'matches') fill(body, m.proposals.length ? m.proposals.map((p) => p.pairs ? change(p) : proposal(p)) : empty('No possible matches waiting.'));
   else if (tab === 'versions') fill(body, h('p', { class: 'muted' }, 'These files came from the same camera within a second of each other. Linking them counts the photo once and keeps both files.'), m.versions.length ? m.versions.map(version) : empty(app.seed.present < app.seed.expected ? 'Nothing to compare yet. Checks appear here once the matching photos are imported.' : 'No pairs waiting.'));
   else fill(body, m.unassigned.length ? byDay(m.unassigned, encCard) : empty('Every encounter has a buck or has been dismissed.'));
+}
+
+/** A proposed change of identity, with the same pose from both profiles beside the photo in question. */
+function change(p) {
+  const act = async (accept) => { if (await edit('proposals/' + p.id, { accept }, accept ? `Moved to ${bname(p.buck)} as probable.` : 'Left as it was.')) reload(); };
+  const rows = h('div', { class: 'stack' }), panes = [];
+  const head = (t, b) => h('div', { class: 'idline small' }, t, b && btag(b));
+  p.pairs.forEach((set, i) => { const trio = [[i ? null : head('In question'), set[0]], [i ? null : head('Proposed:', p.buck), set[1]], [i ? null : head('Now:', p.from_buck), set[2]]].map(([t, x]) => { const v = pane(t, [x], 0, { view: 'head', small: true }); panes.push(v); return v.el; }); rows.append(h('div', { class: 'trio' }, trio)); });
+  return h('article', { class: 'match' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', {}, p.prior_state), h('p', { class: 'muted', style: 'max-width:80ch' }, p.rationale)), h('button', { class: 'primary', onclick: () => act(true) }, `Move to ${bname(p.buck)}`), h('button', { onclick: () => act(false) }, `Keep in ${bname(p.from_buck)}`)),
+    h('div', { class: 'row' }, views('head', (m) => panes.forEach((v) => v.view(m))), h('span', { class: 'small dim' }, 'Your original photographs. Only the zoom changes.')), rows);
 }
 
 async function grid(root, queue) {
   const f = { queue, sort: 'time' }, tiles = h('div', { class: 'tiles' }), more = h('div', { style: 'height:1px' }), total = h('span', { class: 'muted' });
   let items = [], sel = new Set(), focus = 0, count = 0, loading = false, stamp = 0, anchor = 0;
-  const chips = h('div', { class: 'chips' }, Object.entries(QUEUES).filter(([k]) => app.queues[k] || k === queue || k === 'new' || k === 'all').map(([k, t]) => h('button', { 'aria-pressed': k === queue, 'data-q': k, onclick: () => { f.queue = k; [...chips.children].forEach((c) => c.setAttribute('aria-pressed', c.dataset.q === k)); start(); } }, t, h('span', { class: 'count' }, (app.queues[k] || 0).toLocaleString()))));
+  const chips = h('div', { class: 'chips' }, Object.entries(QUEUES).filter(([k]) => !(k === 'prior' || k === 'evidence' || k === 'new') || !app.queues.tray_buck).filter(([k]) => app.queues[k] || k === queue || k === 'all').map(([k, t]) => h('button', { 'aria-pressed': k === queue, 'data-q': k, onclick: () => { f.queue = k; [...chips.children].forEach((c) => c.setAttribute('aria-pressed', c.dataset.q === k)); start(); } }, t, h('span', { class: 'count' }, (app.queues[k] || 0).toLocaleString()))));
   const selected = h('span', { class: 'num' }), clear = h('button', { class: 'tight quiet', onclick: () => { sel.clear(); paint(); } }, 'Clear');
   const targets = () => sel.size ? items.filter((p) => sel.has(p.id)) : items[focus] ? [items[focus]] : [];
   const paint = () => {

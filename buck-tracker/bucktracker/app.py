@@ -7,13 +7,13 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from . import __version__, backup, core, imaging, importer, seed
+from . import __version__, backup, core, identity, imaging, importer, scan, seed
 from .db import Store, UserError, get, insert, now, one, rows, season_label, season_of, setting, undo
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
 
-def create_app(data_dir, app_dir=None):
+def create_app(data_dir, app_dir=None, auto_scan=True):
     app = Flask(__name__, static_folder=None)
     app.json.sort_keys = False
     app.config["MAX_CONTENT_LENGTH"] = None
@@ -28,6 +28,11 @@ def create_app(data_dir, app_dir=None):
         con.execute("UPDATE imports SET status='failed', completed_at=?, message='The app closed during this import. Run it again to continue where it stopped.' WHERE status='running'", (now(),))
         if seed.available(app_dir) and not seed.loaded(con) and not one(con, "SELECT id FROM captures LIMIT 1"):
             app.seed_problems = seed.load(store, con, app_dir)
+        seed.load_pending(con, app_dir)
+    scanner = app.scanner = scan.Scanner(store, os.environ.get("BUCK_TRACKER_MODELS") or app_dir / "models")
+    judge = identity.Judge()
+    if auto_scan:
+        scanner.start()  # carries on from the last finished photo
 
     # ---------- safety ----------
 
@@ -140,7 +145,7 @@ def create_app(data_dir, app_dir=None):
             archive = find_archive(con)
             return jsonify(
                 version=__version__, data_dir=str(store.root), cameras=cams, seed=seed.status(con), seed_problems=app.seed_problems, archive=str(archive) if archive else None,
-                settings={k: setting(con, k) for k in ("season_start_month", "encounter_gap_minutes", "backup_folder")},
+                settings={k: setting(con, k) for k in ("season_start_month", "encounter_gap_minutes", "backup_folder", "sensitivity")}, sightings=identity.counts(con),
                 seasons=[{"id": s, "label": season_label(s)} for s in sorted(core.all_seasons(con) | {season_of(e["start_ts"], m) for e in rows(con, "SELECT start_ts FROM encounters")}, reverse=True)],
                 bucks=rows(con, "SELECT id, code, nickname, color, status FROM bucks WHERE status<>'merged' ORDER BY code"), queues=core.queue_counts(con),
                 proposals=len(core.open_proposals(con)), versions=len(core.version_links(con)),
@@ -206,7 +211,70 @@ def create_app(data_dir, app_dir=None):
     def matches():
         with store.connect() as con:
             unassigned = [e for e in core.encounters(con, "e.status='active'") if e["state"] == "unassigned"]
-            return jsonify(proposals=core.open_proposals(con), versions=core.version_links(con), unassigned=unassigned)
+            proposals = core.open_proposals(con)
+            for p in proposals:
+                if p["pairs"]:
+                    p["pairs"] = [identity.with_focus(con, [int(c) for c in pair.split("|")]) for pair in p["pairs"].split(";")]
+            return jsonify(proposals=proposals, versions=core.version_links(con), unassigned=unassigned)
+
+    @app.get("/api/scan")
+    def scan_status():
+        return jsonify(scanner.status())
+
+    @app.post("/api/scan/<action>")
+    def scan_action(action):
+        if action not in ("pause", "resume"):
+            return missing(None)
+        scanner.pause(action == "pause")
+        return jsonify(ok=True)
+
+    @app.get("/api/sightings")
+    def sightings():
+        return read(identity.queue, request.args.get("status", "open"), request.args.get("tier"), max(0, number("offset") or 0), min(300, number("limit") or 60))
+
+    @app.get("/api/sightings/<int:pk>")
+    def sighting(pk):
+        return read(identity.detail, scanner.weights, judge, pk)
+
+    @app.post("/api/sightings/<int:pk>")
+    def decide_sighting(pk):
+        d = body()
+        if d["answer"] == "separate":
+            return change(identity.separate, pk, [int(i) for i in d["animals"]])
+        if d["answer"] == "promote":
+            return change(identity.promote, pk)
+        return change(identity.decide, pk, d["answer"], d.get("buck_id"), d.get("state", "confirmed"), d.get("rationale"))
+
+    @app.post("/api/sightings/not-bucks")
+    def not_bucks():
+        return change(identity.not_bucks, [int(i) for i in body()["ids"]])
+
+    @app.get("/api/learning")
+    def learning():
+        with store.connect() as con:
+            if not scanner.weights:
+                return jsonify(problem=scanner.problem)
+            return jsonify({k: v for k, v in judge.ready(con, scanner.weights)[1].items() if k not in ("coef",)})
+
+    @app.get("/api/downloads")
+    def downloads():
+        return read(identity.wanted)
+
+    @app.post("/api/downloads")
+    def mark_downloads():
+        d = body()
+        return change(identity.mark_download, [int(i) for i in d["ids"]], d.get("state"))
+
+    @app.get("/api/export/downloads.csv")
+    def downloads_csv():
+        with store.connect() as con:
+            lines = ["Date,Time,Camera,Why,File name"] + [",".join('"' + str(v or "").replace('"', '""') + '"' for v in (
+                p["ts"] and p["ts"][:10], p["ts"] and p["ts"][11:], p["camera"], p["why"], p["name"])) for p in identity.wanted(con)]
+        return attachment("\ufeff" + "\r\n".join(lines), "photos-to-download.csv", "text/csv; charset=utf-8")
+
+    @app.get("/api/bucks/<int:pk>/clearest")
+    def clearest(pk):
+        return read(identity.clear_photos, pk, number("season"), min(60, number("limit") or 24))
 
     @app.get("/api/activity")
     def activity():
@@ -266,7 +334,13 @@ def create_app(data_dir, app_dir=None):
     @app.post("/api/photos/label")
     def label():
         d = body()
-        return change(core.triage, [int(i) for i in d["ids"]], d["label"])
+        ids = [int(i) for i in d["ids"]]
+
+        def save(con):
+            core.triage(con, ids, d["label"])
+            if scanner.weights:
+                scan.relabel(con, scanner.weights, ids)
+        return change(save)
 
     @app.post("/api/photos/tag")
     def tag():
@@ -284,7 +358,9 @@ def create_app(data_dir, app_dir=None):
 
     @app.post("/api/proposals/<int:pk>")
     def proposal(pk):
-        return change(core.decide_proposal, pk, bool(body()["accept"]))
+        with store.connect() as con:
+            moving = get(con, "match_proposals", pk, "suggestion")["captures"]
+        return change(identity.decide_change if moving else core.decide_proposal, pk, bool(body()["accept"]))
 
     @app.post("/api/versions/<int:pk>")
     def version(pk):
@@ -322,6 +398,12 @@ def create_app(data_dir, app_dir=None):
         d = body()
 
         def save(con):
+            if "sensitivity" in d:
+                if d["sensitivity"] not in ("cautious", "balanced", "likely"):
+                    raise UserError("Unknown choice.")
+                con.execute("UPDATE settings SET value=? WHERE key='sensitivity'", (d["sensitivity"],))
+                if scanner.weights:
+                    scan.resort(con, scanner.weights)
             for k, (low, high) in {"season_start_month": (1, 12), "encounter_gap_minutes": (1, 240)}.items():
                 if k in d:
                     if not low <= int(d[k]) <= high:
@@ -351,7 +433,12 @@ def create_app(data_dir, app_dir=None):
             if camera:
                 get(con, "cameras", camera)
             pk = importer.start(store, con, label, sources, camera)
-        threading.Thread(target=importer.run, args=(store, pk, sources, camera, cleanup), daemon=True).start()
+
+        def work():
+            importer.run(store, pk, sources, camera, cleanup)
+            if auto_scan:
+                scanner.start()
+        threading.Thread(target=work, daemon=True).start()
         return jsonify(ok=True, id=pk)
 
     @app.post("/api/import/begin")
@@ -431,9 +518,16 @@ def create_app(data_dir, app_dir=None):
     def download_backup(name):
         return send_file(backup_path(name), as_attachment=True)
 
+    def restored(path):
+        result = backup.restore(store, path)
+        judge.key = None
+        if auto_scan:
+            scanner.start()
+        return result
+
     @app.post("/api/backups/<name>/restore")
     def restore_backup(name):
-        return jsonify(backup.restore(store, backup_path(name)))
+        return jsonify(restored(backup_path(name)))
 
     @app.post("/api/restore")
     def restore_upload():
@@ -441,7 +535,7 @@ def create_app(data_dir, app_dir=None):
         try:
             with open(path, "wb") as f:
                 shutil.copyfileobj(request.stream, f, 1 << 20)
-            return jsonify(backup.restore(store, path))
+            return jsonify(restored(path))
         finally:
             path.unlink(missing_ok=True)
 
