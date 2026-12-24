@@ -1,6 +1,7 @@
 // Buck inventory and the individual buck profile.
 import { h, fill, api, edit, ask, toast, day, when, time, bname, state, tally, dot, field, select, range, plural, empty, mapSelect, opts, LEVEL } from './lib.js';
 import { photo, closeup, openViewer, pane, views } from './photo.js';
+import { onLive } from './live.js';
 import { app, reload } from './main.js';
 
 export function buckCard(b) {
@@ -12,7 +13,7 @@ export function buckCard(b) {
 const lastSeen = (b) => b.confirmed_last ? `Last confirmed ${day(b.confirmed_last)}` : b.probable_last ? `Last probable ${day(b.probable_last)}` : 'No sightings yet';
 
 export async function inventory(root) {
-  const all = await api('bucks');
+  let all = await api('bucks');
   const view = { q: '', season: '', status: 'active', list: localStorage.bucksList === '1' };
   const out = h('div');
   const draw = () => {
@@ -31,6 +32,7 @@ export async function inventory(root) {
     mapSelect(opts(app.seasons, 'All seasons'), '', (e) => { view.season = e.target.value; draw(); }, 'Season'),
     select('status', { active: 'Active', archived: 'Archived', merged: 'Merged records' }, 'active', (e) => { view.status = e.target.value; draw(); }), h('span', { class: 'grow' }), h('div', { class: 'seg' }, toggle(false), toggle(true))), out);
   draw();
+  onLive(out, async () => { all = await api('bucks'); draw(); });
 }
 const first = (b) => [b.confirmed_first, b.probable_first].filter(Boolean).sort()[0];
 const last = (b) => [b.confirmed_last, b.probable_last].filter(Boolean).sort().pop();
@@ -65,9 +67,9 @@ export async function profile(root, id) {
 
     b.candidates.length ? h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Possible matches to review'), h('a', { href: '#/review/matches' }, 'Compare them')), h('ul', { class: 'reasons' }, b.candidates.map((c) => h('li', {}, h('a', { href: '#/encounters/' + c.encounter_id }, `${c.encounter.code}, ${when(c.encounter.start_ts)}`), `. ${cap(c.prior_state)}. ${c.rationale}`)))) : null,
 
-    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Sightings'), h('a', { href: `#/activity?buck=${b.id}` }, 'See his activity')), b.sightings.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'Time', 'Camera', 'Identity', 'Confidence', 'Reasoning'].map((t) => h('th', {}, t)))),
+    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Sightings'), h('a', { href: `#/activity?buck=${b.id}` }, 'See his activity')), b.sightings.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'cards' }, h('thead', {}, h('tr', {}, ['Date', 'Time', 'Camera', 'Identity', 'Confidence', 'Reasoning'].map((t) => h('th', {}, t)))),
       h('tbody', {}, [...b.sightings].reverse().map((s) => h('tr', { class: 'link', onclick: () => { location.hash = '#/encounters/' + s.encounter_id; } }, h('td', { style: 'white-space:nowrap' }, h('a', { href: '#/encounters/' + s.encounter_id }, day(s.first_seen))), h('td', { class: 'num', style: 'white-space:nowrap' }, time(s.first_seen), s.last_seen !== s.first_seen ? ` – ${time(s.last_seen)}` : ''),
-        h('td', {}, s.camera), h('td', {}, state(s.state)), h('td', {}, s.prior_confidence === 'Anchor' && s.source !== 'human' ? 'Reference sighting' : LEVEL[s.confidence]), h('td', { class: 'muted' }, s.rationale || '—')))))) : empty('No sightings yet.')),
+        h('td', { class: 'nw' }, s.camera), h('td', {}, state(s.state)), h('td', { class: 'nw' }, s.prior_confidence === 'Anchor' && s.source !== 'human' ? 'Reference sighting' : LEVEL[s.confidence]), h('td', { class: 'muted wide' }, s.rationale || '—')))))) : empty('No sightings yet.')),
 
     (b.prior_match || b.prior_cross) && h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Notes from the first screening')), h('p', { class: 'muted' }, `Match strength: ${b.prior_match}`), h('p', { class: 'muted' }, b.prior_cross)),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Change history')), historyList(b.history)));

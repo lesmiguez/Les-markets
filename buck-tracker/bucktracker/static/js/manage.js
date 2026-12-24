@@ -1,62 +1,35 @@
 // Import, activity, settings and backup pages.
 import { h, fill, svg, api, edit, ask, toast, day, when, time, bname, plural, size, empty, mapSelect, opts, field, select } from './lib.js';
 import { label as seasonLabel, historyList } from './bucks.js';
-import { scanPanel, pokeScan } from './identify.js';
+import { scanPanel, queuePanel, send as upload, onLive, poke } from './live.js';
 import { app, reload, refreshState } from './main.js';
 
-const PHOTO = /\.(jpe?g|webp|png|tiff?|zip)$/i;
-let polling = false;
-
 export async function imports(root) {
-  const log = h('div'), cam = mapSelect(new Map([['', 'Detect from the photos'], ...app.cameras.map((c) => [String(c.id), c.name]), ['new', 'Add a new camera…']]), '', async (e) => { if (e.target.value === 'new') { e.target.value = ''; await addCamera(); } }, 'Camera');
-  const status = h('div'), camera = () => +cam.value || null;
-  const send = async (files) => {
-    files = [...files].filter((f) => PHOTO.test(f.name));
-    if (!files.length) return toast('No photos or ZIP files in that selection.', { bad: true });
-    try {
-      const { token } = await api('import/begin', { body: {} });
-      const bar = h('progress', { max: files.length, value: 0 }), text = h('p');
-      fill(status, h('div', { class: 'panel stack' }, text, bar));
-      for (const [i, f] of files.entries()) { text.textContent = `Copying ${f.name} (${i + 1} of ${files.length})`; await api(`import/${token}/file?name=${encodeURIComponent(f.webkitRelativePath || f.name)}`, { raw: f }); bar.value = i + 1; }
-      await api(`import/${token}/run`, { body: { camera_id: camera() } });
-      watch();
-    } catch (e) { toast(e.message, { bad: true }); fill(status); }
-  };
-  const fromPath = async (path) => { try { await api('import/path', { body: { path, camera_id: camera() } }); watch(); } catch (e) { toast(e.message, { bad: true }); } };
-  const watch = async () => {
-    if (polling) return;
-    polling = true;
-    try {
-      for (;;) {
-        const [i] = await api('imports');
-        if (!i || i.status !== 'running') { if (status.isConnected) { fill(status); await refreshState(); draw(); pokeScan(); if (i) toast(i.status === 'complete' ? `Import finished: ${summary(i)}.` : i.message, { bad: i.status !== 'complete' }); } break; }
-        fill(status, h('div', { class: 'panel stack' }, h('p', {}, `Importing ${i.source_name}: ${i.processed.toLocaleString()} of ${i.total.toLocaleString()}`), h('progress', { max: i.total, value: i.processed }), h('p', { class: 'muted small' }, `${summary(i)}. You can keep using the tracker while this runs.`)));
-        await new Promise((r) => setTimeout(r, 500));
-      }
-    } catch (e) { toast(e.message, { bad: true }); } finally { polling = false; }
-  };
+  const log = h('div'), notice = h('div'), todo = h('span'), cam = mapSelect(new Map([['', 'Detect from the photos'], ...app.cameras.map((c) => [String(c.id), c.name]), ['new', 'Add a new camera…']]), '', async (e) => { if (e.target.value === 'new') { e.target.value = ''; await addCamera(); } }, 'Camera');
+  const camera = () => +cam.value || null, send = (list) => upload(list, camera());
+  const fromPath = async (p) => { try { await api('import/path', { body: { path: p, camera_id: camera() } }); path.value = ''; poke(); } catch (e) { toast(e.message, { bad: true }); } };
   const draw = async () => {
-    const all = await api('imports');
-    fill(log, all.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Imported', 'Source', 'Photos from', 'New', 'Duplicates', 'Damaged', 'Not imported', ''].map((t, n) => h('th', { class: n > 2 && n < 7 ? 'r' : '' }, t)))), h('tbody', {}, all.map((i) => h('tr', {}, h('td', {}, when(i.started_at)),
-      h('td', { style: 'overflow-wrap:anywhere' }, i.source_name, i.is_catalogued_archive && h('div', { class: 'small muted' }, 'Verified as your original REVEAL export'), i.catalogue_matched ? h('div', { class: 'small muted' }, `${plural(i.catalogue_matched, 'photo')} matched the earlier catalogue`) : null, i.status !== 'complete' && h('div', { class: 'small danger' }, i.status === 'running' ? 'Running' : i.message)),
-      h('td', {}, i.date_min ? `${day(i.date_min)} – ${day(i.date_max)}` : '—'), [i.imported, i.duplicate, i.damaged, i.rejected].map((n) => h('td', { class: 'r' }, n.toLocaleString())),
-      h('td', {}, h('div', { class: 'row' }, i.damaged + i.rejected > 0 && h('button', { class: 'tight', onclick: () => problems(i) }, 'Problems'), h('a', { class: 'btn tight', href: `/api/export/import-${i.id}.csv` }, 'Report'))))))) ) : h('p', { class: 'muted' }, 'No imports yet.'));
+    const all = (await api('imports')).filter((i) => !['queued', 'running'].includes(i.status));
+    fill(notice, archiveNotice(fromPath)); fill(todo, app.sightings.identify ? h('a', { href: '#/review/bucks' }, `Identify ${plural(app.sightings.identify, 'buck sighting')}`) : null);
+    fill(log, all.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'cards' }, h('thead', {}, h('tr', {}, ['Imported', 'Source', 'Photos from', 'New', 'Duplicates', 'Damaged', 'Not imported', ''].map((t, n) => h('th', { class: n > 2 && n < 7 ? 'r' : '' }, t)))), h('tbody', {}, all.map((i) => h('tr', {}, h('td', { class: 'nw' }, day(i.started_at), h('div', { class: 'small dim' }, time(i.started_at))),
+      h('td', { class: 'wide name' }, i.source_name, i.is_catalogued_archive && h('div', { class: 'small muted' }, 'Verified as your original REVEAL export'), i.catalogue_matched ? h('div', { class: 'small muted' }, `${plural(i.catalogue_matched, 'photo')} matched the earlier catalogue`) : null, i.message && h('div', { class: 'small ' + (i.status === 'failed' ? 'danger' : 'muted') }, i.message)),
+      h('td', { class: 'nw' }, i.date_min ? [day(i.date_min), day(i.date_min) !== day(i.date_max) && h('div', { class: 'small dim' }, `to ${day(i.date_max)}`)] : '—'), [['New', i.imported], ['Duplicates', i.duplicate], ['Damaged', i.damaged], ['Not imported', i.rejected]].map(([t, n]) => h('td', { class: 'r', 'data-label': t }, n.toLocaleString())),
+      h('td', {}, h('div', { class: 'row', style: 'flex-wrap:nowrap' }, i.damaged + i.rejected > 0 && h('button', { class: 'tight', onclick: () => problems(i) }, 'Details'), h('a', { class: 'btn tight', href: `/api/export/import-${i.id}.csv` }, 'Report'))))))) ) : h('p', { class: 'muted' }, 'No imports yet.'));
   };
   const input = (props) => { const i = h('input', { type: 'file', hidden: true, onchange: () => { send(i.files); i.value = ''; }, ...props }); return i; };
   const files = input({ multiple: true, accept: '.zip,.jpg,.jpeg,.webp,.png,.tif,.tiff' }), dir = input({ webkitdirectory: true });
   const drop = h('div', { class: 'drop', ondragover: (e) => { e.preventDefault(); drop.classList.add('over'); }, ondragleave: () => drop.classList.remove('over'), ondrop: (e) => { e.preventDefault(); drop.classList.remove('over'); send(e.dataTransfer.files); } },
-    h('h2', {}, 'Drop REVEAL ZIPs or photos here'), h('p', { class: 'muted' }, 'Your original files are copied, never changed. Exact duplicates are skipped.'), h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => files.click() }, 'Choose files'), h('button', { onclick: () => dir.click() }, 'Choose a folder')), files, dir);
+    h('h2', {}, 'Drop REVEAL ZIPs or photos here'), h('p', { class: 'muted' }, 'Your original files are copied, never changed. Exact duplicates are skipped. Add as many ZIPs as you like; they are imported one after another.'), h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => files.click() }, 'Choose files'), h('button', { onclick: () => dir.click() }, 'Choose a folder')), files, dir);
   const path = h('input', { placeholder: 'C:\\Users\\You\\Downloads\\export.zip', class: 'grow', 'aria-label': 'Full path to a ZIP or folder' });
-  fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Import photos'))), h('div', { class: 'stack' }, archiveNotice(fromPath), field('Camera', cam), drop,
-    h('details', {}, h('summary', {}, 'Import from a path on this computer (fastest for very large exports)'), h('div', { class: 'row', style: 'margin-top:8px' }, path, h('button', { onclick: () => fromPath(path.value) }, 'Import'))), status, scanPanel()),
-  h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Past imports'), app.sightings.identify ? h('a', { href: '#/review/bucks' }, `Identify ${plural(app.sightings.identify, 'buck sighting')}`) : null), log));
+  fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Import photos'))), h('div', { class: 'stack' }, notice, field('Camera', cam), drop,
+    h('details', {}, h('summary', {}, 'Import from a path on this computer (fastest for very large exports)'), h('div', { class: 'row', style: 'margin-top:8px' }, path, h('button', { onclick: () => fromPath(path.value) }, 'Import'))), queuePanel(), scanPanel()),
+  h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Past imports'), todo), log));
   await draw();
-  if ((await api('imports'))[0]?.status === 'running') watch();
+  onLive(log, draw);
 }
-const summary = (i) => `${i.imported.toLocaleString()} new, ${plural(i.duplicate, 'duplicate')}, ${i.damaged} damaged, ${i.rejected} not imported`;
 async function problems(i) {
   const list = await api(`imports/${i.id}/problems`);
-  await ask({ title: 'Files with problems', ok: 'Done', wide: true, body: h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Damaged photos are kept exactly as they arrived. Files that weren’t imported were left alone.'), h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, list.map((x) => h('tr', {}, h('td', { style: 'overflow-wrap:anywhere' }, x.name), h('td', {}, x.result === 'damaged' ? 'Damaged, kept' : 'Not imported'), h('td', { class: 'muted' }, x.detail)))))) ) });
+  await ask({ title: 'Files that need explaining', ok: 'Done', wide: true, body: h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Damaged photos are kept exactly as they arrived. Files that weren’t imported were left alone.'), h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, list.map((x) => h('tr', {}, h('td', { style: 'overflow-wrap:anywhere' }, x.name), h('td', {}, x.result === 'damaged' ? 'Damaged, kept' : 'Not imported'), h('td', { class: 'muted' }, x.detail)))))) ) });
 }
 /** Explains the one thing missing from a fresh install: the 1,000 original photos. */
 export function archiveNotice(run) {
@@ -79,10 +52,10 @@ function hover(text) { return { onpointermove: (e) => { tip ||= document.body.ap
 export const hideTip = () => { if (tip) tip.hidden = true; };
 
 function columns(data, name) {
-  const W = 640, H = 220, L = 30, B = 26, T = 14, max = Math.max(1, ...data.map((d) => d.confirmed + d.probable)), step = Math.max(1, Math.ceil(max / 4)), top = Math.ceil(max / step) * step;
+  const small = innerWidth <= 760, W = small ? 340 : 640, H = small ? 190 : 220, L = 30, B = 26, T = 14, max = Math.max(1, ...data.map((d) => d.confirmed + d.probable)), step = Math.max(1, Math.ceil(max / 4)), top = Math.ceil(max / step) * step;
   const y = (v) => T + (H - T - B) * (1 - v / top), slot = (W - L) / data.length, w = Math.min(24, slot * .7), g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': name });
   for (let v = 0; v <= top; v += step) g.append(svg('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: 'var(--line)' }), svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, String(v)));
-  const every = Math.ceil(data.length / 8);
+  const every = Math.ceil(data.length / (small ? 5 : 8));
   data.forEach((d, i) => {
     const x = L + slot * i + (slot - w) / 2; let at = 0;
     const parts = ['confirmed', 'probable'].filter((k) => d[k]);
@@ -108,7 +81,8 @@ export async function activity(root, query) {
     const hours = Array.from({ length: 24 }, (_, i) => { const t = (x) => `${(x + 11) % 12 + 1} ${x % 24 < 12 ? 'AM' : 'PM'}`; return { name: `${t(i)} to ${t((i + 1) % 24)}`, short: t(i).replace(' ', '').toLowerCase(), confirmed: 0, probable: 0 }; });
     v.forEach((x) => { hours[+x.at.slice(11, 13)][x.state]++; });
     const covered = {}; r.coverage.forEach((c) => { covered[c.day] = (covered[c.day] || 0) + c.photos; });
-    const daily = [...new Set([...v.map((x) => x.at.slice(0, 10)), ...Object.keys(covered)])].sort().map((d) => ({ name: day(d), short: day(d, false), confirmed: v.filter((x) => x.state === 'confirmed' && x.at.startsWith(d)).length, probable: v.filter((x) => x.state === 'probable' && x.at.startsWith(d)).length, note: covered[d] ? `${plural(covered[d], 'photo')} imported` : 'Catalogued, photos not imported yet' }));
+    const years = new Set([...v.map((x) => x.at.slice(0, 4)), ...Object.keys(covered).map((d) => d.slice(0, 4))]).size;
+    const daily = [...new Set([...v.map((x) => x.at.slice(0, 10)), ...Object.keys(covered)])].sort().map((d) => ({ name: day(d), short: day(d, false) + (years > 1 ? ` ’${d.slice(2, 4)}` : ''), confirmed: v.filter((x) => x.state === 'confirmed' && x.at.startsWith(d)).length, probable: v.filter((x) => x.state === 'probable' && x.at.startsWith(d)).length, note: covered[d] ? `${plural(covered[d], 'photo')} imported` : 'Catalogued, photos not imported yet' }));
     const light = { colour: 'Daylight (colour)', infrared: 'Low light (infrared)', both: 'Both', unknown: 'lighting unknown' };
     fill(out, v.length ? [h('div', { class: 'stats' }, h('div', {}, h('b', {}, n('confirmed')), h('span', {}, 'confirmed visits')), h('div', {}, h('b', {}, n('probable')), h('span', {}, 'probable visits')), Object.entries(light).map(([k, t]) => { const c = v.filter((x) => x.light === k).length; return c ? h('div', {}, h('b', {}, c), h('span', {}, t)) : null; })),
       h('div', { class: 'two section' }, h('section', { class: 'stack' }, h('h2', {}, 'Time of day'), columns(hours, 'Visits by hour of day')), h('section', { class: 'stack' }, h('h2', {}, 'Visits on days with photos'), columns(daily.slice(-31), 'Visits by day'), daily.length > 31 && h('p', { class: 'small dim' }, 'Showing the latest 31 days with photos. Use the dates above for others.')))] : empty('No identified visits match those filters.'),
@@ -118,6 +92,7 @@ export async function activity(root, query) {
   fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Activity'), h('p', {}, `One visit is one buck at one camera, with gaps under ${app.settings.encounter_gap_minutes} minutes joined. A burst of photos counts once.`))),
     h('div', { class: 'filters' }, mapSelect(new Map([['', 'All bucks'], ...app.bucks.map((b) => [String(b.id), bname(b)])]), f.buck, set('buck'), 'Buck'), mapSelect(opts(app.cameras, 'All cameras'), '', set('camera'), 'Camera'), h('label', { class: 'row muted small' }, 'From', h('input', { type: 'date', onchange: set('from') })), h('label', { class: 'row muted small' }, 'To', h('input', { type: 'date', onchange: set('to') }))), out);
   await load();
+  onLive(out, load);
 }
 
 /* ---------- settings ---------- */
@@ -131,9 +106,9 @@ export async function settings(root) {
   fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Settings and backup'))),
     h('section', {}, h('div', { class: 'section', style: 'margin:0' }, h('header', {}, h('h2', {}, 'Backup'), h('p', {}, 'Each backup is one ZIP with every original photo and all your work, checked after it is written. Copy one to a USB drive to be safe, or restore it on another Surface.')),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: (e) => busy(e.target, 'Backing up…', async () => { const r = await api('backups', { body: {} }); toast(`Backup saved with ${plural(r.photos, 'photo')}.`); reload(); }) }, 'Back up now'), h('button', { onclick: () => file.click() }, 'Restore from a file'), file, h('button', { onclick: (e) => busy(e.target, 'Checking…', async () => { const r = await api('verify', { body: {} }); toast(r.problems.length ? `${plural(r.problems.length, 'original')} missing or changed: ${r.problems.slice(0, 3).map((p) => p.name).join(', ')}` : `All ${plural(r.checked, 'original')} intact.`, { bad: r.problems.length }); }) }, 'Check originals')),
-      b.backups.length ? h('div', { class: 'table-wrap', style: 'margin-top:14px' }, h('table', {}, h('tbody', {}, b.backups.slice(0, 12).map((x) => h('tr', {}, h('td', {}, when(x.at)), h('td', { class: 'muted' }, x.name), h('td', { class: 'r' }, size(x.bytes)), h('td', {}, h('div', { class: 'row' }, h('a', { class: 'btn tight', href: '/api/backups/' + x.name }, 'Save a copy'), h('button', { class: 'tight', onclick: () => restore(x.name, () => api(`backups/${x.name}/restore`, { body: {} })) }, 'Restore')))))))) : h('p', { class: 'muted', style: 'margin-top:14px' }, 'No backups yet.'),
+      b.backups.length ? h('div', { class: 'table-wrap', style: 'margin-top:14px' }, h('table', {}, h('tbody', {}, b.backups.slice(0, 12).map((x) => h('tr', {}, h('td', { class: 'nw' }, when(x.at)), h('td', { class: 'muted name' }, x.name), h('td', { class: 'r' }, size(x.bytes)), h('td', {}, h('div', { class: 'row' }, h('a', { class: 'btn tight', href: '/api/backups/' + x.name }, 'Save a copy'), h('button', { class: 'tight', onclick: () => restore(x.name, () => api(`backups/${x.name}/restore`, { body: {} })) }, 'Restore')))))))) : h('p', { class: 'muted', style: 'margin-top:14px' }, 'No backups yet.'),
       h('div', { class: 'row', style: 'margin-top:14px' }, h('span', { class: 'muted' }, 'Save backups to'), folder, h('button', { onclick: () => save({ backup_folder: folder.value }) }, 'Save folder')))),
-    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Cameras'), h('button', { onclick: addCamera }, 'Add camera')), h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Location', 'Camera ID', 'Photos', 'First to last', ''].map((t, i) => h('th', { class: i === 3 ? 'r' : '' }, t)))), h('tbody', {}, app.cameras.map((c) => h('tr', {}, h('td', {}, c.name), h('td', {}, c.location || '—'), h('td', { class: 'num muted' }, c.source_id || '—'), h('td', { class: 'r' }, c.photos.toLocaleString()), h('td', {}, c.first_ts ? `${day(c.first_ts)} – ${day(c.last_ts)}` : '—'), h('td', {}, h('button', { class: 'tight', onclick: () => editCamera(c) }, 'Edit')))))))),
+    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Cameras'), h('button', { onclick: addCamera }, 'Add camera')), h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Location', 'Camera ID', 'Photos', 'First to last', ''].map((t, i) => h('th', { class: i === 3 ? 'r' : '' }, t)))), h('tbody', {}, app.cameras.map((c) => h('tr', {}, h('td', { class: 'nw' }, c.name), h('td', {}, c.location || '—'), h('td', { class: 'num muted nw' }, c.source_id || '—'), h('td', { class: 'r' }, c.photos.toLocaleString()), h('td', { class: 'nw' }, c.first_ts ? `${day(c.first_ts)} – ${day(c.last_ts)}` : '—'), h('td', {}, h('button', { class: 'tight', onclick: () => editCamera(c) }, 'Edit')))))))),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Seasons and grouping')), h('div', { class: 'fields', style: 'max-width:560px' }, field('Season starts in', select('m', months, app.settings.season_start_month, (e) => save({ season_start_month: +e.target.value }))), field('Join photos within (minutes)', h('input', { type: 'number', min: 1, max: 240, value: app.settings.encounter_gap_minutes, onchange: (e) => save({ encounter_gap_minutes: +e.target.value }) }))), h('p', { class: 'small dim', style: 'margin-top:8px' }, 'With July, January 2025 belongs to the 2024–25 season. Exact dates never change.')),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Finding bucks'), h('a', { href: '#/review/learning' }, 'How well suggestions are doing')), scanPanel(), h('div', { style: 'max-width:560px;margin-top:12px' }, field('How careful to be', select('sensitivity', { cautious: 'Cautious: keep anything that could be a buck (recommended)', balanced: 'Balanced: fewer photos to check, may miss a few bucks', likely: 'Strict: only clear antlers' }, app.settings.sensitivity, (e) => save({ sensitivity: e.target.value })))), h('p', { class: 'small dim', style: 'margin-top:8px' }, 'This changes which list a photo appears in. Every photo stays in All photos whatever you choose, and your own answers are kept.')),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Export')), h('div', { class: 'row' }, h('a', { class: 'btn', href: '/api/export/sightings.csv' }, 'Sightings for Excel (CSV)'), h('a', { class: 'btn', href: '/api/export/data.json' }, 'All data (JSON)'))),

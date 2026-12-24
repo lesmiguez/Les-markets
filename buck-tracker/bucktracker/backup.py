@@ -38,7 +38,7 @@ def snapshot(store, target):
 
 def create(store, label="backup"):
     """Write one self-contained ZIP: database, every original photo, and checksums."""
-    with store.maintenance:
+    with store.exclusive():
         with store.connect() as con:
             out = folder(store, con)
             assets = rows(con, "SELECT sha256, rel_path, original_name FROM assets")
@@ -115,7 +115,10 @@ def digest(z, entry):
 
 def restore(store, path):
     """Check everything first, take a safety backup, then swap the database contents in place."""
-    with store.maintenance:
+    with store.connect() as con:
+        if one(con, "SELECT id FROM imports WHERE status IN ('queued','running')"):
+            raise UserError("Nothing was changed. Photos are still being imported. Let that finish, or remove it from the queue, then restore.")
+    with store.exclusive():
         problems = verify(path)
         if problems:
             raise UserError("Nothing was changed. " + problems[0] + ".")
@@ -152,7 +155,7 @@ def restore(store, path):
                         live.execute("PRAGMA wal_checkpoint(TRUNCATE)")
                         src.backup(live)
                         live.execute("UPDATE settings SET value=? WHERE key='backup_folder'", (keep,))
-                        live.execute("UPDATE imports SET status='failed', message='Interrupted by a restore' WHERE status='running'")
+                        live.execute("UPDATE imports SET status='failed', sources='', message='This import was unfinished when the backup was made. Import the file again to finish it.' WHERE status IN ('queued','running')")
                     finally:
                         live.close()
                 finally:
@@ -216,4 +219,5 @@ def export_json(con):
         for r in data[t]:
             r.pop("signature", None)
             r.pop("look", None)
+            r.pop("sources", None)
     return json.dumps(data, indent=1)

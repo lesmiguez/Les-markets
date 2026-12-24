@@ -34,7 +34,9 @@ If Windows shows "Windows protected your PC", choose **More info**, then **Run a
 
 ## Later exports
 
-Drop any REVEAL ZIP, folder or photos on **Import**. Photos you already have are skipped, and only new ones are sorted. Cameras are recognised from the file name, and a new camera gets its own entry that you can rename.
+Drop any REVEAL ZIP, folder or photos on **Import**. Photos you already have are skipped, and only new ones are sorted. 
+
+Add as many ZIPs as you like at once, even while photos are being sorted. Each ZIP is its own line in the import queue, with its own progress. If the app or computer stops part way, the queue carries on from the same place next time. A failed import keeps its files and offers **Continue**. The same ZIP twice is recognised and adds nothing. Cameras are recognised from the file name, and a new camera gets its own entry that you can rename.
 
 While identifying: `1`–`3` pick a profile, `Y` yes, `P` probably, `N` not him, `B` new buck, `U` can't tell, `X` not a buck, arrows move. Any answer can be undone.
 

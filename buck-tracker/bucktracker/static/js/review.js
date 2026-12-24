@@ -3,6 +3,7 @@ import { h, fill, api, edit, toast, when, time, plural, empty, mapSelect, opts, 
 import { photo, openViewer, tagPhotos, pane, views } from './photo.js';
 import { encCard, byDay } from './encounters.js';
 import { identify, check, downloads, learning } from './identify.js';
+import { onLive } from './live.js';
 import { app, reload, refreshState } from './main.js';
 
 const QUEUES = { tray_buck: 'Buck', tray_possible: 'Possible buck', tray_deer: 'No buck seen', tray_other: 'Other animals', tray_empty: 'Nothing seen', tray_unsorted: 'Not sorted yet', new: 'Never screened', prior: 'Screened before, no label', evidence: 'Evidence to check', buck: 'Labelled buck', unidentified: 'Unidentified bucks', unclear: 'Unclear', damaged: 'Damaged files', undated: 'No date', all: 'All photos' };
@@ -10,12 +11,17 @@ let teardown = null;
 
 export async function review(root, tab, query = {}) {
   teardown?.();
-  const q = app.queues, n = app.sightings, sorted = q.tray_buck + q.tray_possible + q.tray_deer + q.tray_other + q.tray_empty > 0;
+  let q = app.queues, n = app.sightings;
+  const sorted = q.tray_buck + q.tray_possible + q.tray_deer + q.tray_other + q.tray_empty > 0;
   tab ||= n.identify || sorted ? 'bucks' : 'photos';
-  const tabs = { bucks: ['Identify bucks', n.identify], check: ['Quick check', n.check], matches: ['Possible matches', app.proposals], versions: ['Same photo?', app.versions], downloads: ['Get full resolution'], photos: ['All photos'], ...(sorted ? {} : { unassigned: ['Unassigned', app.unassigned] }) };
+  if (tab === 'bucks' && query.status === 'unsure') tab = 'unsure';
+  const tabs = () => ({ bucks: ['Identify bucks', n.identify], ...(n.unsure || tab === 'unsure' ? { unsure: ['Couldn’t tell', n.unsure] } : {}), check: ['Quick check', n.check], matches: ['Possible matches', app.proposals], versions: ['Same photo?', app.versions], downloads: ['Get full resolution'], photos: ['All photos'], ...(sorted ? {} : { unassigned: ['Unassigned', app.unassigned] }) });
+  const chips = h('div', { class: 'chips' }), count = () => { n = app.sightings; const x = chips.scrollLeft; fill(chips, Object.entries(tabs()).map(([k, [t, c]]) => h('button', { 'aria-pressed': k === tab, onclick: () => { location.hash = '#/review/' + k; } }, t, c ? h('span', { class: 'count' }, c.toLocaleString()) : null))); chips.scrollLeft = x; };
+  count(); onLive(chips, count);
   const body = h('div');
-  fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Review'), h('p', {}, 'Nothing is deleted or named without you.')), h('div', { class: 'chips' }, Object.entries(tabs).map(([k, [t, c]]) => h('button', { 'aria-pressed': k === tab, onclick: () => { location.hash = '#/review/' + k; } }, t, c ? h('span', { class: 'count' }, c.toLocaleString()) : null)))), body);
-  if (tab === 'bucks') return identify(body, query);
+  fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Review'), h('p', {}, 'Nothing is deleted or named without you.')), chips), body);
+  chips.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  if (tab === 'bucks' || tab === 'unsure') return identify(body, { ...query, status: tab === 'unsure' ? 'unsure' : 'open', count });
   if (tab === 'check') return check(body);
   if (tab === 'downloads') return downloads(body);
   if (tab === 'learning') return learning(body);
@@ -38,6 +44,7 @@ function change(p) {
 
 async function grid(root, queue) {
   const f = { queue, sort: 'time' }, tiles = h('div', { class: 'tiles' }), more = h('div', { style: 'height:1px' }), total = h('span', { class: 'muted' });
+  onLive(tiles, () => { [...chips.children].forEach((c) => { c.querySelector('.count').textContent = (app.queues[c.dataset.q] || 0).toLocaleString(); }); });
   let items = [], sel = new Set(), focus = 0, count = 0, loading = false, stamp = 0, anchor = 0;
   const chips = h('div', { class: 'chips' }, Object.entries(QUEUES).filter(([k]) => !(k === 'prior' || k === 'evidence' || k === 'new') || !app.queues.tray_buck).filter(([k]) => app.queues[k] || k === queue || k === 'all').map(([k, t]) => h('button', { 'aria-pressed': k === queue, 'data-q': k, onclick: () => { f.queue = k; [...chips.children].forEach((c) => c.setAttribute('aria-pressed', c.dataset.q === k)); start(); } }, t, h('span', { class: 'count' }, (app.queues[k] || 0).toLocaleString()))));
   const selected = h('span', { class: 'num' }), clear = h('button', { class: 'tight quiet', onclick: () => { sel.clear(); paint(); } }, 'Clear');

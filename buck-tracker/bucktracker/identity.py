@@ -6,6 +6,7 @@ after they have proved themselves on this person's own confirmed sightings, test
 from . import vision
 from .core import ACTIVE, active_buck, assign_track, buck_label, deer_tags, human_gap, marks, month, photos, set_link, tidy_link, track_animals, verdict
 from .db import Op, UserError, get, minutes_between, now, rows, season_label, season_of
+from .db import track_id as next_track
 
 np = vision.np
 # Weight of: head match, body match, rack-size difference, different season, constant. Starting point before any decisions.
@@ -318,7 +319,7 @@ def separate(con, track_id, animal_ids):
         raise UserError("This deer is already identified. Undo that first, then separate the photos.")
     best = lambda items: max(items, key=lambda a: a["quality"])["id"]  # noqa: E731
     with Op(con, "split", "Separated two deer in one visit", encounter_id=t["encounter_id"]) as op:
-        new = op.insert("tracks", camera_id=t["camera_id"], encounter_id=t["encounter_id"], start_ts=out[0]["ts"], end_ts=out[-1]["ts"], tier=t["tier"], best_id=best(out), fixed=1)
+        new = op.insert("tracks", id=next_track(con), camera_id=t["camera_id"], encounter_id=t["encounter_id"], start_ts=out[0]["ts"], end_ts=out[-1]["ts"], tier=t["tier"], best_id=best(out), fixed=1)
         for a in out:
             con.execute("UPDATE animals SET track_id=? WHERE id=?", (new, a["id"]))
             op.changes.append({"table": "animals", "id": a["id"], "before": {"track_id": track_id}, "after": {"track_id": new}})

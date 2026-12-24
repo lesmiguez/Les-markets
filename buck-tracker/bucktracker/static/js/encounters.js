@@ -2,13 +2,15 @@
 import { h, fill, api, edit, ask, toast, day, weekday, time, when, span, bname, btag, state, dot, plural, empty, mapSelect, opts, field, LEVEL, STATE } from './lib.js';
 import { photo, closeup, openViewer, pickBuck, tagPhotos, pane } from './photo.js';
 import { historyList } from './bucks.js';
+import { onLive } from './live.js';
 import { app, reload } from './main.js';
 
 const ORIGIN = { auto: 'Grouped automatically', prior_window: 'Review window', historical: 'Historical photos', human: 'Grouped by you', tagged: 'From your tags' };
 
-export function encCard(e) {
+export const datedCard = (e) => encCard(e, true);
+export function encCard(e, dated) {
   const names = e.bucks.filter((b) => b.state !== 'rejected');
-  return h('a', { class: 'enc', href: '#/encounters/' + e.id }, photo(e.cover), h('div', { class: 'body' }, h('div', { class: 't' }, span(e.start_ts, e.end_ts)),
+  return h('a', { class: 'enc', href: '#/encounters/' + e.id }, photo(e.cover), h('div', { class: 'body' }, h('div', { class: 't' }, dated === true ? `${day(e.start_ts)}, ` : '', span(e.start_ts, e.end_ts)),
     h('div', { class: 'row' }, state(e.state), names.map(btag)), h('p', { class: 'small dim' }, `${e.camera} · ${plural(e.frames, 'photo')} · ${e.origin === 'prior_window' ? `window ${e.code.slice(2)}` : e.code}`), e.notes && h('p', { class: 'small muted clamp' }, e.notes)));
 }
 export function byDay(items, card, key = (e) => e.start_ts) {
@@ -41,6 +43,7 @@ export async function timeline(root) {
   fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Timeline'), h('p', {}, 'Encounters by day. The earlier screening’s review windows mark where to look, not how long a deer stayed.')), h('div', { class: 'seg' }, tab('encounters', 'Encounters'), tab('bursts', 'Not grouped yet'))),
     h('div', { class: 'filters' }, mapSelect(opts(app.cameras, 'All cameras'), '', set('camera'), 'Camera'), extra), out);
   await load();
+  onLive(out, () => { if (scrollY < 200) return load(); });
 }
 function burst(g) {
   const open = async () => { const list = await Promise.all(g.ids.slice(0, 200).map((id) => ({ id }))); openViewer(list, 0, reload); };

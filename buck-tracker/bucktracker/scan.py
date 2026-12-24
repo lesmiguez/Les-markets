@@ -11,7 +11,7 @@ from collections import deque
 
 from . import imaging, vision
 from .core import HAS_FILE, deer_tags, make_encounter
-from .db import Op, insert, minutes_between, now, one, rows, setting, shift, transaction
+from .db import Op, insert, minutes_between, now, one, rows, setting, shift, track_id, transaction
 
 KEYS = ("x", "y", "w", "h", "hx", "hy", "hw", "hh", "det", "kind", "buck", "size", "quality", "look")
 BEST_FILE = """(SELECT a.id FROM assets a JOIN captures v ON v.id=a.capture_id WHERE (v.id=c.id OR v.version_of=c.id) AND a.decode_status<>'unreadable'
@@ -73,6 +73,10 @@ class Scanner:
             engine = vision.Engine(self.folder)
             while not self.stop:
                 began = time.perf_counter()
+                if self.store.waiting:  # an import or a backup goes first
+                    self.state = "waiting"
+                    time.sleep(0.05)
+                    continue
                 if not self.store.maintenance.acquire(blocking=False):
                     self.state = "waiting"  # an import or a backup is using the photo store
                     self.store.maintenance.acquire()
@@ -255,7 +259,7 @@ def make_tracks(con, weights, camera, animals, tags, gap):
                 con.execute("UPDATE encounters SET start_ts=MIN(start_ts,?), end_ts=MAX(end_ts,?) WHERE id=?",
                             (min(a["ts"] for a in caps.values()), max(a["ts"] for a in caps.values()), enc))
         for t in found:
-            track = insert(con, "tracks", camera_id=camera, encounter_id=enc, start_ts=t[0]["ts"], end_ts=t[-1]["ts"], tier="buck" if t in likely else "possible",
+            track = insert(con, "tracks", id=track_id(con), camera_id=camera, encounter_id=enc, start_ts=t[0]["ts"], end_ts=t[-1]["ts"], tier="buck" if t in likely else "possible",
                            best_id=max(t, key=lambda a: a["quality"])["id"])
             con.executemany("UPDATE animals SET track_id=? WHERE id=?", [(track, a["id"]) for a in t])
 

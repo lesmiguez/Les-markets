@@ -1,12 +1,17 @@
 """Bulk import: ZIPs, folders and single files. Idempotent by SHA-256; sources are only ever read."""
+import errno
 import hashlib
+import json
 import os
 import re
+import shutil
 import stat
 import threading
+import time
 import traceback
 import zipfile
 import zlib
+from collections import Counter
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
@@ -198,33 +203,124 @@ def write_original(store, rel, data):
     os.replace(tmp, path)
 
 
-def start(store, con, label, sources, camera_id=None):
-    """Create the import record. `sources` is a list of (path, display name)."""
+class Stopped(Exception):
+    """A person removed this import from the queue while it was running."""
+
+
+def folder_for(store, sources):
+    """The app's own copy of uploaded files, or None when the source is the person's own folder or ZIP."""
+    first = sources[0][0] if sources else ""
+    return store.root / "inbox" / first.split("/")[1] if first.startswith("inbox/job-") else None
+
+
+def add(store, con, label, sources, camera_id=None):
+    """Put one import in the queue. `sources` is a list of (path, display name). Refuses a bad ZIP straight away."""
     total = sum(check_source(con, p, d) for p, d in sources)
     if not total:
         raise UserError("No files were found in that selection.")
-    return insert(con, "imports", source_name=label, camera_id=camera_id, status="running", started_at=now(), total=total)
+    kept = [[Path(p).relative_to(store.root).as_posix() if store.root in Path(p).parents else str(p), d] for p, d in sources]
+    return insert(con, "imports", source_name=label, camera_id=camera_id, status="queued", started_at=now(), total=total, sources=json.dumps(kept))
 
 
-def run(store, import_id, sources, camera_id=None, cleanup=None):
-    counts = dict(processed=0, imported=0, duplicate=0, damaged=0, rejected=0, catalogue_matched=0)
-    dates = []
+def retry(store, con, pk):
+    """Queue a stopped import again. Files that could not be read get another chance; finished ones are not repeated."""
+    job = one(con, "SELECT * FROM imports WHERE id=?", pk)
+    if not job or job["status"] != "failed" or not job["sources"]:
+        raise UserError("That import can't be continued. Add the file again; photos you already have will be skipped.")
+    again = con.execute("DELETE FROM import_items WHERE import_id=? AND result='rejected' AND detail LIKE 'could not be read%'", (pk,)).rowcount
+    con.execute("UPDATE imports SET status='queued', message='', completed_at=NULL, attempts=0, processed=processed-?, rejected=rejected-? WHERE id=?", (again, again, pk))
+
+
+def remove(store, con, pk):
+    """Take an import out of the queue. Photos it already brought in stay."""
+    job = one(con, "SELECT * FROM imports WHERE id=?", pk)
+    if not job or job["status"] not in ("queued", "running", "failed"):
+        raise UserError("That import has already finished.")
+    con.execute("UPDATE imports SET status='cancelled', completed_at=?, message='Removed from the queue.', sources='' WHERE id=?", (now(), pk))
+    box = folder_for(store, json.loads(job["sources"] or "[]"))
+    if box and job["status"] != "running":  # a running import tidies up after itself
+        shutil.rmtree(box, ignore_errors=True)
+
+
+class Queue:
+    """Runs imports one after another. The queue lives in the database, so it survives closing the app."""
+
+    def __init__(self, store, done):
+        self.store, self.done, self.lock, self.live = store, done, threading.Lock(), False
+
+    def recover(self):
+        """After a restart: continue unfinished imports and clear out files nobody is waiting for."""
+        with self.store.write() as con:
+            for job in rows(con, "SELECT * FROM imports WHERE status='running'"):
+                if job["sources"] and job["attempts"] < 3:
+                    con.execute("UPDATE imports SET status='queued' WHERE id=?", (job["id"],))
+                else:
+                    con.execute("UPDATE imports SET status='failed', completed_at=?, message=? WHERE id=?", (now(), "The app closed three times at the same point in this import." if job["sources"]
+                                else "The app closed during this import. Add the file again; photos you already have will be skipped.", job["id"]))
+            used = {folder_for(self.store, json.loads(r["sources"])) for r in rows(con, "SELECT sources FROM imports WHERE sources<>''")}
+        for box in (self.store.root / "inbox").iterdir():
+            old = time.time() - box.stat().st_mtime > 7 * 86400
+            if box.is_dir() and box not in used and (box.name.startswith("job-") or old):
+                shutil.rmtree(box, ignore_errors=True)
+
+    def start(self):
+        with self.lock:
+            if not self.live:
+                self.live = True
+                threading.Thread(target=self.work, daemon=True).start()
+
+    def work(self):
+        while True:
+            try:
+                with self.lock, self.store.write() as con:  # the lock closes the gap between "nothing left" and stopping
+                    job = one(con, "SELECT * FROM imports WHERE status='queued' ORDER BY id LIMIT 1")
+                    if not job:
+                        self.live = False
+                        break
+                    con.execute("UPDATE imports SET status='running', attempts=attempts+1 WHERE id=?", (job["id"],))
+                run(self.store, job)
+            except Exception:  # for example, the database was busy: the job is still queued, so try again shortly
+                traceback.print_exc()
+                time.sleep(2)
+                with self.store.write() as con:
+                    con.execute("UPDATE imports SET status=CASE WHEN attempts<3 THEN 'queued' ELSE 'failed' END, message='Something kept interrupting this import. Choose Continue to try again.' WHERE status='running'")
+        self.done()
+
+
+def run(store, job):
+    import_id, camera_id = job["id"], job["camera_id"]
+    named = json.loads(job["sources"])
+    box = folder_for(store, named)
+    sources = [(store.root / p if p.startswith("inbox/job-") else Path(p), d) for p, d in named]
+    counts = {k: job[k] for k in ("processed", "imported", "duplicate", "damaged", "rejected", "catalogue_matched")}
+    dates = [d for d in (job["date_min"], job["date_max"]) if d]
 
     def save(con, **extra):
         values = {**counts, "date_min": min(dates, default=None), "date_max": max(dates, default=None), **extra}
         con.execute(f"UPDATE imports SET {','.join(k + '=?' for k in values)} WHERE id=?", [*values.values(), import_id])
 
+    finished = False
     try:
-        with store.maintenance, store.connect() as con:
-            zips = [p for p, d in sources if Path(p).is_file() and (d or str(p)).lower().endswith(".zip")]
+        with store.exclusive(), store.connect() as con:
+            for p, d in sources:
+                check_source(con, p, d)
+            note, zips = "", [p for p, d in sources if p.is_file() and (d or str(p)).lower().endswith(".zip")]
             if len(sources) == 1 and zips:
-                con.execute("UPDATE imports SET source_sha256=? WHERE id=?", (file_sha(zips[0]), import_id))
+                sha = file_sha(zips[0])
+                con.execute("UPDATE imports SET source_sha256=? WHERE id=?", (sha, import_id))
+                twin = one(con, "SELECT started_at FROM imports WHERE source_sha256=? AND id<>? AND status='complete' ORDER BY id LIMIT 1", sha, import_id)
+                if twin:
+                    note = f"You already imported this same file on {datetime.fromisoformat(twin['started_at']):%b %d, %Y}."
+            # After an interruption, everything already recorded for this import is passed over.
+            before = Counter(r["name"] for r in rows(con, "SELECT name FROM import_items WHERE import_id=?", import_id))
             pending = []
 
             def flush():
                 if not pending:
                     return
                 with transaction(con):
+                    if one(con, "SELECT status FROM imports WHERE id=?", import_id)["status"] != "running":
+                        raise Stopped
                     for name, reader, reason in pending:
                         asset = sha = None
                         if reason:
@@ -233,6 +329,8 @@ def run(store, import_id, sources, camera_id=None, cleanup=None):
                             try:
                                 data = reader()
                             except (zipfile.BadZipFile, UserError, NotImplementedError, RuntimeError, EOFError, zlib.error, OSError) as e:
+                                if isinstance(e, OSError) and not all(p.exists() for p, _ in sources):
+                                    raise UserError("The drive or folder holding these photos was disconnected") from None
                                 result, detail = "rejected", f"could not be read: {str(e)[:150]}"
                             else:
                                 sha = hashlib.sha256(data).hexdigest()
@@ -243,12 +341,15 @@ def run(store, import_id, sources, camera_id=None, cleanup=None):
                         counts[result] += 1
                         counts["processed"] += 1
                         insert(con, "import_items", import_id=import_id, name=name, sha256=sha, result=result, detail=detail, asset_id=asset)
-                    save(con)
+                    save(con, attempts=0)
                 pending.clear()
+                store.step_aside()
 
             for path, display in sources:
                 for item in scan(path, display):
-                    if item:
+                    if item and before[item[0]]:
+                        before[item[0]] -= 1
+                    elif item:
                         pending.append(item)
                     if not item or len(pending) >= 20:
                         flush()
@@ -256,14 +357,24 @@ def run(store, import_id, sources, camera_id=None, cleanup=None):
             from .identity import arrived
             from .screening import score_new
             with transaction(con):
+                if one(con, "SELECT status FROM imports WHERE id=?", import_id)["status"] != "running":
+                    raise Stopped
                 score_new(con)
                 arrived(con)
-                save(con, status="complete", completed_at=now())
+                save(con, status="complete", completed_at=now(), message=note, sources="", total=counts["processed"])
+        finished = True
+    except Stopped:
+        finished = True
     except Exception as e:
-        traceback.print_exc()
+        if not isinstance(e, UserError):
+            traceback.print_exc()
+        why = "this computer is out of free space" if isinstance(e, OSError) and e.errno == errno.ENOSPC else str(e).rstrip(".")
         with store.write() as con:
-            save(con, status="failed", completed_at=now(),
-                 message=f"Import stopped: {e}. Photos already processed are safe; run the same import again to continue.")
-    finally:
-        if cleanup:
-            cleanup()
+            job = one(con, "SELECT * FROM imports WHERE id=?", import_id)  # what was really saved, not what was in progress
+            if job["status"] == "running":
+                con.execute("UPDATE imports SET status='failed', completed_at=?, message=? WHERE id=?",
+                            (now(), f"Stopped: {why}. The {job['processed']:,} files already done are safe. Choose Continue to pick up from there.", import_id))
+            else:
+                finished = True
+    if finished and box:
+        shutil.rmtree(box, ignore_errors=True)

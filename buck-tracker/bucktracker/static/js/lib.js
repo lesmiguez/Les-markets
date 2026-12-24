@@ -26,7 +26,7 @@ export async function api(path, { method, body, raw } = {}) {
   try {
     r = await fetch('/api/' + path, { method: method || (body || raw ? 'POST' : 'GET'), body: raw || (body ? JSON.stringify(body) : undefined),
       headers: { 'X-Buck-Tracker': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) } });
-  } catch { throw new Error('Buck Tracker isn’t responding. Check that its window is still open, then try again.'); }
+  } catch { throw Object.assign(new Error('Buck Tracker isn’t responding. Check that its window is still open, then try again.'), { offline: true }); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'That didn’t work. Please try again.');
   return data;

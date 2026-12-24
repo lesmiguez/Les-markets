@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -134,10 +135,15 @@ MIGRATIONS = [
     ALTER TABLE match_proposals ADD COLUMN captures TEXT;
     ALTER TABLE match_proposals ADD COLUMN pairs TEXT;
     """,
+    # Import queue: where each waiting job's files are, and how often it was started without getting anywhere.
+    """
+    ALTER TABLE imports ADD COLUMN sources TEXT NOT NULL DEFAULT '';
+    ALTER TABLE imports ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 DEFAULTS = {"season_start_month": "7", "encounter_gap_minutes": "15", "next_buck_number": "1", "next_encounter_number": "1",
-            "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0"}
+            "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0", "next_track": "1"}
 
 
 class UserError(Exception):
@@ -156,7 +162,8 @@ class Store:
         for d in ("originals", "cache/thumbs", "backups", "tmp"):
             (self.root / d).mkdir(parents=True, exist_ok=True)
         self.path = self.root / "bucktracker.sqlite3"
-        self.maintenance = threading.RLock()  # serialises import, backup and restore
+        self.maintenance = threading.RLock()  # serialises import, backup, restore and sorting
+        self.waiting, self.writers, self.counter = 0, 0, threading.Lock()
         with self.connect() as con:
             migrate(con)
 
@@ -177,9 +184,36 @@ class Store:
             con.close()
 
     @contextmanager
+    def exclusive(self):
+        """Take the photo store for an import or backup. Sorting sees `waiting` and steps aside after its current photo."""
+        with self.counter:
+            self.waiting += 1
+        try:
+            self.maintenance.acquire()
+        finally:
+            with self.counter:
+                self.waiting -= 1
+        try:
+            yield
+        finally:
+            self.maintenance.release()
+
+    @contextmanager
     def write(self):
-        with self.connect() as con, transaction(con):
-            yield con
+        with self.counter:
+            self.writers += 1
+        try:
+            with self.connect() as con, transaction(con):
+                yield con
+        finally:
+            with self.counter:
+                self.writers -= 1
+
+    def step_aside(self):
+        """Called by long jobs between batches: let a person's decision be saved first."""
+        end = time.monotonic() + 5
+        while self.writers and time.monotonic() < end:
+            time.sleep(0.02)
 
 
 @contextmanager
@@ -316,3 +350,10 @@ def minutes_between(a, b):
 
 def shift(ts, seconds):
     return (datetime.fromisoformat(ts) + timedelta(seconds=seconds)).isoformat()
+
+
+def track_id(con):
+    """A sighting number that has never been used, so an answer given on an old screen can't land on a different deer."""
+    n = max(int(setting(con, "next_track")), (con.execute("SELECT MAX(id) FROM tracks").fetchone()[0] or 0) + 1)
+    con.execute("UPDATE settings SET value=? WHERE key='next_track'", (str(n + 1),))
+    return n

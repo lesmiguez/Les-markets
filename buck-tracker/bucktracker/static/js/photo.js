@@ -20,6 +20,7 @@ export function closeup(p, kind = 'body', onclick) {
 }
 /** A 4:3 view around the deer or his head, as shares of the photo, kept inside the picture where possible. */
 function frame(f, kind, p) {
+  if (kind === 'head' && f.hw) { const up = Math.min(f.hy, f.hh * .3); f = { ...f, hy: f.hy - up, hh: f.hh + up }; } // tall tines reach above the measured head
   const r = (p.asset.width || 4) / (p.asset.height || 3), head = kind === 'head' && f.hw, pad = head ? 1.15 : 1.25;
   const cx = head ? f.hx + f.hw / 2 : f.x + f.w / 2, cy = head ? f.hy + f.hh / 2 : f.y + f.h / 2;
   let h_ = Math.max(head ? f.hh : f.h, (head ? f.hw : f.w) * r * 3 / 4) * pad; h_ = Math.min(1, h_);

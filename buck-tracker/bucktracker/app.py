@@ -1,5 +1,9 @@
 """Local web server: JSON API plus the static interface. Listens on this computer only."""
+import errno
+import hashlib
+import json
 import os
+import re
 import shutil
 import threading
 import uuid
@@ -24,8 +28,8 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
 
     shutil.rmtree(store.root / "tmp", ignore_errors=True)
     (store.root / "tmp").mkdir(exist_ok=True)
+    (store.root / "inbox").mkdir(exist_ok=True)  # uploads waiting their turn; kept when the app closes
     with store.write() as con:
-        con.execute("UPDATE imports SET status='failed', completed_at=?, message='The app closed during this import. Run it again to continue where it stopped.' WHERE status='running'", (now(),))
         if seed.available(app_dir) and not seed.loaded(con) and not one(con, "SELECT id FROM captures LIMIT 1"):
             app.seed_problems = seed.load(store, con, app_dir)
         seed.load_pending(con, app_dir)
@@ -33,6 +37,10 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
     judge = identity.Judge()
     if auto_scan:
         scanner.start()  # carries on from the last finished photo
+
+    queue = app.queue = importer.Queue(store, scanner.start if auto_scan else lambda: None)
+    queue.recover()
+    queue.start()
 
     # ---------- safety ----------
 
@@ -424,53 +432,78 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
         path = app_dir / "source" / "tactacam-reveal-export.zip"
         return path if s["present"] < s["expected"] and path.exists() else None
 
-    staging = {}
+    uploads = threading.Lock()
 
-    def launch(label, sources, camera, cleanup=None):
+    def inbox(token):
+        path = store.root / "inbox" / token
+        if not re.fullmatch(r"[0-9a-f]{32}", token) or not path.is_dir():
+            raise UserError("That upload has expired. Start again.")
+        return path
+
+    def launch(label, sources, camera):
         with store.write() as con:
-            if one(con, "SELECT id FROM imports WHERE status='running'"):
-                raise UserError("Another import is still running. Wait for it to finish.")
             if camera:
                 get(con, "cameras", camera)
-            pk = importer.start(store, con, label, sources, camera)
-
-        def work():
-            importer.run(store, pk, sources, camera, cleanup)
-            if auto_scan:
-                scanner.start()
-        threading.Thread(target=work, daemon=True).start()
+            pk = importer.add(store, con, label, sources, camera)
+        queue.start()
         return jsonify(ok=True, id=pk)
 
     @app.post("/api/import/begin")
     def begin():
-        token = uuid.uuid4().hex
-        (store.root / "tmp" / token).mkdir()
-        staging[token] = []
-        return jsonify(token=token)
+        """Open an upload. The same key finds an earlier unfinished upload, so it can carry on part way."""
+        key = str((request.get_json(silent=True) or {}).get("key") or "")
+        token = hashlib.md5(key.encode()).hexdigest() if key else uuid.uuid4().hex
+        path = store.root / "inbox" / token
+        path.mkdir(exist_ok=True)
+        os.utime(path)
+        return jsonify(token=token, have=sum(f.stat().st_size for f in path.glob("*.zip")) if key else 0)
 
     @app.post("/api/import/<token>/file")
     def receive(token):
-        if token not in staging:
-            raise UserError("That upload has expired. Start again.")
-        name = request.args.get("name", "photo.jpg")[:300]
-        path = store.root / "tmp" / token / f"{len(staging[token]):06d}{'.zip' if name.lower().endswith('.zip') else '.bin'}"
-        with open(path, "wb") as f:
-            shutil.copyfileobj(request.stream, f, 1 << 20)
-        staging[token].append((path, name))
-        return jsonify(ok=True)
+        """Add a file, or the next piece of one when `index` and `offset` are given. Answers with how much has arrived."""
+        name, index, offset = request.args.get("name", "photo.jpg")[:300], number("index"), number("offset") or 0
+        try:
+            with uploads:
+                folder = inbox(token)
+                n = index if index is not None else len(list(folder.glob("*.name")))
+                path = folder / f"{n:06d}{'.zip' if name.lower().endswith('.zip') else '.bin'}"
+                have = path.stat().st_size if path.exists() else 0
+                if offset != have:
+                    return jsonify(have=have)
+                try:
+                    with open(path, "ab") as f:
+                        shutil.copyfileobj(request.stream, f, 1 << 20)
+                except OSError:
+                    os.truncate(path, have)  # keep only whole pieces
+                    raise
+                (folder / f"{n:06d}.name").write_text(name, "utf-8")
+                return jsonify(ok=True, have=path.stat().st_size)
+        except OSError as e:
+            if e.errno == errno.ENOSPC:
+                raise UserError("This computer is out of free space, so the upload stopped. Nothing was lost.") from None
+            raise
 
     @app.post("/api/import/<token>/run")
     def run_upload(token):
-        sources = staging.pop(token, None)
-        clean = lambda: shutil.rmtree(store.root / "tmp" / token, ignore_errors=True)  # noqa: E731
-        if not sources:
-            clean()
-            raise UserError("No files were received.")
-        label = sources[0][1] if len(sources) == 1 else f"{len(sources)} files"
+        d = request.get_json(silent=True) or {}
+        with uploads:
+            folder = inbox(token)
+            files = [(p, p.with_suffix(".name").read_text("utf-8")) for p in sorted(folder.iterdir()) if p.suffix != ".name"]
+            if not files:
+                shutil.rmtree(folder, ignore_errors=True)
+                raise UserError("No files were received.")
+            if "bytes" in d and int(d["bytes"]) != sum(p.stat().st_size for p, _ in files):
+                raise UserError("The upload didn't arrive complete. Add it again to continue where it stopped.")
+            job = folder.with_name(f"job-{uuid.uuid4().hex}")
+            folder.rename(job)
+        label = files[0][1] if len(files) == 1 else f"{len(files)} files"
         try:
-            return launch(label, sources, body().get("camera_id"), clean)
-        except BaseException:
-            clean()
+            return launch(label, [(job / p.name, name) for p, name in files], d.get("camera_id"))
+        except BaseException as e:
+            shutil.rmtree(job, ignore_errors=True)
+            if isinstance(e, UserError):  # leave a visible trace, so a refused file is never simply missing
+                with store.write() as con:
+                    insert(con, "imports", source_name=label, status="failed", started_at=now(), completed_at=now(), message=str(e))
             raise
 
     @app.post("/api/import/path")
@@ -481,7 +514,30 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
             raise UserError("Paste the full path, for example C:\\Users\\You\\Downloads\\export.zip")
         if store.root == path.resolve() or store.root in path.resolve().parents:
             raise UserError("That folder is the tracker's own storage. Choose the original export instead.")
+        with store.connect() as con:
+            for r in rows(con, "SELECT id, sources FROM imports WHERE status IN ('queued','running')"):
+                if json.loads(r["sources"])[0][0] == str(path):
+                    return jsonify(ok=True, id=r["id"])  # pressed twice: it is already in the queue
         return launch(path.name, [(path, None)], d.get("camera_id"))
+
+    @app.post("/api/imports/<int:pk>/<action>")
+    def manage_import(pk, action):
+        if action not in ("retry", "remove"):
+            raise UserError("Unknown action.")
+        with store.write() as con:
+            getattr(importer, action)(store, con, pk)
+        queue.start()
+        return jsonify(ok=True)
+
+    @app.get("/api/progress")
+    def progress():
+        """Everything a page needs to stay current, cheap enough to ask for every second or two."""
+        with store.connect() as con:
+            jobs = rows(con, """SELECT id, source_name, status, total, processed, imported, duplicate, damaged, rejected, message, sources<>'' can_retry FROM imports
+                                WHERE status IN ('queued','running') OR (status='failed' AND sources<>'') ORDER BY id""")
+            stamp = con.execute("""SELECT (SELECT COUNT(*) FROM assets)||'.'||(SELECT COUNT(*) FROM scans)||'.'||(SELECT COALESCE(MAX(id),0) FROM tracks)||'.'||(SELECT COUNT(*) FROM tracks)
+                ||'.'||(SELECT COUNT(*) FROM audit_log)||'.'||(SELECT COUNT(*) FROM audit_log WHERE undone_by IS NOT NULL)||'.'||(SELECT COUNT(*) FROM imports WHERE status NOT IN ('queued','running'))""").fetchone()[0]
+        return jsonify(scan=scanner.status(), imports=jobs, stamp=stamp)
 
     @app.get("/api/imports")
     def imports():
@@ -491,6 +547,7 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
             for i in out:
                 i["is_catalogued_archive"] = bool(known and i["source_sha256"] == known)
                 i.pop("source_sha256")
+                i["can_retry"] = bool(i.pop("sources")) and i["status"] == "failed"
             return jsonify(out)
 
     @app.get("/api/imports/<int:pk>/problems")

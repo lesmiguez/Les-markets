@@ -42,7 +42,7 @@ class Client:
     def wait(self):
         for _ in range(1200):
             i = self.get("imports")[0]
-            if i["status"] != "running":
+            if i["status"] not in ("queued", "running"):
                 assert i["status"] == "complete", i
                 return i
             time.sleep(0.05)
