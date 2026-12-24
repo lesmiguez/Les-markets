@@ -128,11 +128,11 @@ body.dropping::after{content:"Drop to add these photos";position:fixed;inset:12p
  .foot{bottom:66px;gap:8px;padding-top:10px;padding-bottom:10px}.foot .btn{flex:1;padding:0 10px}.foot .btn.big{flex:1 1 100%}.foot .sp{display:none}.foot b{flex:1 1 100%;text-align:center}
  .full{padding:0 12px max(10px,env(safe-area-inset-bottom));gap:7px}.full.over{padding-top:8px}
  .ihead h1{font-size:23px}.ihead{gap:6px}.ihead .btn{padding:0 10px}.ihead .seg button{padding:0 12px}.ihead select.pill{padding:0 32px 0 14px;background-position:right 12px center}.ihead .link{width:44px;padding:0}
- .joining .lab{display:none}.over>.ihead{gap:4px}.over .ihead .seg button{padding:0 10px}.over .ihead select.pill{padding:0 28px 0 12px;background-position:right 10px center}.over .ihead .icon{width:40px}
+ .joining .lab{display:none}.over>.ihead{gap:4px}.over .ihead .seg button,.pair .ihead .seg button{padding:0 10px}.over .ihead select.pill,.pair .ihead select.pill{padding:0 28px 0 12px;background-position:right 10px center}.over .ihead .icon{width:40px}
  .warn{font-size:13px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .duo{grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:8px}.who{gap:6px}.who.n1,.who.n2{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}.who .cap{font-size:16px;padding:24px 10px 8px}.who .cap small{font-size:13px;line-height:1.3}
  .fr{width:70px}.fr .x svg{width:25px}.pair .film,.pair .lab{display:none}.pair .ihead h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lab{min-height:26px;font-size:15px}.over .lab{min-height:38px}.over .lab select.pill{min-height:38px}.over .film .fr{width:58px}.col{gap:5px}
- .acts{gap:8px}.acts .btn{flex:1;padding:0 8px}.acts .btn.go.big{flex:1 1 100%}.acts .btn.big{min-height:48px}
+ .acts{gap:8px}.acts .soft{flex:1 1 100%;text-align:center;font-size:15px;order:-1}.acts .soft:empty{display:none}.acts .btn{flex:1;padding:0 8px}.acts .btn.go.big{flex:1 1 100%}.acts .btn.big{min-height:48px}
  .dim{place-items:end center;padding:0}.sheet{border-radius:22px 22px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom))}
  .sheet .row label{flex:1 1 100%}.sheet .row input,.sheet .row select:not(.pill){flex:1;width:0}
  .arrow{display:none}.faces{grid-template-columns:1fr 1fr}.sure .btn{width:100%}.view .b{gap:8px}.view .b .btn{padding:0 15px}.view .seg button{padding:0 13px}
