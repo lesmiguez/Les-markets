@@ -1,0 +1,10 @@
+# Private data never belongs in git: photos, seed catalogue, database, backups.
+/seed/
+/source/
+/reference/
+/data/
+*.sqlite3*
+*.zip
+.venv/
+__pycache__/
+.pytest_cache/

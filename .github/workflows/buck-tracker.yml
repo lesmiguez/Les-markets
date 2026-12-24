@@ -1,0 +1,39 @@
+# Runs the Buck Tracker tests and its real Windows launcher on x64 and ARM64 Windows.
+# Only synthetic images are used. The private starter data is never in this repository.
+name: buck-tracker
+on:
+  push:
+    paths: ['buck-tracker/**', '.github/workflows/buck-tracker.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: buck-tracker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --only-binary=:all: -r requirements.txt pytest pytest-xdist
+      - run: python -m pytest -q -n 4 tests
+      - name: Start with the double-click launcher
+        shell: pwsh
+        run: |
+          python -c "import platform; print(platform.machine(), platform.python_version())"
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c', '"Start Buck Tracker.bat" --no-browser' -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          $ok = $false
+          foreach ($i in 1..90) {
+            try { $r = Invoke-RestMethod http://127.0.0.1:8765/api/ping -TimeoutSec 2; if ($r.app -eq 'buck-tracker') { $ok = $true; break } } catch { Start-Sleep 1 }
+          }
+          Get-Content out.txt, err.txt
+          taskkill /T /F /PID $p.Id
+          if (-not $ok) { exit 1 }
+          if (-not (Test-Path "$HOME/BuckTrackerData/bucktracker.sqlite3")) { exit 1 }

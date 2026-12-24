@@ -1,0 +1,475 @@
+"""Local web server: JSON API plus the static interface. Listens on this computer only."""
+import os
+import shutil
+import threading
+import uuid
+from pathlib import Path
+
+from flask import Flask, Response, jsonify, request, send_file, send_from_directory
+
+from . import __version__, backup, core, imaging, importer, seed
+from .db import Store, UserError, get, insert, now, one, rows, season_label, season_of, setting, undo
+
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+
+
+def create_app(data_dir, app_dir=None):
+    app = Flask(__name__, static_folder=None)
+    app.json.sort_keys = False
+    app.config["MAX_CONTENT_LENGTH"] = None
+    store = Store(data_dir)
+    app_dir = Path(app_dir or Path(__file__).resolve().parent.parent)
+    static = Path(__file__).resolve().parent / "static"
+    app.store, app.seed_problems = store, []
+
+    shutil.rmtree(store.root / "tmp", ignore_errors=True)
+    (store.root / "tmp").mkdir(exist_ok=True)
+    with store.write() as con:
+        con.execute("UPDATE imports SET status='failed', completed_at=?, message='The app closed during this import. Run it again to continue where it stopped.' WHERE status='running'", (now(),))
+        if seed.available(app_dir) and not seed.loaded(con) and not one(con, "SELECT id FROM captures LIMIT 1"):
+            app.seed_problems = seed.load(store, con, app_dir)
+
+    # ---------- safety ----------
+
+    @app.before_request
+    def local_only():
+        host = request.host.rsplit(":", 1)[0] if not request.host.endswith("]") else request.host
+        if host not in LOCAL_HOSTS:
+            return jsonify(error="This tracker only answers on this computer."), 403
+        # Other websites cannot set this header, so they cannot trigger changes here.
+        if request.method not in ("GET", "HEAD") and request.headers.get("X-Buck-Tracker") != "1":
+            return jsonify(error="Blocked request."), 403
+
+    @app.after_request
+    def headers(r):
+        r.headers["X-Content-Type-Options"] = "nosniff"
+        r.headers["Referrer-Policy"] = "no-referrer"
+        r.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        r.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+        if "Cache-Control" not in r.headers or not request.path.startswith("/media"):
+            r.headers["Cache-Control"] = "no-store" if request.path.startswith("/api") else "no-cache"
+        return r
+
+    @app.errorhandler(UserError)
+    def user_error(e):
+        return jsonify(error=str(e)), 400
+
+    @app.errorhandler(404)
+    def missing(_):
+        return jsonify(error="Not found."), 404
+
+    @app.errorhandler(500)
+    def crash(_):
+        return jsonify(error="Something went wrong and nothing was saved. Details are in the Buck Tracker window."), 500
+
+    @app.errorhandler(ValueError)
+    @app.errorhandler(KeyError)
+    @app.errorhandler(TypeError)
+    def malformed(e):
+        app.logger.exception("Bad request")
+        return jsonify(error="That request was incomplete or invalid. Nothing was saved."), 400
+
+    def body():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise UserError("Missing details.")
+        return data
+
+    def read(fn, *args, **kw):
+        with store.connect() as con:
+            return jsonify(fn(con, *args, **kw))
+
+    def change(fn, *args, **kw):
+        """Run one edit. SQLite's own integrity checks turn into a plain message."""
+        import sqlite3
+        try:
+            with store.write() as con:
+                result = fn(con, *args, **kw)
+        except sqlite3.IntegrityError:
+            raise UserError("That value isn't valid here. Nothing was saved.") from None
+        return jsonify(ok=True, id=result if isinstance(result, int) else None)
+
+    def number(name):
+        v = request.args.get(name)
+        return int(v) if v else None
+
+    # ---------- interface ----------
+
+    @app.get("/")
+    def index():
+        return send_from_directory(static, "index.html")
+
+    @app.get("/static/<path:name>")
+    def assets(name):
+        return send_from_directory(static, name)
+
+    @app.get("/media/<kind>/<sha>")
+    def media(kind, sha):
+        with store.connect() as con:
+            a = one(con, "SELECT * FROM assets WHERE sha256=?", sha)
+        if not a or not (store.root / a["rel_path"]).exists():
+            return jsonify(error="That photo file is missing."), 404
+        if kind == "original":
+            download = "download" in request.args
+            safe = a["media_type"] if a["media_type"].startswith("image/") else "application/octet-stream"
+            r = send_file(store.root / a["rel_path"], mimetype=safe, as_attachment=download, download_name=a["original_name"])
+        elif kind in ("small", "large"):
+            if a["decode_status"] == "unreadable":
+                return jsonify(error="That file can't be displayed."), 404
+            r = send_file(imaging.thumbnail(store, a, 480 if kind == "small" else 1280), mimetype="image/jpeg")
+        else:
+            return jsonify(error="Not found."), 404
+        r.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+        return r
+
+    # ---------- reading ----------
+
+    @app.get("/api/ping")
+    def ping():
+        return jsonify(app="buck-tracker", version=__version__)
+
+    @app.get("/api/state")
+    def state():
+        with store.connect() as con:
+            m = core.month(con)
+            cams = rows(con, f"""SELECT cam.*, (SELECT COUNT(*) FROM captures c WHERE c.camera_id=cam.id AND {core.HAS_FILE}) photos,
+                                        (SELECT MIN(ts) FROM captures c WHERE c.camera_id=cam.id AND {core.HAS_FILE}) first_ts,
+                                        (SELECT MAX(ts) FROM captures c WHERE c.camera_id=cam.id AND {core.HAS_FILE}) last_ts FROM cameras cam ORDER BY name""")
+            for c in cams:
+                c["source_id"] = f"••••{c['source_id'][-4:]}" if c["source_id"] else None
+            archive = find_archive(con)
+            return jsonify(
+                version=__version__, data_dir=str(store.root), cameras=cams, seed=seed.status(con), seed_problems=app.seed_problems, archive=str(archive) if archive else None,
+                settings={k: setting(con, k) for k in ("season_start_month", "encounter_gap_minutes", "backup_folder")},
+                seasons=[{"id": s, "label": season_label(s)} for s in sorted(core.all_seasons(con) | {season_of(e["start_ts"], m) for e in rows(con, "SELECT start_ts FROM encounters")}, reverse=True)],
+                bucks=rows(con, "SELECT id, code, nickname, color, status FROM bucks WHERE status<>'merged' ORDER BY code"), queues=core.queue_counts(con),
+                proposals=len(core.open_proposals(con)), versions=len(core.version_links(con)),
+                unassigned=con.execute("""SELECT COUNT(*) FROM encounters e WHERE status='active' AND NOT EXISTS
+                                          (SELECT 1 FROM encounter_bucks b WHERE b.encounter_id=e.id AND b.state<>'rejected')""").fetchone()[0])
+
+    @app.get("/api/overview")
+    def overview():
+        with store.connect() as con:
+            return jsonify(bucks=[b for b in core.list_bucks(con) if b["status"] == "active"], recent=core.encounters(con, "e.status='active'", (), 6),
+                           coverage=core.coverage(con), photos=con.execute(f"SELECT COUNT(*) FROM captures c WHERE version_of IS NULL AND {core.HAS_FILE}").fetchone()[0],
+                           last_backup=(backup.listing(store, con) or [None])[0])
+
+    @app.get("/api/bucks")
+    def bucks():
+        return read(core.list_bucks)
+
+    @app.get("/api/bucks/<int:pk>")
+    def buck(pk):
+        return read(core.buck_detail, pk)
+
+    @app.get("/api/encounters")
+    def encounters():
+        where, args = ["1"], []
+        for name, sql in (("camera", "e.camera_id=?"), ("buck", "EXISTS (SELECT 1 FROM encounter_bucks b WHERE b.encounter_id=e.id AND b.buck_id=? AND b.state<>'rejected')")):
+            if number(name):
+                where.append(sql)
+                args.append(number(name))
+        with store.connect() as con:
+            if request.args.get("season"):
+                y, m = number("season"), core.month(con)
+                where.append("e.start_ts>=? AND e.start_ts<?")
+                args += [f"{y}-{m:02d}-01", f"{y + 1}-{m:02d}-01"]
+            out = core.encounters(con, " AND ".join(where), args)
+        wanted = request.args.get("state")
+        out = [e for e in out if (e["state"] == wanted if wanted else e["status"] == "active")]
+        at, size = number("offset") or 0, 60
+        return jsonify(total=len(out), encounters=out[at:at + size])
+
+    @app.get("/api/encounters/<int:pk>")
+    def encounter(pk):
+        return read(core.encounter_detail, pk)
+
+    @app.get("/api/bursts")
+    def bursts():
+        return read(core.bursts, number("camera"))
+
+    @app.get("/api/photos")
+    def photos():
+        q = request.args
+        return read(core.list_photos, q.get("queue", "all"), number("camera"), number("buck"), q.get("from"), q.get("to"), q.get("light"), q.get("sort", "time"),
+                    max(0, number("offset") or 0), min(300, max(1, number("limit") or 120)))
+
+    @app.get("/api/photos/<int:pk>")
+    def photo(pk):
+        with store.connect() as con:
+            get(con, "captures", pk, "photo")
+            p = core.photos(con, [pk])[0]
+            p["encounters"] = rows(con, "SELECT e.id, e.code, e.start_ts, e.end_ts FROM encounters e JOIN encounter_captures ec ON ec.encounter_id=e.id WHERE ec.capture_id=? AND e.status='active'", pk)
+            return jsonify(p)
+
+    @app.get("/api/matches")
+    def matches():
+        with store.connect() as con:
+            unassigned = [e for e in core.encounters(con, "e.status='active'") if e["state"] == "unassigned"]
+            return jsonify(proposals=core.open_proposals(con), versions=core.version_links(con), unassigned=unassigned)
+
+    @app.get("/api/activity")
+    def activity():
+        return read(core.activity, number("camera"), number("buck"), request.args.get("from"), request.args.get("to"))
+
+    @app.get("/api/history")
+    def history():
+        return read(core.history, limit=200)
+
+    # ---------- editing ----------
+
+    @app.post("/api/bucks")
+    def new_buck():
+        return change(core.create_buck, body())
+
+    @app.patch("/api/bucks/<int:pk>")
+    def edit_buck(pk):
+        return change(core.edit_buck, pk, body())
+
+    @app.put("/api/bucks/<int:pk>/seasons/<int:season>")
+    def edit_season(pk, season):
+        return change(core.edit_season, pk, season, body())
+
+    @app.post("/api/bucks/<int:pk>/merge")
+    def merge_buck(pk):
+        return change(core.merge_bucks, pk, int(body()["into"]))
+
+    @app.post("/api/bucks/<int:pk>/split")
+    def split_buck(pk):
+        d = body()
+        return change(core.split_buck, pk, [int(i) for i in d["encounters"]], str(d.get("nickname", "")))
+
+    @app.post("/api/encounters")
+    def new_encounter():
+        return change(core.create_encounter, [int(i) for i in body()["captures"]])
+
+    @app.patch("/api/encounters/<int:pk>")
+    def edit_encounter(pk):
+        return change(core.edit_encounter, pk, body())
+
+    @app.post("/api/encounters/<int:pk>/buck")
+    def encounter_buck(pk):
+        d = body()
+        return change(core.set_encounter_buck, pk, int(d["buck_id"]), d["state"], d.get("confidence"), d.get("rationale"))
+
+    @app.post("/api/encounters/<int:pk>/<action>")
+    def encounter_action(pk, action):
+        d = body()
+        if action == "split":
+            return change(core.split_encounter, pk, int(d["capture_id"]))
+        if action == "merge":
+            return change(core.merge_encounters, pk, int(d["into"]))
+        if action == "dismiss":
+            return change(core.dismiss_encounter, pk, bool(d.get("dismissed", True)))
+        return missing(None)
+
+    @app.post("/api/photos/label")
+    def label():
+        d = body()
+        return change(core.triage, [int(i) for i in d["ids"]], d["label"])
+
+    @app.post("/api/photos/tag")
+    def tag():
+        d = body()
+        return change(core.tag_photos, [int(i) for i in d["ids"]], d.get("buck_id"), d.get("state", "probable"), d.get("confidence"), d.get("rationale"),
+                      d.get("box"), d.get("points"), d.get("animal_id"))
+
+    @app.patch("/api/photos/<int:pk>")
+    def edit_photo(pk):
+        return change(core.edit_photo, pk, body())
+
+    @app.delete("/api/animals/<int:pk>")
+    def untag(pk):
+        return change(core.remove_animal, pk)
+
+    @app.post("/api/proposals/<int:pk>")
+    def proposal(pk):
+        return change(core.decide_proposal, pk, bool(body()["accept"]))
+
+    @app.post("/api/versions/<int:pk>")
+    def version(pk):
+        return change(core.decide_version, pk, bool(body()["accept"]))
+
+    @app.post("/api/history/<int:pk>/undo")
+    def undo_entry(pk):
+        return change(undo, pk)
+
+    @app.post("/api/cameras")
+    def new_camera():
+        name = str(body().get("name", "")).strip()
+        if not name:
+            raise UserError("Give the camera a name.")
+        return change(lambda con: insert(con, "cameras", name=name, location=str(body().get("location", ""))) if not one(con, "SELECT id FROM cameras WHERE name=?", name) else refuse("A camera with that name already exists."))
+
+    def refuse(message):
+        raise UserError(message)
+
+    @app.patch("/api/cameras/<int:pk>")
+    def edit_camera(pk):
+        d = {k: str(v).strip() for k, v in body().items() if k in ("name", "location", "timezone", "notes")}
+        if not d or ("name" in d and not d["name"]):
+            raise UserError("Give the camera a name.")
+
+        def save(con):
+            get(con, "cameras", pk)
+            if "name" in d and one(con, "SELECT id FROM cameras WHERE name=? AND id<>?", d["name"], pk):
+                raise UserError("A camera with that name already exists.")
+            con.execute(f"UPDATE cameras SET {','.join(k + '=?' for k in d)} WHERE id=?", [*d.values(), pk])
+        return change(save)
+
+    @app.patch("/api/settings")
+    def settings():
+        d = body()
+
+        def save(con):
+            for k, (low, high) in {"season_start_month": (1, 12), "encounter_gap_minutes": (1, 240)}.items():
+                if k in d:
+                    if not low <= int(d[k]) <= high:
+                        raise UserError(f"Choose a value between {low} and {high}.")
+                    con.execute("UPDATE settings SET value=? WHERE key=?", (str(int(d[k])), k))
+            if "backup_folder" in d:
+                p = str(d["backup_folder"]).strip().strip('"')
+                if p and not (Path(p).is_absolute() and Path(p).is_dir()):
+                    raise UserError("That folder doesn't exist on this computer. Create it first, then paste its full path.")
+                con.execute("UPDATE settings SET value=? WHERE key='backup_folder'", (p,))
+        return change(save)
+
+    # ---------- importing ----------
+
+    def find_archive(con):
+        """The original export, if it has been placed beside the app and still has photos we lack."""
+        s = seed.status(con)
+        path = app_dir / "source" / "tactacam-reveal-export.zip"
+        return path if s["present"] < s["expected"] and path.exists() else None
+
+    staging = {}
+
+    def launch(label, sources, camera, cleanup=None):
+        with store.write() as con:
+            if one(con, "SELECT id FROM imports WHERE status='running'"):
+                raise UserError("Another import is still running. Wait for it to finish.")
+            if camera:
+                get(con, "cameras", camera)
+            pk = importer.start(store, con, label, sources, camera)
+        threading.Thread(target=importer.run, args=(store, pk, sources, camera, cleanup), daemon=True).start()
+        return jsonify(ok=True, id=pk)
+
+    @app.post("/api/import/begin")
+    def begin():
+        token = uuid.uuid4().hex
+        (store.root / "tmp" / token).mkdir()
+        staging[token] = []
+        return jsonify(token=token)
+
+    @app.post("/api/import/<token>/file")
+    def receive(token):
+        if token not in staging:
+            raise UserError("That upload has expired. Start again.")
+        name = request.args.get("name", "photo.jpg")[:300]
+        path = store.root / "tmp" / token / f"{len(staging[token]):06d}{'.zip' if name.lower().endswith('.zip') else '.bin'}"
+        with open(path, "wb") as f:
+            shutil.copyfileobj(request.stream, f, 1 << 20)
+        staging[token].append((path, name))
+        return jsonify(ok=True)
+
+    @app.post("/api/import/<token>/run")
+    def run_upload(token):
+        sources = staging.pop(token, None)
+        clean = lambda: shutil.rmtree(store.root / "tmp" / token, ignore_errors=True)  # noqa: E731
+        if not sources:
+            clean()
+            raise UserError("No files were received.")
+        label = sources[0][1] if len(sources) == 1 else f"{len(sources)} files"
+        try:
+            return launch(label, sources, body().get("camera_id"), clean)
+        except BaseException:
+            clean()
+            raise
+
+    @app.post("/api/import/path")
+    def import_path():
+        d = body()
+        path = Path(str(d.get("path", "")).strip().strip('"'))
+        if not path.is_absolute():
+            raise UserError("Paste the full path, for example C:\\Users\\You\\Downloads\\export.zip")
+        if store.root == path.resolve() or store.root in path.resolve().parents:
+            raise UserError("That folder is the tracker's own storage. Choose the original export instead.")
+        return launch(path.name, [(path, None)], d.get("camera_id"))
+
+    @app.get("/api/imports")
+    def imports():
+        with store.connect() as con:
+            out = rows(con, "SELECT i.*, c.name camera FROM imports i LEFT JOIN cameras c ON c.id=i.camera_id ORDER BY i.id DESC LIMIT 100")
+            known = seed.expected_archive_sha(con)
+            for i in out:
+                i["is_catalogued_archive"] = bool(known and i["source_sha256"] == known)
+                i.pop("source_sha256")
+            return jsonify(out)
+
+    @app.get("/api/imports/<int:pk>/problems")
+    def problems(pk):
+        return read(lambda con: rows(con, "SELECT name, result, detail FROM import_items WHERE import_id=? AND result IN ('damaged','rejected') ORDER BY id LIMIT 500", pk))
+
+    # ---------- backup and export ----------
+
+    @app.get("/api/backups")
+    def backups():
+        with store.connect() as con:
+            return jsonify(folder=str(backup.folder(store, con)), backups=backup.listing(store, con))
+
+    @app.post("/api/backups")
+    def make_backup():
+        return jsonify(backup.create(store))
+
+    def backup_path(name):
+        with store.connect() as con:
+            if name not in {b["name"] for b in backup.listing(store, con)}:
+                raise UserError("That backup is no longer in the backup folder.")
+            return backup.folder(store, con) / name
+
+    @app.get("/api/backups/<name>")
+    def download_backup(name):
+        return send_file(backup_path(name), as_attachment=True)
+
+    @app.post("/api/backups/<name>/restore")
+    def restore_backup(name):
+        return jsonify(backup.restore(store, backup_path(name)))
+
+    @app.post("/api/restore")
+    def restore_upload():
+        path = store.root / "tmp" / f"restore-{uuid.uuid4().hex}.zip"
+        try:
+            with open(path, "wb") as f:
+                shutil.copyfileobj(request.stream, f, 1 << 20)
+            return jsonify(backup.restore(store, path))
+        finally:
+            path.unlink(missing_ok=True)
+
+    @app.post("/api/verify")
+    def verify():
+        return read(lambda con: backup.check_originals(store, con))
+
+    def attachment(text, name, kind):
+        return Response(text, mimetype=kind, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.get("/api/export/<what>")
+    def export(what):
+        with store.connect() as con:
+            if what == "sightings.csv":
+                return attachment(backup.sightings_csv(con), "buck-sightings.csv", "text/csv; charset=utf-8")
+            if what == "data.json":
+                return attachment(backup.export_json(con), "buck-tracker-data.json", "application/json")
+        return missing(None)
+
+    @app.get("/api/export/import-<int:pk>.csv")
+    def export_import(pk):
+        with store.connect() as con:
+            get(con, "imports", pk)
+            return attachment(backup.import_csv(con, pk), f"import-{pk}-report.csv", "text/csv; charset=utf-8")
+
+    return app
+
+
+def default_data_dir():
+    """Outside the app folder (so updates can't touch it) and outside Documents (which OneDrive often uploads)."""
+    return os.environ.get("BUCK_TRACKER_DATA") or Path.home() / "BuckTrackerData"
