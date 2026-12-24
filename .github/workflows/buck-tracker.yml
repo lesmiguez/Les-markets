@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: "python -m pip install --only-binary=:all: -r requirements.txt pytest pytest-xdist"
+      - run: "python -m pip install --only-binary=:all: -r requirements.txt -r benchmark/requirements.txt pytest pytest-xdist"
       - run: python -m pytest -q -n 4 tests
       - name: Start with the double-click launcher
         shell: pwsh
@@ -37,3 +37,16 @@ jobs:
           taskkill /T /F /PID $p.Id
           if (-not $ok) { exit 1 }
           if (-not (Test-Path "$HOME/BuckTrackerData/bucktracker.sqlite3")) { exit 1 }
+      - name: Run the photo benchmark launcher with real detectors on synthetic photos
+        shell: pwsh
+        run: |
+          python tests/make_benchmark_fixture.py
+          mkdir benchmark/models | Out-Null
+          foreach ($m in @(@('24954529','MD1000-spruce'), @('24954529','MD1000-sorrel'), @('24915993','MDV6-mit-yolov9-c'), @('24915993','MDV6-yolov10-c'))) {
+            curl.exe -sSfL --retry 3 -o m.zip "https://zenodo.org/api/records/$($m[0])/files/camera_trap__detector__$($m[1]).zip/content"
+            Expand-Archive m.zip m -Force
+            Copy-Item "m/$($m[1])/1/model.onnx" "benchmark/models/$($m[1]).onnx"
+          }
+          cmd /c '"benchmark\Run Photo Benchmark.bat" --no-open'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -c "import json; r=json.load(open('benchmark/results/benchmark-results.json')); print(r['computer'], r['seconds_per_photo'], r['load_seconds']); assert r['photos']==40 and len(r['seconds_per_photo'])==4"

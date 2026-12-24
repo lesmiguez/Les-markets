@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buck photo benchmark</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:1000px;padding:20px;background:#16190f;color:#eceadf}
+h1,h2{line-height:1.2}h2{margin-top:2em}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #444a35;text-align:left}
+.wrap{overflow-x:auto}.muted{color:#b5b6a3}button{font:inherit;padding:12px 16px;min-height:48px;border-radius:8px;border:1px solid #6d7650;background:#2a2f1e;color:inherit;cursor:pointer}
+button.main,button[aria-pressed=true]{background:#c5d68c;color:#16190f}button:focus-visible{outline:3px solid #fff}.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#shot{width:100%;max-height:65vh;object-fit:contain;background:#000}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.grid img{width:100%}
+</style>
+<h1>Buck photo benchmark</h1>
+<p class="muted" id="about"></p>
+<h2>1. Did it miss any bucks you already know about?</h2>
+<p>These use the evidence photos from your first screening. "Set aside" means photos you would not have to look at.</p>
+<div class="wrap"><table id="table"></table></div>
+<div id="missed"></div>
+<h2>2. Quick spot check</h2>
+<p>The first screening could have missed bucks too, so please label this random sample. The detectors' answers are hidden so they don't sway you. Your labels are kept in this browser as you go.</p>
+<p id="count" aria-live="polite"></p>
+<img id="shot" alt="Photo to label">
+<div class="row" id="choices"></div>
+<div class="row"><button id="back">Back</button><button id="next">Skip</button></div>
+<h2>3. Save your results</h2>
+<p>This file has frame numbers, scores, timings and your labels. It has no photos, file names or camera ID.</p>
+<button class="main" id="save">Save results file</button>
+<script>
+const R=/*RESULTS*/null,$=i=>document.getElementById(i),E=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
+const src=n=>"photos/"+String(n).padStart(4,"0")+".jpg";
+$("about").textContent=`${R.photos} photos checked, ${R.damaged.length} damaged and skipped. ${R.computer.system} ${R.computer.machine}, ${R.computer.cores} cores.`;
+const head=E("tr");["Detector","Seconds per photo","Known buck photos missed","Uncertain buck photos missed","Photos set aside"].forEach(h=>head.append(E("th",h)));$("table").append(head);
+const rows=R.table.filter(r=>r.cut===0.1);
+for(const r of rows){const tr=E("tr"),s=R.seconds_per_photo[r.model];const sum=Object.values(R.seconds_per_photo).reduce((a,b)=>a+b.median,0);
+ [r.model,(s?s.median:sum).toFixed(2),`${r.buck_missed.length} of ${r.buck_total}`,`${r.unsure_missed.length} of ${r.unsure_total}`,r.set_aside].forEach(v=>tr.append(E("td",v)));$("table").append(tr)}
+const miss=[...new Set(rows.flatMap(r=>[...r.buck_missed,...r.unsure_missed]))].sort((a,b)=>a-b);
+if(miss.length){$("missed").append(E("h3","Missed by at least one detector"));const g=E("div");g.className="grid";
+ for(const n of miss){const f=E("figure"),i=E("img");f.style.margin=0;i.src=src(n);i.loading="lazy";i.alt="Frame "+n;
+  f.append(i,E("figcaption",`#${n}: ${rows.filter(r=>r.buck_missed.includes(n)||r.unsure_missed.includes(n)).map(r=>r.model).join(", ")}`));g.append(f)}$("missed").append(g)}
+const key="buck-benchmark-"+R.photos,mix=n=>(n*7919)%10007;
+const list=[...R.sample.set_aside.frames,...R.sample.kept.frames].sort((a,b)=>mix(a)-mix(b));
+let labels={};try{labels=JSON.parse(localStorage.getItem(key))||{}}catch{}
+let at=Math.max(0,list.findIndex(n=>!labels[n]));
+const kinds=[["buck","1 Buck (antlers)"],["antlerless","2 Deer, no antlers"],["other","3 Other animal"],["empty","4 Empty"],["unclear","5 Can't tell"]];
+for(const[k,t]of kinds){const b=E("button",t);b.dataset.k=k;b.onclick=()=>mark(k);$("choices").append(b)}
+function draw(){const n=list[at];$("shot").hidden=!list.length;if(!list.length)return;$("shot").src=src(n);
+ $("count").textContent=`Photo ${at+1} of ${list.length}. ${list.filter(x=>labels[x]).length} labelled.`;
+ for(const b of $("choices").children)b.setAttribute("aria-pressed",labels[n]===b.dataset.k)}
+function go(d){at=Math.min(list.length-1,Math.max(0,at+d));draw()}
+function mark(k){if(!list.length)return;labels[list[at]]=k;try{localStorage.setItem(key,JSON.stringify(labels))}catch{}go(1)}
+$("back").onclick=()=>go(-1);$("next").onclick=()=>go(1);
+addEventListener("keydown",e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;const k=kinds[+e.key-1];if(k)mark(k[0]);else if(e.key==="ArrowLeft")go(-1);else if(e.key==="ArrowRight")go(1)});
+$("save").onclick=()=>{const a=E("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({...R,labels})],{type:"application/json"}));a.download="benchmark-results.json";a.click()};
+draw();
+</script></html>
