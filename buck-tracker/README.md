@@ -23,6 +23,17 @@ If Windows shows "Windows protected your PC", choose **More info**, then **Run a
 4. **Review → Possible matches**: proposed identity changes, side by side. Nothing moves until you choose.
 5. **Settings → Back up now**.
 
+## A buck's life history
+
+**Bucks** is the front page. Each card shows a buck's latest best photo, a strip of his seasons, and what is recorded about him.
+
+- **His profile** opens on his seasons in order, with the best photos from each. Switch between **Whole photo**, **Deer** and **Antlers** to line them up.
+- **Click a season** for every photo of him that year, grouped by visit.
+- **Compare seasons** puts any two side by side in the same view, with age, points and gross score lined up beneath.
+- **Best photos** are chosen in this order: the front and broadside views you pick in **Record details**, then photos you confirmed, then his cover photo, then the clearest. A photo with an open question about who it shows comes last.
+- **Known and estimated are drawn differently.** A known age, a full count or a measured score is plain. An estimate has `~` and a dashed line. `8+` means at least 8 points are visible. Every photo is marked Confirmed or Probable. Possible matches sit in their own box and are never counted.
+- What was here before is under **Overview**: what is waiting for you, photos by month and the latest visits.
+
 ## How the recognition works
 
 - It finds animals, decides whether each deer looks like a buck, follows each deer through a visit, and picks his clearest photo. Two bucks at the feeder stay two bucks.

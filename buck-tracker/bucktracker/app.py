@@ -169,7 +169,7 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
 
     @app.get("/api/bucks")
     def bucks():
-        return read(core.list_bucks)
+        return read(core.list_bucks, "gallery" in request.args)
 
     @app.get("/api/bucks/<int:pk>")
     def buck(pk):

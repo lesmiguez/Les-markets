@@ -1,38 +1,48 @@
 // Buck inventory and the individual buck profile.
 import { h, fill, api, edit, ask, toast, day, when, time, bname, state, tally, dot, field, select, range, plural, empty, mapSelect, opts, LEVEL } from './lib.js';
 import { photo, closeup, openViewer, pane, views } from './photo.js';
-import { onLive } from './live.js';
+import { onLive, queuePanel, scanPanel } from './live.js';
+import { archiveNotice } from './manage.js';
 import { app, reload } from './main.js';
 
-export function buckCard(b) {
-  return h('a', { class: 'buck', href: '#/bucks/' + b.id }, closeup(b.hero, 'deer'), h('div', { class: 'in' },
-    h('div', { class: 'idline' }, dot(b.color), h('span', { class: 'code' }, b.code), b.status !== 'active' && h('span', { class: 'tag' }, b.status)), h('h3', {}, bname(b)),
-    h('div', { class: 'row' }, tally(b)),
-    h('p', { class: 'small muted' }, lastSeen(b)), h('p', { class: 'small dim' }, `Confidence: ${LEVEL[b.confidence].toLowerCase()}`)));
+/** Catalogue card: his latest best photo, then every season he is known from, oldest first. */
+function buckCard(b) {
+  const now = [...b.gallery].reverse().find((g) => g.photo?.asset), rec = [...b.gallery].reverse().find((g) => vital(g).some((v) => v[1]));
+  const link = '#/bucks/' + b.id;
+  return h('article', { class: 'buck' },
+    h('a', { href: link, class: 'cover', tabIndex: -1, 'aria-hidden': 'true' }, closeup(now?.photo || b.hero, 'deer'), now && h('span', { class: 'what' }, now.label)),
+    b.gallery.length > 1 && h('div', { class: 'strip', role: 'group', 'aria-label': 'Seasons' }, b.gallery.map((g) => h('a', { href: `${link}/seasons/${g.season}`, 'aria-label': `${bname(b)}, ${g.label}` }, closeup(g.photo, 'head'), h('span', {}, g.label)))),
+    h('div', { class: 'in' }, h('div', { class: 'idline' }, dot(b.color), h('span', { class: 'code' }, b.code), h('span', { class: 'tag' }, b.status !== 'active' ? b.status : IDENTITY[b.identity])),
+      h('h2', {}, h('a', { href: link }, bname(b))),
+      b.traits && h('p', { class: 'small muted clamp' }, b.traits),
+      rec ? h('div', {}, h('p', { class: 'small dim' }, `Recorded for ${rec.label}`), vitals(rec)) : h('p', { class: 'small dim' }, 'Age, points and gross score not recorded yet.'),
+      h('div', { class: 'row' }, tally(b)), h('p', { class: 'small muted' }, lastSeen(b))));
 }
+const IDENTITY = { confirmed: 'Identity confirmed', provisional: 'Provisional identity' };
 const lastSeen = (b) => b.confirmed_last ? `Last confirmed ${day(b.confirmed_last)}` : b.probable_last ? `Last probable ${day(b.probable_last)}` : 'No sightings yet';
 
 export async function inventory(root) {
-  let all = await api('bucks');
+  let all = await api('bucks?gallery=1');
   const view = { q: '', season: '', status: 'active', list: localStorage.bucksList === '1' };
   const out = h('div');
   const draw = () => {
     const q = view.q.toLowerCase();
     const shown = all.filter((b) => b.status === view.status && (!q || [b.code, b.nickname, ...b.cameras].join(' ').toLowerCase().includes(q)) && (!view.season || b.seasons.includes(+view.season)));
-    fill(out, !shown.length ? empty(all.length ? 'No bucks match those filters.' : 'No bucks yet. Import photos, then identify a buck to start his profile.') : view.list
+    fill(out, !shown.length ? (all.length ? empty('No bucks match those filters.') : empty('No bucks yet. Import photos, then identify a buck to start his profile.', h('a', { class: 'btn primary', href: '#/import' }, 'Import photos'))) : view.list
       ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Buck', 'ID', 'Latest season', 'Confirmed', 'Probable', 'First seen', 'Last seen', 'Confidence'].map((t, i) => h('th', { class: i === 3 || i === 4 ? 'r' : '' }, t)))),
         h('tbody', {}, shown.map((b) => h('tr', { class: 'link', onclick: () => { location.hash = '#/bucks/' + b.id; } }, h('td', {}, h('a', { href: '#/bucks/' + b.id }, bname(b))), h('td', { class: 'code' }, b.code), h('td', {}, b.seasons[0] ? label(b.seasons[0]) : '—'),
           h('td', { class: 'r' }, b.confirmed), h('td', { class: 'r' }, b.probable), h('td', {}, day(first(b))), h('td', {}, day(last(b))), h('td', {}, LEVEL[b.confidence]))))))
       : h('div', { class: 'bucks' }, shown.map(buckCard)));
   };
   const toggle = (list) => h('button', { type: 'button', 'aria-pressed': view.list === list, onclick: (e) => { view.list = list; localStorage.bucksList = list ? '1' : '0'; [...e.target.parentElement.children].forEach((c) => c.setAttribute('aria-pressed', c === e.target)); draw(); } }, list ? 'List' : 'Grid');
-  fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Bucks'), h('p', {}, `${plural(all.filter((b) => b.status === 'active').length, 'working profile')}. `, h('a', { href: '#/review/unassigned' }, `${plural(app.unassigned, 'unassigned sighting')}`), ' not counted as extra bucks.')),
-    h('button', { class: 'primary', onclick: newBuck }, 'New profile')),
-  h('div', { class: 'filters' }, h('input', { type: 'search', placeholder: 'Search name, ID or camera', 'aria-label': 'Search bucks', oninput: (e) => { view.q = e.target.value; draw(); } }),
+  const waiting = h('div'), note = () => { const n = app.sightings.identify + app.proposals; fill(waiting, n ? h('a', { class: 'waiting', href: app.sightings.identify ? '#/review/bucks' : '#/review/matches' }, h('span', { class: 'grow' }, `${[app.sightings.identify && plural(app.sightings.identify, 'buck sighting') + ' to identify', app.proposals && plural(app.proposals, 'possible match', 'possible matches') + ' to compare'].filter(Boolean).join(' and ')}. None of these are counted below.`), h('b', {}, 'Review')) : null); };
+  fill(root, h('div', { class: 'head cat' }, h('div', {}, h('h1', {}, 'Bucks'), h('p', {}, `${plural(all.filter((b) => b.status === 'active').length, 'working profile')}. `, h('a', { href: '#/review/unassigned' }, `${plural(app.unassigned, 'unassigned sighting')}`), ' not counted as extra bucks.')),
+    h('button', { onclick: newBuck }, 'New profile')), h('div', { class: 'first' }, all.some((b) => b.gallery.some((g) => g.photo)) ? null : archiveNotice()), h('div', { class: 'stack' }, queuePanel(), scanPanel()), waiting,
+  h('div', { class: 'filters cat-filters' }, h('input', { type: 'search', placeholder: 'Search name, ID or camera', 'aria-label': 'Search bucks', oninput: (e) => { view.q = e.target.value; draw(); } }),
     mapSelect(opts(app.seasons, 'All seasons'), '', (e) => { view.season = e.target.value; draw(); }, 'Season'),
     select('status', { active: 'Active', archived: 'Archived', merged: 'Merged records' }, 'active', (e) => { view.status = e.target.value; draw(); }), h('span', { class: 'grow' }), h('div', { class: 'seg' }, toggle(false), toggle(true))), out);
-  draw();
-  onLive(out, async () => { all = await api('bucks'); draw(); });
+  draw(); note();
+  onLive(out, async () => { all = await api('bucks?gallery=1'); draw(); note(); });
 }
 const first = (b) => [b.confirmed_first, b.probable_first].filter(Boolean).sort()[0];
 const last = (b) => [b.confirmed_last, b.probable_last].filter(Boolean).sort().pop();
@@ -45,61 +55,143 @@ async function newBuck() {
 }
 
 export async function profile(root, id) {
-  const b = await api('bucks/' + id);
-  const live = b.status !== 'merged';
-  const all = b.season_cards.flatMap((c) => c.photos);
-  const open = (p) => openViewer(all.some((x) => x.id === p.id) ? all : [p], Math.max(0, all.findIndex((x) => x.id === p.id)), reload);
-  const pct = (n) => plural(n, 'visit');
-  fill(root,
-    b.merged_target && h('div', { class: 'notice', style: 'margin-bottom:20px' }, h('p', {}, 'This record was merged into ', h('a', { href: '#/bucks/' + b.merged_target.id }, bname(b.merged_target)), '. It is kept for reference. To reverse it, use Undo in the history of that profile.')),
-    h('section', { class: 'hero' }, photo(b.hero, b.hero?.asset && (() => open(b.hero)), 'large'), h('div', {},
-      h('div', { class: 'idline' }, dot(b.color), h('span', { class: 'code' }, b.code), h('span', { class: 'tag' }, b.identity === 'confirmed' ? 'Identity confirmed' : 'Provisional identity')),
-      h('h1', { style: 'margin-top:6px' }, bname(b)), h('p', { class: 'muted', style: 'margin-top:10px' }, b.traits || 'No distinctive features recorded yet.'), b.body_traits && h('p', { class: 'muted', style: 'margin-top:8px' }, b.body_traits),
-      h('dl', { class: 'facts' }, h('div', {}, h('dt', {}, 'Confirmed'), h('dd', { class: 'big' }, pct(b.visits.confirmed))), h('div', {}, h('dt', {}, 'Probable'), h('dd', { class: 'big' }, pct(b.visits.probable))),
-        h('div', {}, h('dt', {}, 'First seen'), h('dd', {}, seen(b, 'first'))), h('div', {}, h('dt', {}, 'Last seen'), h('dd', {}, seen(b, 'last'))),
-        h('div', {}, h('dt', {}, 'Confidence'), h('dd', {}, LEVEL[b.confidence])), h('div', {}, h('dt', {}, 'Cameras'), h('dd', {}, b.cameras.join(', ') || '—'))),
-      live && h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => editBuck(b, all) }, 'Edit profile'), h('button', { onclick: () => merge(b) }, 'Merge'), h('button', { onclick: () => split(b), disabled: b.sightings.length < 2 }, 'Split')),
-      b.notes && h('p', { class: 'pre', style: 'margin-top:16px' }, b.notes))),
+  const b = await api('bucks/' + id), live = b.status !== 'merged', all = b.season_cards.flatMap((c) => c.photos);
+  const has = (c) => c.photos.length || c.record || c.confirmed || c.probable, his = b.season_cards.filter(has), asked = (c) => possible(b, c.season).length;
+  const from = b.season_cards.findIndex((c) => has(c) || asked(c)), to = b.season_cards.findLastIndex((c) => has(c) || asked(c));
+  const shown = from < 0 ? [] : b.season_cards.slice(from, to + 1), others = b.season_cards.filter((c) => !shown.includes(c)), shots = shown.filter((c) => c.photos.length);
+  let mode = 'deer';
+  const strip = h('div', { class: his.length === 1 && shown.length === 1 ? 'life solo' : 'life', tabIndex: 0, role: 'group', 'aria-label': 'His seasons, oldest first. Scroll sideways.' });
+  const draw = () => fill(strip, shown.map((c, i) => has(c) ? seasonCard(b, c, shown.slice(0, i).filter((x) => x.record).pop(), mode, live) : gapCard(b, c, live)));
+  draw();
+  fill(root, mergedNote(b),
+    h('div', { class: 'head life-head' }, h('div', {}, h('div', { class: 'idline' }, dot(b.color), h('span', { class: 'code' }, b.code), h('span', { class: 'tag' }, IDENTITY[b.identity]), b.confidence !== 'unrated' && h('span', { class: 'tag' }, `${LEVEL[b.confidence]} confidence`)),
+      h('h1', {}, bname(b)), h('p', {}, his.length ? `${plural(his.length, 'season')}, ${plural(all.length, 'photo')}. ` : 'No photos yet. ', b.visits.confirmed ? plural(b.visits.confirmed, 'confirmed visit') : 'No confirmed visits', b.visits.probable ? `, ${b.visits.probable} probable.` : '.'))),
 
-    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Season by season'), h('a', { class: 'btn', href: `#/bucks/${b.id}/seasons` }, 'Antler progression'),
-      h('p', {}, 'Antlers regrow every year. An empty season means no photos of him here, not that he was gone.')),
-    b.season_cards.length ? h('div', { class: 'seasons', tabIndex: 0, 'aria-label': 'Seasons, scroll sideways' }, b.season_cards.map((c) => seasonCard(b, c, open, live))) : empty('No seasons yet. Tag him in a photo to begin.')),
+    h('section', {}, shots.length ? h('div', { class: 'life-bar' }, views(mode, (m) => { mode = m; draw(); }), shots.length > 1 && h('a', { class: 'btn primary', href: `#/bucks/${b.id}/compare` }, 'Compare seasons')) : null,
+      shown.length ? strip : empty('No seasons yet. Identify him in a photo to begin.'),
+      h('div', { class: 'row life-foot' }, h('p', { class: 'small dim grow' }, shots.length === 1 ? 'One season so far. Each new season he is identified in is added here, and any two can then be compared. ' : '', others.some((c) => c.imported_photos) ? `Not identified in your photos from ${others.filter((c) => c.imported_photos).map((c) => c.label).join(' or ')}.` : ''),
+        live && others.length ? h('button', { class: 'tight', onclick: () => addSeason(b, others) }, 'Record another season') : null)),
 
-    b.candidates.length ? h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Possible matches to review'), h('a', { href: '#/review/matches' }, 'Compare them')), h('ul', { class: 'reasons' }, b.candidates.map((c) => h('li', {}, h('a', { href: '#/encounters/' + c.encounter_id }, `${c.encounter.code}, ${when(c.encounter.start_ts)}`), `. ${cap(c.prior_state)}. ${c.rationale}`)))) : null,
+    h('div', { class: 'two section' },
+      h('section', { class: 'stack' }, h('h2', {}, 'Distinctive characteristics'), h('dl', { class: 'kv' }, row('Antlers', b.traits), row('Body and face', b.body_traits), b.notes && row('Notes', h('span', { class: 'pre' }, b.notes))), live && h('div', { class: 'row' }, h('button', { onclick: () => editBuck(b, all) }, 'Edit profile'), h('button', { onclick: () => merge(b) }, 'Merge'), h('button', { onclick: () => split(b), disabled: b.sightings.length < 2 }, 'Split'))),
+      h('section', { class: 'stack' }, h('h2', {}, 'Sighting history'), h('dl', { class: 'kv' }, row('First seen', seen(b, 'first')), row('Last seen', seen(b, 'last')), row('Cameras', b.cameras.join(', ')),
+        his.map((c) => row(c.label, c.confirmed || c.probable ? h('span', { class: 'row' }, tally(c)) : 'No sightings'))))),
 
-    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Sightings'), h('a', { href: `#/activity?buck=${b.id}` }, 'See his activity')), b.sightings.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'cards' }, h('thead', {}, h('tr', {}, ['Date', 'Time', 'Camera', 'Identity', 'Confidence', 'Reasoning'].map((t) => h('th', {}, t)))),
-      h('tbody', {}, [...b.sightings].reverse().map((s) => h('tr', { class: 'link', onclick: () => { location.hash = '#/encounters/' + s.encounter_id; } }, h('td', { style: 'white-space:nowrap' }, h('a', { href: '#/encounters/' + s.encounter_id }, day(s.first_seen))), h('td', { class: 'num', style: 'white-space:nowrap' }, time(s.first_seen), s.last_seen !== s.first_seen ? ` – ${time(s.last_seen)}` : ''),
-        h('td', { class: 'nw' }, s.camera), h('td', {}, state(s.state)), h('td', { class: 'nw' }, s.prior_confidence === 'Anchor' && s.source !== 'human' ? 'Reference sighting' : LEVEL[s.confidence]), h('td', { class: 'muted wide' }, s.rationale || '—')))))) : empty('No sightings yet.')),
+    b.candidates.length || b.leaving.length ? h('section', { class: 'section maybe' }, h('header', {}, h('h2', {}, 'Possible matches'), h('a', { class: 'btn', href: '#/review/matches' }, 'Compare and decide'), h('p', {}, 'Suggestions only. Nothing changes until you decide.')),
+      h('ul', { class: 'reasons' }, b.candidates.map((c) => h('li', {}, h('a', { href: '#/encounters/' + c.encounter_id }, `${c.encounter.code}, ${when(c.encounter.start_ts)}`), ' may be him, and is not counted here. ', c.rationale)),
+        b.leaving.map((q) => h('li', {}, h('a', { href: '#/encounters/' + q.encounter_id }, `${q.encounter}, ${when(q.start_ts)}`), ` is counted here, but ${q.captures ? plural(q.captures.split(',').length, 'photo') : 'it'} may be `, h('a', { href: '#/bucks/' + q.to_id }, q.nickname || q.code), '. ', q.rationale)))) : null,
+
+    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Every sighting'), h('a', { href: `#/activity?buck=${b.id}` }, 'See his activity')), sightingTable(b.sightings)),
 
     (b.prior_match || b.prior_cross) && h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Notes from the first screening')), h('p', { class: 'muted' }, `Match strength: ${b.prior_match}`), h('p', { class: 'muted' }, b.prior_cross)),
     h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Change history')), historyList(b.history)));
+  requestAnimationFrame(() => { strip.scrollLeft = strip.scrollWidth; });
 }
-const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : '';
-const seen = (b, k) => { const c = b[`confirmed_${k}`], p = b[`probable_${k}`]; return c ? [day(c), p && p !== c && (k === 'first' ? p < c : p > c) ? h('span', { class: 'small dim' }, ` (probable ${day(p)})`) : ''] : p ? `${day(p)} (probable)` : '—'; };
+const mergedNote = (b) => b.merged_target && h('div', { class: 'notice', style: 'margin-bottom:20px' }, h('p', {}, 'This record was merged into ', h('a', { href: '#/bucks/' + b.merged_target.id }, bname(b.merged_target)), '. It is kept for reference. To reverse it, use Undo in the history of that profile.'));
+const seen = (b, k) => { const c = b[`confirmed_${k}`], p = b[`probable_${k}`]; return c ? [day(c), p && p !== c && (k === 'first' ? p < c : p > c) ? h('span', { class: 'small dim' }, ` (probable ${day(p)})`) : ''] : p ? `${day(p)} (probable)` : null; };
+const row = (k, v) => [h('dt', {}, k), h('dd', {}, v || h('span', { class: 'dim' }, 'Not recorded'))];
+const possible = (b, season) => b.candidates.filter((c) => c.encounter.season === season);
+const seasonLink = (b, c) => `#/bucks/${b.id}/seasons/${c.season}`;
+const bestOf = (c) => c.best.map((id) => c.photos.find((p) => p.id === id) || [c.front, c.side].find((p) => p?.id === id)).filter(Boolean);
+/** How sure this photo is him. */
+const sure = (p) => p?.doubt ? h('span', { class: 'mark doubt' }, `May be ${bname(p.doubt)}`) : p?.identity ? h('span', { class: 'mark' }, state(p.identity)) : null;
 
-function seasonCard(b, c, open, live) {
-  const r = c.record, has = c.confirmed || c.probable;
-  if (!has && !r) return h('article', { class: 'season gap' }, h('h3', {}, c.label), h('p', { class: 'small muted' }, 'No confirmed sightings in imported data'), h('p', { class: 'small dim' }, c.imported_photos ? `${plural(c.imported_photos, 'photo')} imported from this season` : 'No photos imported from this season'), live && h('button', { class: 'tight', onclick: () => editSeason(b, c) }, 'Add notes'));
-  const ready = clearest(c.photos), hero = c.photos.find((p) => p.id === b.hero_capture_id);
-  const front = c.front || (hero?.asset ? hero : ready.find((p) => p.id !== c.side?.id)) || hero || c.photos[0];
-  const side = c.side || ready.find((p) => p.id !== front?.id) || c.photos.find((p) => p.id !== front?.id);
-  const slot = (p, name, set) => h('div', { class: 'slot' }, closeup(p, 'deer', p?.asset && (() => open(p))), h('span', { class: 'what' }, set ? name : p ? (name === 'Front' ? 'Clearest' : 'Next clearest') : name), p && h('div', { class: 'cap' }, h('span', {}, when(p.ts))));
-  const row = (k, v) => [h('dt', {}, k), h('dd', {}, v || h('span', { class: 'dim' }, 'Not recorded'))];
-  return h('article', { class: 'season has' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, c.label), live && h('button', { class: 'tight', onclick: () => editSeason(b, c) }, r ? 'Edit' : 'Record details')),
-    h('div', { class: 'row' }, tally(c)),
-    slot(front, 'Front', c.front), slot(side, 'Broadside', c.side),
-    h('dl', { class: 'kv' }, row('Age', age(c)),
-      row('Points', points(r)), row('Score', r?.score_low != null && [`${range(r.score_low, r.score_high)}″`, h('span', { class: 'dim' }, r.score_type === 'measured' ? ' measured' : ' rough estimate'), h('div', { class: 'small muted' }, r.score_reason)]),
-      row('Antlers', r?.antler_notes), row('Body', r?.body_notes), r?.notes && row('Notes', r.notes), r && r.confidence !== 'unrated' && row('Confidence', LEVEL[r.confidence])));
+function sightingTable(list) {
+  return list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'cards' }, h('thead', {}, h('tr', {}, ['Date', 'Time', 'Camera', 'Identity', 'Confidence', 'Reasoning'].map((t) => h('th', {}, t)))),
+    h('tbody', {}, [...list].reverse().map((s) => h('tr', { class: 'link', onclick: () => { location.hash = '#/encounters/' + s.encounter_id; } }, h('td', { style: 'white-space:nowrap' }, h('a', { href: '#/encounters/' + s.encounter_id }, day(s.first_seen))), h('td', { class: 'num', style: 'white-space:nowrap' }, time(s.first_seen), s.last_seen !== s.first_seen ? ` – ${time(s.last_seen)}` : ''),
+      h('td', { class: 'nw' }, s.camera), h('td', {}, state(s.state)), h('td', { class: 'nw' }, s.prior_confidence === 'Anchor' && s.source !== 'human' ? 'Reference sighting' : LEVEL[s.confidence]), h('td', { class: 'muted wide' }, s.rationale || '—')))))) : empty('No sightings yet.');
 }
-function age(c) {
+
+/* ---------- what is recorded for a season ---------- */
+/** [name, value, how it is known, kind]. `fact` is measured, counted or known; everything else is an estimate and is drawn differently. */
+function vital(c) {
+  const r = c.record || {}, sides = r.points_left != null || r.points_right != null, total = r.points_total ?? (r.points_left != null && r.points_right != null ? r.points_left + r.points_right : null);
+  const age = r.age_low != null ? ['Age', range(r.age_low, r.age_high), r.age_basis === 'known' ? 'known' : `estimate${r.age_confidence !== 'unrated' ? `, ${r.age_confidence} confidence` : ''}`, r.age_basis === 'known' ? 'fact' : 'est']
+    : c.derived_age ? ['Age', range(c.derived_age.low, c.derived_age.high), `estimate, counted from ${c.derived_age.from}`, 'est'] : ['Age', null];
+  const points = total != null || sides ? ['Points', total != null ? `${total}${r.points_certainty === 'visible_minimum' ? '+' : ''}` : `${r.points_left ?? '?'} + ${r.points_right ?? '?'}`,
+    [{ visible_minimum: 'at least, as visible', estimated: 'estimate', counted: 'counted' }[r.points_certainty], total != null && sides ? `${r.points_left ?? '?'} left, ${r.points_right ?? '?'} right` : '', r.uncertain_side !== 'none' ? `${r.uncertain_side === 'both' ? 'both sides' : r.uncertain_side + ' side'} uncertain` : ''].filter(Boolean).join(', '), r.points_certainty === 'counted' && r.uncertain_side === 'none' ? 'fact' : r.points_certainty === 'visible_minimum' ? 'est min' : 'est', total] : ['Points', null];
+  const score = r.score_low != null ? ['Gross score', range(r.score_low, r.score_high, '″'), r.score_type === 'measured' ? 'measured' : 'rough estimate', r.score_type === 'measured' ? 'fact' : 'est'] : ['Gross score', null];
+  return [age, points, score];
+}
+const vitals = (c) => h('dl', { class: 'vitals' }, vital(c).map(([k, v, how, kind]) => h('div', { class: v ? kind : 'none' }, h('dt', {}, k), h('dd', {}, h('b', {}, v || '—'), h('span', {}, v ? how : 'not recorded')))));
+
+/** One season in his life: the best photo large, two more beneath, then what is known. */
+function seasonCard(b, c, before, mode, live) {
+  const [one, ...more] = bestOf(c), r = c.record, link = seasonLink(b, c), go = () => { location.hash = link; }, n = possible(b, c.season).length;
+  const was = before && vital(before)[1], now = vital(c)[1], diff = was?.[4] != null && now[4] != null && comparable(before, c) ? now[4] - was[4] : 0;
+  return h('article', { class: 'year' }, h('header', {}, h('h2', {}, h('a', { href: link }, c.label)), h('div', { class: 'row' }, tally(c))),
+    h('div', { class: 'shot' }, closeup(one, mode, one?.asset && go), sure(one), one && h('span', { class: 'date' }, day(one.ts))),
+    more.length ? h('div', { class: 'more' }, more.map((p) => h('div', { class: 'shot' }, closeup(p, mode, p.asset && go), p.doubt && sure(p)))) : null,
+    vitals(c), diff ? h('p', { class: 'small muted' }, `${diff > 0 ? '+' : '−'}${plural(Math.abs(diff), 'point')} on ${before.label}`) : null,
+    r?.antler_notes && h('p', { class: 'small clamp' }, r.antler_notes), r?.body_notes && h('p', { class: 'small muted clamp' }, r.body_notes),
+    n ? h('a', { class: 'small maybe-link', href: '#/review/matches' }, `${plural(n, 'possible match', 'possible matches')}, not counted`) : null,
+    h('footer', {}, h('a', { class: 'btn', href: link }, c.photos.length ? `See ${c.photos.length > 1 ? `all ${c.photos.length} photos` : 'the photo'}` : 'Open season'), live && h('button', { class: 'quiet', onclick: () => editSeason(b, c) }, r ? 'Edit details' : 'Record details')));
+}
+const gapCard = (b, c, live) => h('article', { class: 'year gap' }, h('header', {}, h('h2', {}, c.label)), h('p', { class: 'small muted' }, 'Not identified this season'), h('p', { class: 'small dim' }, c.imported_photos ? `${plural(c.imported_photos, 'photo')} imported` : 'No photos imported'),
+  possible(b, c.season).length ? h('a', { class: 'small maybe-link', href: '#/review/matches' }, `${plural(possible(b, c.season).length, 'possible match', 'possible matches')}, not counted`) : null, live && h('button', { class: 'tight quiet', onclick: () => editSeason(b, c) }, 'Add details'));
+/** Counts taken only from what a photo happens to show can't be subtracted from one another. */
+const comparable = (a, c) => [a, c].every((x) => x.record?.points_certainty !== 'visible_minimum');
+
+async function addSeason(b, list) {
+  const r = await ask({ title: 'Record another season', ok: 'Continue', body: h('div', { class: 'stack' }, field('Season', select('season', Object.fromEntries(list.map((c) => [`s${c.season}`, c.label])), `s${list.at(-1).season}`)), h('p', { class: 'muted small' }, 'For seasons you know him from without a photo here.')) });
+  if (r) editSeason(b, list.find((c) => `s${c.season}` === r.season));
+}
+
+/** Every photo of him from one season, grouped by visit. */
+export async function season(root, id, year) {
+  const b = await api('bucks/' + id), live = b.status !== 'merged', at = b.season_cards.findIndex((c) => c.season === +year), c = b.season_cards[at];
+  const crumb = h('div', { class: 'idline' }, dot(b.color), h('a', { href: '#/bucks/' + b.id }, bname(b)), h('span', { class: 'code dim' }, b.code));
+  if (!c) return fill(root, h('div', { class: 'head' }, h('div', {}, crumb, h('h1', {}, 'Season'))), empty('Nothing is recorded for that season.'));
+  const mine = b.season_cards.filter((x) => x.photos.length || x.record), i = mine.indexOf(c), shots = mine.filter((x) => x.photos.length), list = b.sightings.filter((s) => s.season === c.season);
+  const step = (x, t) => x ? h('a', { class: 'btn', href: seasonLink(b, x), 'aria-label': `${t} season, ${x.label}` }, t === 'Earlier' ? `‹ ${x.label}` : `${x.label} ›`) : null;
+  const visits = new Map(); for (const p of c.photos) { const k = p.encounter_id || 0; visits.has(k) ? visits.get(k).push(p) : visits.set(k, [p]); }
+  const best = bestOf(c), grid = h('div'); let mode = 'whole', only = '';
+  const kinds = [['', 'All', c.photos.length], ['confirmed', 'Confirmed', c.photos.filter((p) => p.identity === 'confirmed').length], ['probable', 'Probable', c.photos.filter((p) => p.identity === 'probable').length]];
+  const draw = () => {
+    const seenHere = c.photos.filter((p) => !only || p.identity === only);
+    fill(grid, [...visits].map(([k, photos]) => {
+      const some = photos.filter((p) => seenHere.includes(p)), s = list.find((x) => x.encounter_id === k); if (!some.length) return null;
+      return h('section', { class: 'visit' }, h('header', {}, h('h3', {}, day(some[0].ts)), h('span', { class: 'muted small num' }, `${time(some[0].ts)}${some.length > 1 ? ` – ${time(some.at(-1).ts)}` : ''}, ${some[0].camera}`), s && state(s.state), k ? h('a', { class: 'small', href: '#/encounters/' + k }, 'Open visit') : null),
+        h('div', { class: 'shots' }, some.map((p) => h('div', { class: 'shot' }, mode === 'whole' ? photo(p, () => open(p, seenHere)) : closeup(p, mode, p.asset && (() => open(p, seenHere))), (p.doubt || p.identity !== s?.state) && sure(p), h('span', { class: 'date' }, time(p.ts))))));
+    }));
+  };
+  const open = (p, from) => openViewer(from, from.indexOf(p), reload);
+  draw();
   const r = c.record;
-  return r?.age_low != null ? [`${range(r.age_low, r.age_high)} years`, h('span', { class: 'dim' }, r.age_basis === 'known' ? ' known' : ` estimated${r.age_confidence !== 'unrated' ? `, ${r.age_confidence} confidence` : ''}`), r.age_baseline ? h('span', { class: 'dim' }, ', baseline') : ''] : c.derived_age && [`${range(c.derived_age.low, c.derived_age.high)} years`, h('span', { class: 'dim' }, ` counted from your ${c.derived_age.from} estimate`)];
+  fill(root, h('div', { class: 'head' }, h('div', {}, crumb, h('h1', {}, c.label), h('p', {}, c.photos.length ? `${plural(c.photos.length, 'photo')} over ${plural(visits.size, 'visit')}.` : 'No photos of him from this season.')),
+      h('div', { class: 'row' }, step(mine[i - 1], 'Earlier'), step(i < 0 ? null : mine[i + 1], 'Later'), shots.length > 1 && c.photos.length ? h('a', { class: 'btn primary', href: `#/bucks/${b.id}/compare/${(shots.find((x) => x !== c)).season}/${c.season}` }, 'Compare with another season') : null)),
+    h('div', { class: 'hero' }, best.length ? pane(null, best, 0, { view: 'deer' }).el : h('div', { class: 'photo' }, h('span', { class: 'none' }, 'No photo yet')),
+      h('div', { class: 'stack' }, vitals(c), h('dl', { class: 'kv' }, row('Antlers', r?.antler_notes), row('Body', r?.body_notes), r?.score_reason && row('Score basis', r.score_reason), r?.notes && row('Notes', r.notes), r && r.confidence !== 'unrated' && row('Confidence', LEVEL[r.confidence]), row('Sightings', c.confirmed || c.probable ? h('span', { class: 'row' }, tally(c)) : 'None')),
+        live && h('div', {}, h('button', { onclick: () => editSeason(b, c) }, r ? 'Edit details' : 'Record details')))),
+    possible(b, c.season).length ? h('section', { class: 'section maybe' }, h('header', {}, h('h2', {}, 'Possible matches this season'), h('a', { class: 'btn', href: '#/review/matches' }, 'Compare and decide')), h('ul', { class: 'reasons' }, possible(b, c.season).map((x) => h('li', {}, h('a', { href: '#/encounters/' + x.encounter_id }, `${x.encounter.code}, ${when(x.encounter.start_ts)}`), ' may be him, and is not counted here. ', x.rationale)))) : null,
+    c.photos.length ? h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'All photos'), h('div', { class: 'row' }, kinds[1][2] && kinds[2][2] ? select('identity', Object.fromEntries(kinds.map(([k, t, n]) => [k, `${t} (${n})`])), '', (e) => { only = e.target.value; draw(); }) : null, views(mode, (m) => { mode = m; draw(); }))), grid) : null);
 }
-function points(r) {
-  if (!r || (r.points_total == null && r.points_left == null && r.points_right == null)) return null;
-  const sides = r.points_left != null || r.points_right != null ? `${r.points_left ?? '?'} left, ${r.points_right ?? '?'} right` : '';
-  return [r.points_total != null ? `${r.points_total} total` : '', r.points_total != null && sides ? ` (${sides})` : sides, h('span', { class: 'dim' }, { visible_minimum: ' at least, as visible', estimated: ' estimated', counted: ' counted' }[r.points_certainty]), r.uncertain_side !== 'none' ? h('span', { class: 'dim' }, `, ${r.uncertain_side === 'both' ? 'both sides' : r.uncertain_side + ' side'} uncertain`) : ''];
+
+/** Any two seasons side by side: same view, same rows, and what changed. */
+export async function compare(root, id, left, right) {
+  const b = await api('bucks/' + id), cards = b.season_cards.filter((c) => c.photos.length), find = (y) => cards.find((c) => c.season === +y);
+  const crumb = h('div', { class: 'idline' }, dot(b.color), h('a', { href: '#/bucks/' + b.id }, bname(b)), h('span', { class: 'code dim' }, b.code)), head = h('div', {}, crumb, h('h1', {}, 'Compare two seasons'));
+  if (cards.length < 2) return fill(root, h('div', { class: 'head' }, head), empty(cards.length ? `He has only been identified in ${cards[0].label}. Once he has photos from a second season you can compare them here.` : 'He has no photos yet.', h('a', { class: 'btn', href: '#/bucks/' + b.id }, 'Back to his profile')));
+  let pair = [find(left) || cards[0], find(right) || cards.at(-1)], mode = 'head', panes = [];
+  if (pair[0] === pair[1]) pair[0] = cards.find((c) => c !== pair[1]);
+  const body = h('div');
+  const pick = (i) => select('season', Object.fromEntries(cards.map((c) => [`s${c.season}`, c.label])), `s${pair[i].season}`, (e) => {
+    const c = cards.find((x) => `s${x.season}` === e.target.value); if (c === pair[1 - i]) pair.reverse(); else pair[i] = c;
+    history.replaceState(null, '', `#/bucks/${b.id}/compare/${pair[0].season}/${pair[1].season}`); draw();
+  });
+  const line = (name, f, change) => { const [x, y] = pair.map(f), d = change?.(); return h('div', { class: 'vs' }, h('h3', {}, name), h('div', {}, x || none()), h('div', {}, y || none(), d ? h('p', { class: 'small muted' }, d) : null)); };
+  const none = () => h('span', { class: 'dim' }, 'Not recorded');
+  const fact = (k) => (c) => { const [, v, how, kind] = vital(c)[k]; return v && h('div', { class: 'fact ' + kind }, h('b', {}, v), h('span', {}, how)); };
+  const draw = () => {
+    panes = pair.map((c) => { const best = bestOf(c).filter((p) => p.asset), list = [...best, ...clearest(c.photos).filter((p) => !best.some((x) => x.id === p.id))], who = h('div', { class: 'who-is' }); return pane(null, list, 0, { view: mode, small: true, onshow: (p) => { who.replaceChildren(...[sure(p)].filter(Boolean)); }, extra: who }); });
+    const [a, z] = pair, p = pair.map((c) => vital(c)[1][4]);
+    fill(body, h('div', { class: 'vs top' }, pair.map((c, i) => h('div', { class: 'stack' }, h('div', { class: 'row' }, field(i ? 'Right' : 'Left', pick(i)), h('a', { class: 'small', href: seasonLink(b, c) }, 'All photos')), panes[i].el))),
+      h('p', { class: 'small dim' }, 'Compare similar angles where you can. Distance and angle change how big antlers and bodies look.'),
+      line('Age', fact(0)), line('Points', fact(1), () => p[0] == null || p[1] == null ? null : !comparable(a, z) ? 'One count is only what the photos show, so the difference isn’t reliable.' : p[1] === p[0] ? 'Same count' : `${p[1] > p[0] ? '+' : '−'}${Math.abs(p[1] - p[0])} compared with ${a.label}`),
+      line('Gross score', fact(2)), line('Antlers', (c) => c.record?.antler_notes), line('Body', (c) => c.record?.body_notes), line('Sightings', (c) => c.confirmed || c.probable ? h('div', { class: 'row' }, tally(c)) : 'None'));
+  };
+  draw();
+  fill(root, h('div', { class: 'head' }, head, views(mode, (m) => { mode = m; panes.forEach((p) => p.view(m)); })), body);
 }
 
 async function editSeason(b, c) {
@@ -146,23 +238,6 @@ async function split(b) {
 }
 
 const clearest = (list) => list.filter((p) => p.asset).sort((x, y) => (y.focus?.quality ?? -50) - (x.focus?.quality ?? -50));
-
-/** Every season side by side, same view, with the recorded details lined up underneath. */
-export async function progression(root, id) {
-  const b = await api('bucks/' + id), cards = b.season_cards.filter((c) => c.record || c.photos.length), panes = [];
-  let mode = 'head';
-  const cell = (c, f) => { const v = c.record ? f(c.record) : null; return h('div', { class: 'cell' }, v || h('span', { class: 'dim' }, 'Not recorded')); };
-  const change = (c, i) => { const now = c.record?.points_total, was = cards[i - 1]?.record?.points_total; return now != null && was != null && now !== was ? h('span', { class: 'dim' }, ` (${now > was ? '+' : '−'}${Math.abs(now - was)} on the season before)`) : ''; };
-  const line = (name, f) => [h('div', { class: 'lab' }, name), cards.map(f)];
-  const shots = (which) => cards.map((c) => { const list = clearest(c.photos), want = which === 'side' ? c.side : c.front, start = want ? list.findIndex((p) => p.id === want.id) : which === 'side' ? 1 : 0; if (!list[Math.max(0, start)]) return h('div', { class: 'cell' }, h('div', { class: 'photo' }, h('span', { class: 'none' }, 'No second photo yet'))); const v = pane(null, list, start, { view: mode, small: true }); panes.push(v); return h('div', { class: 'cell' }, v.el); });
-  fill(root, h('div', { class: 'head' }, h('div', {}, h('div', { class: 'idline' }, dot(b.color), h('a', { class: 'code', href: '#/bucks/' + b.id }, b.code)), h('h1', { style: 'margin-top:6px' }, `${bname(b)}, season by season`), h('p', {}, 'Compare the same kind of view. Angle and distance change how big antlers look.')), views(mode, (m) => { mode = m; panes.forEach((p) => p.view(m)); })),
-    !cards.length ? empty('No seasons yet. Identify him in a photo to begin.') : h('div', { class: 'grid-wrap' }, h('div', { class: 'progress', style: `--n:${cards.length}` },
-      h('div', { class: 'lab' }), cards.map((c) => h('div', { class: 'cell' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, c.label), b.status !== 'merged' && h('button', { class: 'tight', onclick: () => editSeason(b, c) }, c.record ? 'Edit' : 'Record details')), h('div', { class: 'row' }, tally(c)))),
-      line('Best view', () => null).slice(0, 1), shots('front'), h('div', { class: 'lab' }, 'Second view'), shots('side'),
-      line('Age', (c) => h('div', { class: 'cell' }, age(c) || h('span', { class: 'dim' }, 'Not recorded'))), line('Points', (c, i) => cell(c, (r) => points(r) && [points(r), change(c, i)])),
-      line('Score', (c) => cell(c, (r) => r.score_low != null && `${range(r.score_low, r.score_high)}″ ${r.score_type === 'measured' ? 'measured' : 'rough estimate'}`)), line('Antlers', (c) => cell(c, (r) => r.antler_notes)), line('Body', (c) => cell(c, (r) => r.body_notes)))),
-    cards.length === 1 ? h('p', { class: 'muted', style: 'margin-top:18px' }, 'One season so far. Each new season he is confirmed in adds a column here.') : null);
-}
 
 export function historyList(items) {
   if (!items.length) return h('p', { class: 'muted' }, 'No changes yet.');

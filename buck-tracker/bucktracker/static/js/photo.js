@@ -93,7 +93,7 @@ export function stage(fit) {
 const pos = (el, b) => { for (const [k, v] of [['left', b.x], ['top', b.y], ['width', b.w], ['height', b.h]]) el.style[k] = v * 100 + '%'; };
 
 /** One side of a comparison: big photo, caption and a filmstrip of alternatives. `view` frames the deer or his head when the app knows where he is. */
-export function pane(title, photos, start = 0, { view, small, onshow } = {}) {
+export function pane(title, photos, start = 0, { view, small, onshow, extra } = {}) {
   const s = stage(true), cap = h('div', { class: 'cap' }), film = h('div', { class: 'film' });
   let i = Math.max(0, start), mode = view || 'whole';
   const known = photos.some((p) => p?.focus), bar = known && !small ? views(mode, (m) => { mode = m; s.focus(m); }) : null;
@@ -105,7 +105,7 @@ export function pane(title, photos, start = 0, { view, small, onshow } = {}) {
     onshow?.(p);
   };
   photos.forEach((p, j) => film.append(h('button', { type: 'button', onclick: () => show(j), 'aria-label': when(p.ts) }, img(p))));
-  const el = h('div', { class: 'pane' }, title, s.el, bar && h('div', { class: 'over' }, bar), cap, photos.length > 1 && film);
+  const el = h('div', { class: 'pane' }, title, s.el, bar && h('div', { class: 'over' }, bar), extra, cap, photos.length > 1 && film);
   requestAnimationFrame(() => show(i));
   return { el, get photo() { return photos[i]; }, view(m) { mode = m; s.focus(m); }, step(n) { if (photos[i + n]) show(i + n); } };
 }

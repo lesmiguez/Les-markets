@@ -428,3 +428,51 @@ def test_upload_name_is_not_trusted(blank):
     blank.post(f"import/{token}/run")
     assert blank.wait()["imported"] == 1
     assert blank.c.post("/api/import/..%2f..%2fx/file?name=a.jpg", data=b"x", headers=H).status_code in (400, 404)
+
+
+# ---------- life history ----------
+
+def gallery(client, code="LO-A"):
+    return next(b for b in client.get("bucks?gallery=1") if b["code"] == code)["gallery"]
+
+
+def test_gallery_has_one_photo_per_season_oldest_first(full):
+    a = full.buck("LO-A")
+    assert "gallery" not in full.get("bucks")[0]
+    assert [(g["label"], g["photo"]["identity"], g["record"]) for g in gallery(full)] == [("2024–25", "probable", None)]
+    full.post(f"encounters/{full.enc('H22')['id']}/buck", {"buck_id": a["id"], "state": "confirmed"})
+    ref = full.enc("H22")["photos"][0]
+    full.post("photos/tag", {"ids": [ref["id"]], "buck_id": a["id"], "state": "confirmed"})
+    full.send("PUT", f"bucks/{a['id']}/seasons/2020", {"points_total": 8})
+    shown = gallery(full)
+    assert [g["season"] for g in shown] == [2020, 2022, 2024]
+    assert shown[0]["photo"] is None and shown[0]["record"]["points_total"] == 8  # known from a note, with no photo invented for it
+    assert (shown[1]["photo"]["id"], shown[1]["photo"]["identity"]) == (ref["id"], "confirmed")
+    assert shown[2]["record"] is None and shown[2]["derived_age"] is None
+
+
+def test_best_photos_prefer_choice_then_confirmed_and_avoid_questions():
+    from bucktracker.core import best_photos
+
+    def t(i, q, state="probable", visit=1, doubt=None, readable=1):
+        return {"id": i, "identity": state, "doubt": doubt, "encounter_id": visit, "readable": readable, "focus": {"quality": q}}
+    items = [t(1, 90, doubt={"code": "X"}), t(2, 50), t(3, 60, visit=1), t(4, 40, visit=2), t(5, 10, "confirmed", visit=3), t(6, 99, "confirmed", readable=0)]
+    ids = lambda *a: [x["id"] for x in best_photos(items, *a)]  # noqa: E731
+    assert ids(None, None) == [5, 3, 4]  # the confirmed one, then the clearest of each other visit
+    assert ids(None, 2) == [5, 2, 4]
+    assert ids({"front_capture_id": 4, "side_capture_id": None}, None)[0] == 4
+    assert ids(None, None, 6)[-1] == 6 and ids(None, None, 5)[-1] == 1
+
+
+def test_each_photo_says_how_sure_the_match_is(full):
+    a, b = full.buck("LO-A"), full.buck("LO-B")
+    photos = [p for c in a["season_cards"] for p in c["photos"]]
+    assert {p["identity"] for p in photos} == {"probable"} and not any(p["doubt"] for p in photos)
+    with full.store.connect() as con:
+        con.execute("INSERT INTO match_proposals(encounter_id, buck_id, from_buck_id, captures, source, rationale) VALUES (?,?,?,?,'test','r')",
+                    (photos[0]["encounter_id"], b["id"], a["id"], str(photos[0]["id"])))
+        con.commit()
+    again = full.buck("LO-A")
+    assert [p["doubt"]["code"] for c in again["season_cards"] for p in c["photos"] if p["doubt"]] == ["LO-B"]
+    assert [q["code"] for q in again["leaving"]] == ["LO-B"]
+    assert again["probable"] == a["probable"]  # a question changes nothing until it is answered

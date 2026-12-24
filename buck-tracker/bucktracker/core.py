@@ -602,6 +602,7 @@ def summarise(b, items):
         b[f"{state}_first"] = min((s["first_seen"] for s in own), default=None)
         b[f"{state}_last"] = max((s["last_seen"] for s in own), default=None)
     b["seasons"] = sorted({s["season"] for s in items}, reverse=True)
+    b["confirmed_seasons"] = sorted({s["season"] for s in items if s["state"] == "confirmed"})
     b["cameras"] = sorted({s["camera"] for s in items})
     return b
 
@@ -626,13 +627,84 @@ def cover_photo(con, b):
     return photos(con, [r["capture_id"]])[0] if r else p
 
 
-def list_bucks(con):
+def list_bucks(con, gallery=False):
     by = {}
     for s in sightings(con):
         by.setdefault(s["buck_id"], []).append(s)
     out = [summarise(b, by.get(b["id"], [])) for b in rows(con, "SELECT * FROM bucks ORDER BY code")]
     for b in out:
         b["hero"] = hero(con, b)
+    if gallery:
+        add_gallery(con, out)
+    return out
+
+
+def add_gallery(con, bucks):
+    """For the catalogue: each buck's best photo from every season he is in, oldest first, with what is recorded for it."""
+    his, records = tagged(con), {}
+    for r in rows(con, "SELECT * FROM buck_seasons"):
+        records.setdefault(r["buck_id"], {})[r["season"]] = r
+    picks = {}
+    for b in bucks:
+        mine, recorded = his.get(b["id"], []), records.get(b["id"], {})
+        for s in {t["season"] for t in mine if t["season"] is not None} | recorded.keys():
+            picks[b["id"], s] = best_photos([t for t in mine if t["season"] == s], recorded.get(s), b["hero_capture_id"], 1)
+    found = {p["id"]: p for p in photos(con, [t["id"] for best in picks.values() for t in best])}
+    for b in bucks:
+        ages = carried_ages(records.get(b["id"], {}), b["confirmed_seasons"])
+        b["gallery"] = [{"season": s, "label": season_label(s), "record": records.get(b["id"], {}).get(s), "derived_age": ages.get(s),
+                         "photo": next(({**found[t["id"]], **t} for t in best), None)} for (who, s), best in sorted(picks.items()) if who == b["id"]]
+
+
+def tagged(con, buck_id=None):
+    """{buck: his tagged photos, oldest first}: season, whether his identity there is confirmed, where he stands, and any open question."""
+    m, out, doubts = month(con), {}, {}
+    for q in rows(con, """SELECT q.id, q.from_buck_id, q.captures, b.id buck_id, b.code, b.nickname FROM match_proposals q JOIN bucks b ON b.id=q.buck_id
+                          JOIN encounters e ON e.id=q.encounter_id WHERE q.state='open' AND e.status='active' AND q.from_buck_id IS NOT NULL"""):
+        for c in (q["captures"] or "").split(","):
+            if c:
+                doubts[q["from_buck_id"], int(c)] = {k: q[k] for k in ("buck_id", "code", "nickname")}
+    found = rows(con, f"""SELECT d.buck_id, d.capture_id id, c.ts, d.state, d.encounter_id, EXISTS (SELECT 1 FROM assets a WHERE a.decode_status='ok' AND
+                                 (a.capture_id=c.id OR a.capture_id IN (SELECT v.id FROM captures v WHERE v.version_of=c.id))) readable FROM detections d JOIN captures c ON c.id=d.capture_id
+                          WHERE d.buck_id {'=?' if buck_id else 'IS NOT NULL'} ORDER BY c.ts, c.id""", *([buck_id] if buck_id else []))
+    tags = {(d["buck_id"], d["capture_id"]): a for a, d in deer_tags(con, list(dict.fromkeys(r["id"] for r in found))).items()}
+    ids, seen = list(tags.values()), {}
+    for i in range(0, len(ids), 500):
+        for a in rows(con, f"SELECT id, x, y, w, h, hx, hy, hw, hh, quality FROM animals WHERE id IN ({marks(ids[i:i + 500])})", *ids[i:i + 500]):
+            seen[a.pop("id")] = a
+    done = set()
+    for r in found:
+        who = r.pop("buck_id")
+        if (who, r["id"]) in done:
+            continue
+        done.add((who, r["id"]))
+        r.update(season=season_of(r["ts"], m) if r["ts"] else None, focus=seen.get(tags.get((who, r["id"]))), doubt=doubts.get((who, r["id"])), identity=r.pop("state"))
+        out.setdefault(who, []).append(r)
+    return out
+
+
+def best_photos(items, record, cover, limit=3):
+    """The photos that stand for a season: the views a person chose, then the cover, then the clearest.
+    Photos under question come last and confirmed ones first, and different visits are preferred to near-identical frames."""
+    by = {t["id"]: t for t in items}
+    out = [by.get(record[k]) or {"id": record[k], "identity": None, "doubt": None} for k in ("front_capture_id", "side_capture_id") if record and record[k]]
+    rest = sorted((t for t in items if t["id"] not in {o["id"] for o in out}),
+                  key=lambda t: (not t["readable"], t["doubt"] is not None, t["identity"] != "confirmed", t["id"] != cover, -(t["focus"]["quality"] if t["focus"] else -50)))
+    fresh = []
+    for t in rest:
+        if t["encounter_id"] not in {o.get("encounter_id") for o in out + fresh}:
+            fresh.append(t)
+    return (out + fresh + [t for t in rest if t not in fresh])[:limit]
+
+
+def carried_ages(records, confirmed):
+    """Ages counted from the baseline season. Only between seasons in which a person confirmed this same animal."""
+    base = next((r for r in records.values() if r["age_baseline"] and r["age_low"] is not None), None)
+    out = {}
+    for s in confirmed if base and base["season"] in confirmed else ():
+        low, high = (base[k] + s - base["season"] for k in ("age_low", "age_high"))
+        if s != base["season"] and low >= 0 and not (s in records and records[s]["age_low"] is not None):
+            out[s] = {"low": low, "high": high, "from": season_label(base["season"])}
     return out
 
 
@@ -649,14 +721,8 @@ def buck_detail(con, buck_id):
     b["sightings"] = seen
     b["visits"] = {s: len([v for v in visits(con, seen) if v["state"] == s]) for s in ACTIVE}
     m = month(con)
-    tagged = photos(con, [r["capture_id"] for r in rows(con, """SELECT d.capture_id FROM detections d JOIN captures c ON c.id=d.capture_id
-                                                               WHERE d.buck_id=? ORDER BY c.ts""", buck_id)])
-    his = {a: d for a, d in deer_tags(con, [p["id"] for p in tagged]).items() if d["buck_id"] == buck_id}
-    seen_at = {r["capture_id"]: r for i in range(0, len(his), 500) for r in rows(con, f"""SELECT capture_id, x, y, w, h, hx, hy, hw, hh, quality FROM animals
-                                                                      WHERE id IN ({marks(list(his)[i:i + 500])})""", *list(his)[i:i + 500])}
-    for p in tagged:
-        p["season"] = season_of(p["ts"], m) if p["ts"] else None
-        p["focus"] = seen_at.get(p["id"])
+    mine_all = tagged(con, buck_id).get(buck_id, [])
+    full = {p["id"]: p for p in photos(con, [t["id"] for t in mine_all])}
     records = {r["season"]: r for r in rows(con, "SELECT * FROM buck_seasons WHERE buck_id=?", buck_id)}
     imported = {}
     for r in rows(con, f"SELECT substr(ts,1,10) ts, COUNT(*) n FROM captures c WHERE ts IS NOT NULL AND version_of IS NULL AND {HAS_FILE} GROUP BY 1"):
@@ -665,24 +731,22 @@ def buck_detail(con, buck_id):
     mine = set(b["seasons"]) | records.keys()
     span = mine | imported.keys()
     chosen = {p["id"]: p for p in photos(con, [r[k] for r in records.values() for k in ("front_capture_id", "side_capture_id") if r[k]])}
-    base = next((r for r in records.values() if r["age_baseline"] and r["age_low"] is not None), None)
-    confirmed = {s["season"] for s in seen if s["state"] == "confirmed"}
+    ages = carried_ages(records, b["confirmed_seasons"])
     b["season_cards"] = []
     for s in range(min(span), max(span) + 1) if span else []:
         own = [x for x in seen if x["season"] == s]
-        r = records.get(s)
+        r, his = records.get(s), [t for t in mine_all if t["season"] == s]
         card = {"season": s, "label": season_label(s), "record": r, "confirmed": len([x for x in own if x["state"] == "confirmed"]),
                 "probable": len([x for x in own if x["state"] == "probable"]), "imported_photos": imported.get(s, 0),
-                "photos": [p for p in tagged if p["season"] == s], "derived_age": None,
+                "photos": [{**full[t["id"]], **t} for t in his], "derived_age": ages.get(s),
+                "best": [t["id"] for t in best_photos(his, r, b["hero_capture_id"])],
                 "front": chosen.get(r["front_capture_id"]) if r else None, "side": chosen.get(r["side_capture_id"]) if r else None}
-        # Ages are only carried between seasons in which a person confirmed this same animal.
-        if base and s != base["season"] and s in confirmed and base["season"] in confirmed and not (r and r["age_low"] is not None):
-            low, high = (base[k] + s - base["season"] for k in ("age_low", "age_high"))
-            if low >= 0:
-                card["derived_age"] = {"low": low, "high": high, "from": season_label(base["season"])}
         b["season_cards"].append(card)
     b["candidates"] = [dict(p, encounter=encounters(con, "e.id=?", (p["encounter_id"],))[0]) for p in rows(
         con, """SELECT p.* FROM match_proposals p JOIN encounters e ON e.id=p.encounter_id WHERE p.buck_id=? AND p.state='open' AND e.status='active'""", buck_id)]
+    b["leaving"] = rows(con, """SELECT p.id, p.encounter_id, p.captures, p.rationale, e.code encounter, e.start_ts, o.id to_id, o.code, o.nickname FROM match_proposals p
+                                JOIN encounters e ON e.id=p.encounter_id JOIN bucks o ON o.id=p.buck_id
+                                WHERE p.from_buck_id=? AND p.state='open' AND e.status='active'""", buck_id)
     b["merged_from"] = rows(con, "SELECT id, code, nickname FROM bucks WHERE merged_into=?", buck_id)
     b["merged_target"] = one(con, "SELECT id, code, nickname FROM bucks WHERE id=?", b["merged_into"]) if b["merged_into"] else None
     b["history"] = history(con, buck_id=buck_id)
