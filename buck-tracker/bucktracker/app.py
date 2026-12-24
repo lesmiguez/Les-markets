@@ -521,6 +521,8 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
     def restored(path):
         result = backup.restore(store, path)
         judge.key = None
+        with store.write() as con:
+            seed.load_pending(con, app_dir)
         if auto_scan:
             scanner.start()
         return result

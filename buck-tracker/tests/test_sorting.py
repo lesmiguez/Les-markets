@@ -202,6 +202,15 @@ def test_pending_change_waits_for_a_person(make, tmp_path):
     assert len([x for x in make(app).get("matches")["proposals"] if x["pairs"]]) == 1
 
 
+def test_restoring_an_older_backup_still_brings_pending_changes(make, tmp_path):
+    app = synthetic.small_seed(tmp_path / "app")
+    old = make(app)
+    name = old.post("backups")["name"]
+    (app / "seed" / "pending_changes.json").write_text(json.dumps({"changes": [{"title": "t", "encounter": "W-01", "from": "LO-A", "to": "LO-B", "frames": [2], "reason": "r", "pairs": [[2, 15, 5]]}]}))
+    old.post(f"backups/{name}/restore")
+    assert len([x for x in old.get("matches")["proposals"] if x["pairs"]]) == 1
+
+
 def test_merging_bucks_moves_their_sightings(make, tmp_path):
     c = make()
     visits(c, tmp_path / "in", [[(1, BUCK)], [(1, BUCK)]])
