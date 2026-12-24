@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install --only-binary=:all: -r requirements.txt pytest pytest-xdist
+      - run: "python -m pip install --only-binary=:all: -r requirements.txt pytest pytest-xdist"
       - run: python -m pytest -q -n 4 tests
       - name: Start with the double-click launcher
         shell: pwsh
