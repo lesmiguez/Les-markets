@@ -50,7 +50,7 @@ export async function identify(over, root, want) {
 
 /* beside one known buck, then photo by photo */
 function together(over, x, a, ids, film, about, tell, again, head) {
-  const b = I.b, name = I.name || nm(b), n = ids().length, list = ids().map((i) => deer[i]);
+  const b = I.b, name = I.name || nm(b), n = ids().length, list = ids().map((i) => deer[i]).sort((x1, x2) => (x2.id === I.at) - (x1.id === I.at));
   if (I.set) {
     const count = btn('', () => { const yes = [...I.set].filter((i) => ids().includes(i)), rest = ids().filter((i) => !I.set.has(i)); tell(`${pl(yes.length, 'photo')} confirmed as ${name}${rest.length ? `, ${rest.length} probable` : ''}`, 'deer/assign', { ids: yes, maybe: rest, state: 'confirmed', ...(I.name ? { name: I.name } : { buck_id: b }) }); }, 'go big'), note = el('span', { class: 'soft' }), every = btn('', () => { const full = I.set.size === n; I.set.clear(); if (!full) ids().forEach((i) => I.set.add(i)); grid.paint(); });
     const grid = picker([{ a: list }], I.set, () => { const k = I.set.size; count.textContent = k ? `Confirm ${pl(k, 'photo')}` : 'Confirm'; count.disabled = !k; note.textContent = k && k < n ? `The other ${n - k} will be filed as probable.` : ''; every.textContent = k === n ? 'Select none' : `All ${n} are him`; }, { word: 'Him', act: false });
