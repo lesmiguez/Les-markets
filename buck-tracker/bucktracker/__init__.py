@@ -1,2 +1,2 @@
 """Buck Tracker: a private, local-first whitetail identity and sighting tracker."""
-__version__ = "2.2.0"
+__version__ = "3.0.0"

@@ -21,8 +21,8 @@ def buck_label(b):
 
 # ---------- what the computer saw ----------
 
-def deer_tags(con, capture_ids, track_id=None):
-    """Which detected animal each existing buck tag refers to: {animal id: tag}. Unclear cases are left out."""
+def deer_tags(con, capture_ids, track_id=None, every=False):
+    """Which detected animal each existing buck tag refers to: {animal id: tag}. Unclear cases are left out. `every` adds tags that name nobody."""
     out, ids = {}, list(capture_ids)
     for i in range(0, len(ids), 500):
         q, chunk, found, tags = marks(ids[i:i + 500]), ids[i:i + 500], {}, {}
@@ -41,7 +41,7 @@ def deer_tags(con, capture_ids, track_id=None):
             if len(loose) == 1 and free:
                 out[max(free, key=lambda a: a["buck"])["id"]] = loose[0]
     own = {r["id"] for r in rows(con, "SELECT id FROM animals WHERE track_id=?", track_id)} if track_id else out
-    return {k: d for k, d in out.items() if d["buck_id"] and k in own}
+    return {k: d for k, d in out.items() if (every or d["buck_id"]) and k in own}
 
 
 def at(a):

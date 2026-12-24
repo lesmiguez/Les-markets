@@ -1,4 +1,6 @@
 """SQLite storage: schema migrations, connections, and audited (undoable) edits."""
+import contextlib
+import hashlib
 import json
 import sqlite3
 import threading
@@ -140,10 +142,16 @@ MIGRATIONS = [
     ALTER TABLE imports ADD COLUMN sources TEXT NOT NULL DEFAULT '';
     ALTER TABLE imports ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
     """,
+    # Deer a person skipped stay on a list, and a person can correct which way a deer is facing.
+    """
+    ALTER TABLE tracks ADD COLUMN skipped_at TEXT;
+    ALTER TABLE detections ADD COLUMN skipped_at TEXT;
+    ALTER TABLE animals ADD COLUMN view TEXT CHECK (view IN ('f','s','b','x'));
+    """,
 ]
 
 DEFAULTS = {"season_start_month": "7", "encounter_gap_minutes": "15", "next_buck_number": "1", "next_encounter_number": "1",
-            "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0", "next_track": "1"}
+            "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0", "next_track": "1", "last_upgrade": ""}
 
 
 class UserError(Exception):
@@ -164,8 +172,7 @@ class Store:
         self.path = self.root / "bucktracker.sqlite3"
         self.maintenance = threading.RLock()  # serialises import, backup, restore and sorting
         self.waiting, self.writers, self.counter = 0, 0, threading.Lock()
-        with self.connect() as con:
-            migrate(con)
+        self.upgraded = upgrade(self)
 
     def open(self):
         con = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -225,6 +232,49 @@ def transaction(con):
         con.execute("ROLLBACK")
         raise
     con.execute("COMMIT")
+
+
+KEPT = ("cameras", "captures", "assets", "bucks", "buck_seasons", "encounters", "encounter_captures", "encounter_bucks", "detections", "match_proposals", "version_links",
+        "tracks", "animals", "verdicts", "downloads", "audit_log")
+
+
+def fingerprint(con, columns=None):
+    """One checksum per table over every value in it, so an upgrade can prove it changed nothing."""
+    out, columns = {}, columns or {}
+    for t in KEPT:
+        cols = columns.get(t) or [r[1] for r in con.execute(f"PRAGMA table_info({t})")]
+        if cols:
+            digest = hashlib.sha256()
+            for r in con.execute(f"SELECT {','.join(cols)} FROM {t} ORDER BY id"):
+                digest.update(repr(tuple(r)).encode())
+            out[t] = (cols, digest.hexdigest())
+    return out
+
+
+def upgrade(store):
+    """Bring older data up to date. A copy is saved first, and every existing value is compared afterwards."""
+    with store.connect() as con:
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        if not 0 < version < len(MIGRATIONS):
+            migrate(con)
+            return None
+        before = fingerprint(con)
+        safety = store.root / "backups" / f"before-upgrade-{datetime.now():%Y%m%d-%H%M%S}.sqlite3"
+        copy = sqlite3.connect(safety)
+        try:
+            con.backup(copy)
+            copy.execute("PRAGMA journal_mode=DELETE")
+            if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or fingerprint(copy) != before:
+                raise UserError("Nothing was changed. The safety copy made before upgrading didn't match your data, so the upgrade stopped.")
+        finally:
+            copy.close()
+        migrate(con)
+        if fingerprint(con, {t: cols for t, (cols, _) in before.items()}) != before:
+            with contextlib.closing(sqlite3.connect(safety)) as old:
+                old.backup(con)
+            raise UserError("The upgrade didn't keep everything exactly as it was, so it was cancelled and your data was put back. Keep using the earlier version for now.")
+        con.execute("UPDATE settings SET value=? WHERE key='last_upgrade'", (safety.name,))
+        return safety.name
 
 
 def migrate(con):

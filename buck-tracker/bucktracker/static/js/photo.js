@@ -1,225 +1,104 @@
-// Everything that shows a photograph. Originals are displayed whole and unmodified; zoom and brightness are view-only.
-import { h, add, fill, api, edit, toast, day, time, when, bname, state, dot, btag, field, select, ask, release, size, LABEL, LEVEL, STATE } from './lib.js';
+// Showing photos. The original picture is only positioned inside a frame: never stretched, sharpened or redrawn.
+import { el, add, btn, ico, seg, day, clock, pick, sheet, api, sheetOpen, phone, bytes } from './ui.js';
+import { K, VIEW, nm, change, when, mine, deer } from './data.js';
+import { whoSheet } from './who.js';
 
-export const src = (p, kind = 'small') => p?.asset && p.asset.decode_status !== 'unreadable' ? `/media/${kind}/${p.asset.sha256}` : null;
-export function img(p, kind = 'small') {
-  const s = src(p, kind);
-  if (s) return h('img', { src: s, loading: 'lazy', decoding: 'async', alt: p.ts ? `Trail camera photo, ${when(p.ts)}` : 'Trail camera photo' });
-  if (p && !p.asset) return h('span', { class: 'none' }, p.batch_frame_id ? `Frame #${String(p.batch_frame_id).padStart(4, '0')} arrives with your original REVEAL export` : 'Photo not on this computer');
-  return h('span', { class: 'none' }, p ? 'This file is damaged and can’t be shown' : 'No photo yet');
+export const FRAMES = [['whole', 'Original'], ['deer', 'Whole deer'], ['rack', 'Antlers']];
+const STRIP = .945; // the camera prints its date strip along the bottom edge
+function place(img, a, mode, W, H) {
+  const [, , pw, ph] = K.photos[a.p], r = W / H;
+  if (mode === 'whole' || !a.b) { const k = Math.min(W / pw, H / ph); return [pw * k, `width:${pw * k}px;height:${ph * k}px;left:${(W - pw * k) / 2}px;top:${(H - ph * k) / 2}px`]; }
+  const head = mode === 'rack' && a.h; let [x, y, w, h] = (head || a.b).map((v, i) => v * (i % 2 ? ph : pw));
+  if (head) { y -= h * .28; h *= 1.62; }
+  const pad = head ? (r > 1.6 ? 1.08 : 1.3) : 1.22; let ch = Math.max(h * pad, w * pad / r), cw = ch * r;
+  if (cw > pw || ch > ph * STRIP) { const k = Math.min(pw / cw, ph * STRIP / ch); cw *= k; ch *= k; }
+  const cx = Math.max(0, Math.min(pw - cw, x + w / 2 - cw / 2)), cy = Math.max(0, Math.min(ph * STRIP - ch, y + h / 2 - ch / 2 - (head ? 0 : h * .03))), k = W / cw;
+  return [pw * k, `width:${pw * k}px;height:${ph * k}px;left:${-cx * k}px;top:${-cy * k}px`];
 }
-export const photo = (p, onclick, kind) => onclick && p?.asset
-  ? h('button', { type: 'button', class: 'photo', onclick, 'aria-label': `Open photo ${p.ts ? when(p.ts) : ''}` }, img(p, kind)) : h('div', { class: 'photo' }, img(p, kind));
-
-/** A thumbnail framed on the deer. The photo itself is untouched; only the frame moves. */
-export function closeup(p, kind = 'body', onclick) {
-  const f = p?.focus, s = src(p, 'large');
-  if (!f || !s) return photo(p, onclick);
-  const [x, y, w, h_] = frame(f, kind, p), im = h('img', { src: s, loading: 'lazy', decoding: 'async', alt: `Deer photographed ${when(p.ts)}`, style: `position:absolute;max-width:none;width:${100 / w}%;height:${100 / h_}%;left:${-100 * x / w}%;top:${-100 * y / h_}%;object-fit:fill` });
-  return onclick ? h('button', { type: 'button', class: 'photo', onclick, 'aria-label': `Open photo ${when(p.ts)}` }, im) : h('div', { class: 'photo' }, im);
-}
-/** A 4:3 view around the deer or his head, as shares of the photo, kept inside the picture where possible. */
-function frame(f, kind, p) {
-  if (kind === 'head' && f.hw) { const up = Math.min(f.hy, f.hh * .3); f = { ...f, hy: f.hy - up, hh: f.hh + up }; } // tall tines reach above the measured head
-  const r = (p.asset.width || 4) / (p.asset.height || 3), head = kind === 'head' && f.hw, pad = head ? 1.15 : 1.25;
-  const cx = head ? f.hx + f.hw / 2 : f.x + f.w / 2, cy = head ? f.hy + f.hh / 2 : f.y + f.h / 2;
-  let h_ = Math.max(head ? f.hh : f.h, (head ? f.hw : f.w) * r * 3 / 4) * pad; h_ = Math.min(1, h_);
-  const w = Math.min(1, h_ * 4 / 3 / r);
-  return [Math.min(1 - w, Math.max(0, cx - w / 2)), Math.min(1 - h_, Math.max(0, cy - h_ / 2)), w, h_];
-}
-
-/** A pannable, zoomable stage. Pinch, wheel, double-tap or buttons. */
-export function stage(fit) {
-  const layer = h('div', { class: 'zoom' });
-  const el = h('div', { class: 'stage' + (fit ? ' fit' : '') }, layer);
-  let base = { w: 1, h: 1 }, k = 1, x = 0, y = 0, cur = null, drawing = null, aim = null;
-  const pts = new Map();
-  const place = () => {
-    const W = el.clientWidth, H = el.clientHeight, w = base.w * k, hh = base.h * k;
-    x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, x));
-    y = hh <= H ? (H - hh) / 2 : Math.min(0, Math.max(H - hh, y));
-    layer.style.transform = `translate(${x}px,${y}px) scale(${k})`;
+const ro = new ResizeObserver((es) => { for (const e of es) e.target.fit?.(); });
+export function photo(a, { ratio = '4/3', mode = 'deer', cap, cls = '', zoom } = {}) {
+  const [, sha, pw, , , ok] = K.photos[a.p], f = el('span', { class: 'ph ' + cls });
+  if (ratio) f.style.aspectRatio = ratio;
+  if (!ok) return add(f, el('span', { class: 'broken' }, 'This photo file is damaged'), cap && el('span', { class: 'cap' }, cap));
+  const img = el('img', { alt: a.none ? `Photo from ${when(a)}` : `Deer photographed ${when(a)}`, decoding: 'async', loading: zoom ? null : 'lazy', draggable: 'false' }), lay = zoom ? el('span', { class: 'lay' }, img) : img;
+  let got = 0;
+  f.append(lay); if (cap) f.append(el('span', { class: 'cap' }, cap));
+  f.fit = () => {
+    if (!f.clientWidth) return;
+    const [wide, css] = place(img, a, mode, f.clientWidth, f.clientHeight), need = wide * Math.min(2, devicePixelRatio), size = zoom ? 3 : need <= 620 || pw <= 480 ? 1 : need <= 1500 || pw <= 1280 ? 2 : 3;
+    img.style.cssText = css;
+    if (size > got) { got = size; img.src = `/media/${size === 1 ? 'small' : size === 2 || pw <= 1280 && !zoom ? 'large' : 'original'}/${sha}`; }
   };
-  const measure = () => {
-    if (!cur?.asset) return;
-    const W = el.clientWidth, H = el.clientHeight, r = (cur.asset.width || 4) / (cur.asset.height || 3);
-    base = W / H > r ? { w: H * r, h: H } : { w: W, h: W / r };
-    layer.style.width = base.w + 'px'; layer.style.height = base.h + 'px';
-    if (aim) { const [fx, fy, fw, fh] = aim; k = Math.min(10, Math.max(1, Math.min(W / (fw * base.w), H / (fh * base.h)))); x = W / 2 - (fx + fw / 2) * base.w * k; y = H / 2 - (fy + fh / 2) * base.h * k; }
-    place();
-  };
-  const zoomAt = (f, cx, cy) => { aim = null; const n = Math.min(10, Math.max(1, k * f)); x = cx - (cx - x) * n / k; y = cy - (cy - y) * n / k; k = n; place(); };
-  const local = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const unit = (e) => { const r = layer.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map((v) => Math.min(1, Math.max(0, v))); };
-  el.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, ...local(e)); }, { passive: false });
-  el.addEventListener('dblclick', (e) => k > 1 ? (k = 1, place()) : zoomAt(3, ...local(e)));
-  el.addEventListener('pointerdown', (e) => {
-    el.setPointerCapture(e.pointerId);
-    if (drawing) { drawing.a = unit(e); drawing.el = h('div', { class: 'box' }); layer.append(drawing.el); return; }
-    pts.set(e.pointerId, local(e));
-  });
-  el.addEventListener('pointermove', (e) => {
-    if (drawing?.a) { const b = unit(e), a = drawing.a; drawing.box = { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(a[0] - b[0]), h: Math.abs(a[1] - b[1]) }; pos(drawing.el, drawing.box); return; }
-    const old = pts.get(e.pointerId); if (!old) return;
-    const now = local(e);
-    if (pts.size === 2) {
-      const other = [...pts].find(([id]) => id !== e.pointerId)[1];
-      zoomAt(Math.hypot(now[0] - other[0], now[1] - other[1]) / (Math.hypot(old[0] - other[0], old[1] - other[1]) || 1), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
-    } else { aim = null; x += now[0] - old[0]; y += now[1] - old[1]; place(); }
-    pts.set(e.pointerId, now);
+  ro.observe(f);
+  if (zoom) { f.classList.add('zoomable'); zoomer(f, lay, zoom); }
+  return f;
+}
+function zoomer(f, lay, o) {
+  let z = 1, x = 0, y = 0, moved = 0, sx = 0, last = 0; const pts = new Map();
+  const put = (tell = true) => { const W = f.clientWidth, H = f.clientHeight; x = Math.min(0, Math.max(W - W * z, x)); y = Math.min(0, Math.max(H - H * z, y)); lay.style.transform = `translate(${x}px,${y}px) scale(${z})`; f.dataset.zoom = z.toFixed(2); if (tell) o.sync?.(z, x / W, y / H); };
+  const at = (nz, px, py) => { nz = Math.max(1, Math.min(8, nz)); x = px - (px - x) * nz / z; y = py - (py - y) * nz / z; z = nz; put(); };
+  f.setZoom = (nz, rx, ry) => { z = nz; x = rx * f.clientWidth; y = ry * f.clientHeight; put(false); };
+  const loc = (e) => { const r = f.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  f.addEventListener('wheel', (e) => { e.preventDefault(); at(z * Math.exp(-e.deltaY * .002), ...loc(e)); }, { passive: false });
+  f.addEventListener('pointerdown', (e) => { if (e.target.closest('button,select')) return; f.setPointerCapture(e.pointerId); pts.set(e.pointerId, loc(e)); if (pts.size === 1) { moved = 0; sx = e.clientX; } });
+  f.addEventListener('pointermove', (e) => {
+    const was = pts.get(e.pointerId); if (!was) return; const n = loc(e);
+    if (pts.size === 2) { const other = [...pts].find(([i]) => i !== e.pointerId)[1]; at(z * far(n, other) / Math.max(1, far(was, other)), (n[0] + other[0]) / 2, (n[1] + other[1]) / 2); moved = 999; } else { moved += Math.abs(n[0] - was[0]) + Math.abs(n[1] - was[1]); if (z > 1) { x += n[0] - was[0]; y += n[1] - was[1]; put(); } }
+    pts.set(e.pointerId, n);
   });
   const up = (e) => {
-    pts.delete(e.pointerId);
-    if (drawing?.a) { const { box, el: b, done } = drawing; drawing = null; el.classList.remove('draw'); b.remove(); done(box && box.w > .01 && box.h > .01 ? box : null); }
+    if (!pts.delete(e.pointerId) || e.type === 'pointercancel') return;
+    const dx = e.clientX - sx; if (z === 1 && Math.abs(dx) > 50 && moved < 900 && o.swipe) return o.swipe(dx < 0 ? 1 : -1);
+    if (moved < 8) { const t = Date.now(); if (t - last < 320) { at(z > 1 ? 1 : 2.6, ...loc(e)); last = 0; } else last = t; }
   };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-  new ResizeObserver(measure).observe(el);
-  return {
-    el, zoom: (f) => zoomAt(f, el.clientWidth / 2, el.clientHeight / 2), reset() { aim = null; k = 1; place(); },
-    /** Frame the deer or his head. View only. */
-    focus(kind) { aim = cur?.focus && kind !== 'whole' ? frame(cur.focus, kind, cur) : null; k = 1; measure(); },
-    filter(v) { layer.style.filter = v; },
-    draw() { el.classList.add('draw'); return new Promise((done) => { drawing = { done }; }); },
-    show(p, boxes = true) {
-      cur = p; k = 1; aim = null;
-      const s = src(p, 'original');
-      fill(layer, s ? h('img', { src: s, alt: p.ts ? `Original photo, ${when(p.ts)}` : 'Original photo', draggable: false }) : img(p));
-      if (boxes) for (const a of p?.animals || []) if (a.w) { const b = h('div', { class: 'box', style: `--c:${a.color || '#cfd3c6'}` }, h('span', {}, a.buck_id ? bname(a) : 'Unidentified')); pos(b, a); layer.append(b); }
-      if (!p?.asset) { layer.style.width = el.clientWidth + 'px'; layer.style.height = el.clientHeight + 'px'; base = { w: el.clientWidth, h: el.clientHeight }; }
-      measure();
-    },
-  };
-}
-const pos = (el, b) => { for (const [k, v] of [['left', b.x], ['top', b.y], ['width', b.w], ['height', b.h]]) el.style[k] = v * 100 + '%'; };
-
-/** One side of a comparison: big photo, caption and a filmstrip of alternatives. `view` frames the deer or his head when the app knows where he is. */
-export function pane(title, photos, start = 0, { view, small, onshow, extra } = {}) {
-  const s = stage(true), cap = h('div', { class: 'cap' }), film = h('div', { class: 'film' });
-  let i = Math.max(0, start), mode = view || 'whole';
-  const known = photos.some((p) => p?.focus), bar = known && !small ? views(mode, (m) => { mode = m; s.focus(m); }) : null;
-  const show = (n) => {
-    i = n; s.show(photos[i], false); if (known) s.focus(mode);
-    const p = photos[i];
-    fill(cap, h('span', {}, p ? when(p.ts) : 'No photo'), h('span', { class: 'dim' }, p?.asset ? `${p.batch_frame_id ? `#${p.batch_frame_id} · ` : ''}${p.asset.width}×${p.asset.height}` : ''));
-    [...film.children].forEach((b, j) => b.setAttribute('aria-current', j === i));
-    onshow?.(p);
-  };
-  photos.forEach((p, j) => film.append(h('button', { type: 'button', onclick: () => show(j), 'aria-label': when(p.ts) }, img(p))));
-  const el = h('div', { class: 'pane' }, title, s.el, bar && h('div', { class: 'over' }, bar), extra, cap, photos.length > 1 && film);
-  requestAnimationFrame(() => show(i));
-  return { el, get photo() { return photos[i]; }, view(m) { mode = m; s.focus(m); }, step(n) { if (photos[i + n]) show(i + n); } };
-}
-export const VIEWS = { whole: 'Whole photo', deer: 'Deer', head: 'Antlers' };
-export function views(now, onpick) {
-  const el = h('div', { class: 'seg small', role: 'group', 'aria-label': 'View' }, Object.entries(VIEWS).map(([k, t]) => h('button', { type: 'button', class: 'tight', 'aria-pressed': k === now, onclick: () => { [...el.children].forEach((c, j) => c.setAttribute('aria-pressed', Object.keys(VIEWS)[j] === k)); onpick(k); } }, t)));
-  return el;
+  f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
 }
 
-/** Choose a buck with his photos beside the photo being identified. */
-export async function pickBuck({ title = 'Who is this?', photos = [], ok = 'Save', unknown = true, current, only }) {
-  const bucks = (await api('bucks')).filter((b) => b.status === 'active' && (!only || only(b)));
-  const right = h('div', { class: 'pane' });
-  const chosen = async (id) => {
-    const b = bucks.find((x) => x.id === +id);
-    if (!b) return fill(right, h('div', { class: 'empty' }, id === 'new' ? 'A new provisional profile will be created with a permanent ID.' : 'Recorded as a buck, but not counted as a new individual.'));
-    const { photos: all } = await api(`photos?buck=${b.id}&limit=40&sort=newest`);
-    all.sort((x, y) => (y.id === b.hero_capture_id) - (x.id === b.hero_capture_id));
-    fill(right, pane(h('div', { class: 'idline' }, dot(b.color), h('b', {}, bname(b)), h('span', { class: 'code dim' }, b.code)), all.length ? all : [b.hero].filter(Boolean)).el, h('p', { class: 'small muted' }, b.traits));
-  };
-  const name = h('input', { name: 'nickname', placeholder: 'Nickname (optional)', 'aria-label': 'Nickname for the new profile', hidden: true });
-  const radio = (value, ...label) => h('label', {}, h('input', { type: 'radio', name: 'who', value, required: true, checked: String(current ?? '') === value, onchange: () => { name.hidden = value !== 'new'; chosen(value); } }), label);
-  const body = h('div', { class: 'picker' },
-    h('div', { class: 'stack' }, photos.length ? pane(h('b', {}, photos.length > 1 ? `${photos.length} photos to identify` : 'Photo to identify'), photos).el : null),
-    h('div', { class: 'stack' }, right));
-  const p = ask({ title, ok, wide: true, body: h('div', { class: 'stack' }, body,
-    h('div', { class: 'options' }, bucks.map((b) => radio(String(b.id), dot(b.color), h('b', {}, bname(b)), h('span', { class: 'code dim' }, b.nickname ? b.code : ''))),
-      radio('new', 'New buck'), unknown && radio('unknown', 'A buck, but I can’t tell which')), name,
-    h('div', { class: 'fields' }, field('How sure are you he’s in the photo?', select('state', { probable: 'Probable', confirmed: 'Confirmed' })),
-      field('Confidence', select('confidence', LEVEL)), field('Points you can see', h('input', { name: 'points', type: 'number', min: 0, max: 60, inputMode: 'numeric' }))),
-    field('What makes you think so? (optional)', h('input', { name: 'rationale', placeholder: 'e.g. split G2 on the left, notch in right ear' }))) });
-  if (current) chosen(String(current)); else fill(right, h('div', { class: 'empty' }, 'Choose a buck below to compare his photos.'));
-  const r = await p;
-  if (!r) return null;
-  let buck_id = +r.who || null;
-  if (r.who === 'new') { const made = await edit('bucks', { nickname: r.nickname.trim() }); if (!made) return null; buck_id = made.id; }
-  return { buck_id, state: r.state, confidence: r.confidence === 'unrated' ? undefined : r.confidence, rationale: r.rationale.trim() || undefined, points: r.points ? +r.points : undefined };
-}
-export async function tagPhotos(photos, extra = {}) {
-  const r = await pickBuck({ photos, title: photos.length > 1 ? `Identify the buck in ${photos.length} photos` : 'Identify the buck', current: extra.current });
-  if (!r) return false;
-  delete extra.current;
-  return edit('photos/tag', { ids: photos.map((p) => p.id), ...r, ...extra }, photos.length > 1 ? `Tagged ${photos.length} photos.` : 'Photo tagged.');
-}
+/** Lets a person say which way the deer is facing. The app's own reading is only a starting point. */
+export const angle = (a, after) => !a.found ? null : pick('Which way he is facing', [...(a.v ? [] : [['', 'Angle not clear']]), ...Object.entries(VIEW)], a.v, async (v) => { if (await change(`Angle set to ${VIEW[v].toLowerCase()}`, 'deer/view', { id: a.id, view: v })) after(); }, 'pill small');
 
-/** Full-screen viewer over an ordered list of photos. */
-export function openViewer(list, index = 0, onclose) {
-  let i = index, p, changed = false, bright = 1;
-  const s = stage(), side = h('aside'), pos = h('span', { class: 'num muted' });
-  const slider = h('input', { type: 'range', min: .6, max: 3, step: .1, value: 1, 'aria-label': 'Brightness, view only', oninput: () => { bright = +slider.value; look(); } });
-  const look = () => s.filter(bright === 1 ? '' : `brightness(${bright}) contrast(${1 + (bright - 1) * .15})`);
-  const tool = (text, f, label) => h('button', { type: 'button', class: 'tight', onclick: f, 'aria-label': label }, text);
-  const d = h('dialog', { class: 'viewer', 'aria-label': 'Photo viewer' }, h('div', { class: 'lay' },
-    h('div', { class: 'left' }, s.el, h('div', { class: 'tools' },
-      tool('‹ Previous', () => go(-1)), tool('Next ›', () => go(1)), pos, h('span', { class: 'grow' }),
-      h('label', { class: 'row small muted' }, 'Brightness (view only)', slider), tool('−', () => s.zoom(.7), 'Zoom out'), tool('+', () => s.zoom(1.5), 'Zoom in'), tool('Whole photo', () => s.reset()))), side));
-  const go = (n) => { if (list[i + n]) { i += n; load(); if (i > list.length - 15) onclose?.more?.(); } };
-  const save = async (promise) => { if (await promise) { changed = true; await load(true); } };
-  const label = (k) => save(edit('photos/label', { ids: [p.id], label: p.triage === k ? null : k }, p.triage === k ? 'Label removed.' : `Marked ${LABEL[k].toLowerCase()}.`));
-  const mark = async () => {
-    if (!p?.asset) return;
-    toast('Drag a box around the deer.');
-    const box = await s.draw();
-    if (box) save(tagPhotos([p], { box })); else toast('No box drawn. Drag across the deer to mark it.');
-  };
-  async function load(keep) {
-    pos.textContent = `${i + 1} of ${list.length}`;
-    let next;
-    try { next = await api('photos/' + list[i].id); } catch (e) { toast(e.message, { bad: true }); return; }
-    if (next.id !== list[i].id) return;
-    p = list[i] = { ...list[i], ...next };
-    s.show(p); look();
-    if (!keep) side.scrollTop = 0;
-    const ups = p.versions || [];
-    fill(side,
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', {}, p.ts ? time(p.ts, true) : 'No date'), h('p', { class: 'muted' }, p.ts ? day(p.ts) : 'Add a date below')),
-        h('button', { type: 'button', class: 'icon', onclick: () => d.close(), 'aria-label': 'Close viewer' }, '✕')),
-      h('section', {}, h('h3', { style: 'margin-bottom:8px' }, 'What’s in this photo?'),
-        h('div', { class: 'labels' }, Object.entries(LABEL).map(([k, t], n) => h('button', { type: 'button', 'aria-pressed': p.triage === k, onclick: () => label(k) }, t, h('kbd', {}, n + 1)))),
-        !p.triage && p.screening !== 'never' && h('p', { class: 'small dim', style: 'margin-top:8px' }, p.screening === 'prior_evidence' ? 'Picked as evidence in the earlier screening. Not yet checked by you.' : 'Looked at in the earlier screening, but no label was recorded for it.')),
-      h('section', {}, h('h3', {}, 'Bucks in this photo'),
-        p.animals.map((a) => h('div', { class: 'animal' }, h('div', { class: 'row' }, a.buck_id ? h('a', { href: '#/bucks/' + a.buck_id, onclick: () => d.close() }, btag(a)) : h('span', { class: 'tag' }, 'Unidentified buck'), a.buck_id && state(a.state)),
-          a.note && h('p', { class: 'small muted' }, a.note), a.points_visible != null && h('p', { class: 'small muted' }, `${a.points_visible} points visible`),
-          h('div', { class: 'row' }, h('button', { type: 'button', class: 'tight', onclick: () => save(tagPhotos([p], { animal_id: a.id, current: a.buck_id })) }, a.buck_id ? 'Change' : 'Identify'),
-            h('button', { type: 'button', class: 'tight quiet', onclick: () => save(edit('animals/' + a.id, null, 'Tag removed.', 'DELETE')) }, 'Remove')))),
-        h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { type: 'button', class: p.animals.length ? '' : 'primary', onclick: () => save(tagPhotos([p])) }, p.animals.length ? 'Add another buck' : 'Identify a buck', h('kbd', {}, 'B')),
-          h('button', { type: 'button', onclick: mark }, 'Mark with a box'))),
-      p.encounters?.length ? h('section', {}, h('h3', {}, 'Encounter'), p.encounters.map((e) => h('p', {}, h('a', { href: '#/encounters/' + e.id, onclick: () => d.close() }, `${e.code}, ${when(e.start_ts)}`)))) : null,
-      h('section', {}, h('h3', { style: 'margin-bottom:8px' }, 'Details'), h('dl', { class: 'kv' },
-        h('dt', {}, 'Camera'), h('dd', {}, p.camera), h('dt', {}, 'Time from'), h('dd', {}, p.ts_source, p.ts_original ? ` (was ${p.ts_original === 'unknown' ? 'undated' : when(p.ts_original)})` : ''),
-        p.temperature_f != null && [h('dt', {}, 'Temperature'), h('dd', {}, p.temperature_f + '°F')], p.moon && [h('dt', {}, 'Moon'), h('dd', {}, p.moon)],
-        p.asset && [h('dt', {}, 'Lighting'), h('dd', {}, { colour: 'Colour (daylight)', infrared: 'Infrared (low light)', unknown: 'Unknown' }[p.asset.light])],
-        p.notes && [h('dt', {}, 'Notes'), h('dd', { class: 'pre' }, p.notes)]),
-        h('button', { type: 'button', class: 'tight', style: 'margin-top:10px', onclick: () => save(editDetails(p)) }, 'Edit details')),
-      h('section', {}, h('h3', { style: 'margin-bottom:8px' }, ups.length > 1 ? 'Original files (same photo)' : 'Original file'), ups.map((a) => h('p', { class: 'small', style: 'overflow-wrap:anywhere' },
-        h('a', { href: `/media/original/${a.sha256}?download` }, 'Download'), ` ${a.original_name} · ${a.width ? `${a.width}×${a.height}, ` : ''}${size(a.bytes)}`, a.decode_status !== 'ok' && h('span', { class: 'danger' }, a.decode_status === 'truncated' ? ' · file is cut short' : ' · file is unreadable')))));
+/* ---------- one photo, full screen ---------- */
+let close = null;
+export const viewerOpen = () => !!close;
+export const shutViewer = () => close?.(true);
+export function viewer(list, at, { act = true, closed } = {}) {
+  close?.(true);
+  const from = document.activeElement, box = el('div', { class: 'view', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Photo', tabindex: '-1' }); let mode = 'whole', ids = list.map((a) => a.id);
+  const get = () => ids.map((i) => all().find((a) => a.id === i)).filter(Boolean), all = () => cacheOf(ids), start = list[at].who;
+  close = (silent) => { close = null; box.remove(); document.removeEventListener('keydown', key, true); if (from?.isConnected) from.focus({ preventScroll: true }); if (!silent) closed?.(); };
+  const go = (d) => { if (ids[at + d] != null) { at += d; show(); } };
+  const key = (e) => { if (sheetOpen() || e.target.matches('select,input')) return; if (e.key === 'Escape') { e.stopPropagation(); close(); } if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
+  function show() {
+    const now = get(); if (!now.length) return close(); at = Math.min(at, now.length - 1); ids = now.map((a) => a.id);
+    const a = now[at], w = a.who, f = photo(a, { ratio: null, mode, zoom: { swipe: go } });
+    if (at) f.append(ico('back', 'Previous photo', () => go(-1), 'arrow left')); if (now[at + 1]) f.append(ico('next', 'Next photo', () => go(1), 'arrow right'));
+    // After a change the photo keeps its place in the list, unless it no longer belongs in it.
+    const after = () => { if (start) ids = ids.filter((i) => cacheOf([i])[0]?.who === start); ids.length ? show() : close(); };
+    box.replaceChildren(el('div', { class: 't' }, el('div', {}, el('b', {}, w ? nm(w) : 'No name yet'), el('span', { class: 'soft' }, `  ${w ? (a.sure ? 'Confirmed, ' : 'Probably him, ') : ''}${a.at ? `${day(a.at)}, ${clock(a.at)}` : 'no date'}`)), el('span', { class: 'soft donly' }, `${at + 1} of ${now.length}`), ico('x', 'Close', () => close())), f,
+      el('div', { class: 'b' }, a.b ? seg(FRAMES, mode, (m) => { mode = m; show(); }, 'How to show the photo') : null,
+        act && w && !a.sure && btn(phone() ? 'Yes, it’s him' : `Yes, this is ${nm(w)}`, async () => { if (await change(`Confirmed as ${nm(w)}`, 'deer/assign', { ids: [a.id], buck_id: w, state: 'confirmed' })) after(); }, 'go'),
+        act && btn(w ? 'Not him' : 'Name this buck', () => whoSheet([a], after)),
+        act && w && a.p !== K.bucks[w].hero && btn('Main photo', async () => { if (await change(`Now ${nm(w)}’s main photo`, `bucks/${w}`, { hero_capture_id: a.p }, { method: 'PATCH' })) show(); }),
+        act && w && mine(w).length > 1 && btn('Compare', () => { close(true); location.hash = `#/compare/${w}/${a.id}`; }), act && angle(a, show), btn('Details', () => details(a, show), 'plain')));
   }
-  d.addEventListener('keydown', (e) => {
-    if (e.target.matches('input:not([type=range]),textarea,select') || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]:not(.viewer)')) return;
-    if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1);
-    else if (e.key >= '1' && e.key <= '5' && p) label(Object.keys(LABEL)[e.key - 1]); else if (e.key.toLowerCase() === 'b' && p) save(tagPhotos([p])); else return;
-    e.preventDefault(); e.stopPropagation();
-  });
-  d.addEventListener('close', () => { release(d); if (changed || onclose?.always) onclose?.(); });
-  document.body.append(d); d.showModal(); load();
+  document.addEventListener('keydown', key, true); document.body.append(box); show(); box.focus({ preventScroll: true });
+}
+const cacheOf = (ids) => ids.map((i) => deer[i]).filter(Boolean);
+
+async function details(a, after) {
+  const p = await api('photos/' + a.p), date = el('input', { type: 'datetime-local', step: 1, value: (p.ts || '').slice(0, 19), 'aria-label': 'Date and time' }), f = p.asset;
+  const s = sheet(el('h2', {}, 'About this photo'), el('p', { class: 'soft gap' }, `${p.camera}. ${f ? `${f.width} × ${f.height}, ${bytes(f.bytes)}. ` : ''}${p.name}`),
+    el('div', { class: 'row' }, el('label', {}, 'Date and time'), date, btn('Save', async () => { if (!date.value) return; s.close(); if (await change('Date corrected', 'photos/' + a.p, { ts: date.value }, { method: 'PATCH' })) after(); })),
+    p.versions.length > 1 && el('p', { class: 'soft row' }, `${p.versions.length} copies of this photo are kept. The largest is shown.`),
+    el('div', { class: 'bar gap' }, f && el('a', { class: 'btn', href: `/media/original/${f.sha256}?download` }, 'Save the original file'), btn('Close', () => s.close(), 'plain')));
 }
 
-async function editDetails(p) {
-  const r = await ask({ title: 'Photo details', body: h('div', { class: 'stack' },
-    field('Date and time shown on the photo', h('input', { type: 'datetime-local', step: 1, name: 'ts', value: p.ts || '' })),
-    h('div', { class: 'fields' }, field('Temperature (°F)', h('input', { type: 'number', name: 'temperature_f', value: p.temperature_f ?? '' })), field('Moon', h('input', { name: 'moon', value: p.moon }))),
-    field('Notes', h('textarea', { name: 'notes', value: p.notes })), h('p', { class: 'small dim' }, 'The original file and its original time are always kept.')) });
-  if (!r) return false;
-  const body = { notes: r.notes, moon: r.moon, temperature_f: r.temperature_f === '' ? null : +r.temperature_f };
-  if (r.ts && r.ts !== p.ts) body.ts = r.ts;
-  return edit('photos/' + p.id, body, 'Details saved.', 'PATCH');
+/* ---------- a grid people pick from ---------- */
+/** Tiles that select on tap. Only the touched tile changes, so long lists stay smooth. `set` holds the chosen ids. */
+export function picker(groups, set, changed, { word = 'Selected', cap, look, act = true, mode } = {}) {
+  const flat = groups.flatMap((g) => g.a), tiles = new Map(), marks = [];
+  const paint = () => { for (const [i, t] of tiles) { const on = set.has(i); t.classList.toggle('pick', on); t.firstChild.setAttribute('aria-pressed', String(on)); t.querySelector('.mark').hidden = !on; } for (const m of marks) m(); changed?.(); };
+  const tile = (a) => { const t = el('div', { class: 'tile' }, el('button', { type: 'button', class: 'face', onclick: () => { set.has(a.id) ? set.delete(a.id) : set.add(a.id); paint(); }, 'aria-label': `Photo from ${when(a)}, ${clock(a.at)}` }, photo(a, { cap: cap?.(a) ?? `${a.at ? day(a.at, false) : 'No date'}, ${clock(a.at)}`, mode })), el('span', { class: 'mark', hidden: true }, word), ico('big', 'Look closer', () => (look ? look(a) : viewer(flat, flat.indexOf(a), { act })), 'zoom')); tiles.set(a.id, t); return t; };
+  const box = el('div', {}, groups.map((g) => { const every = g.head && g.a.length > 1 && btn('', () => { const full = g.a.every((a) => set.has(a.id)); for (const a of g.a) full ? set.delete(a.id) : set.add(a.id); paint(); }, 'plain tight'); if (every) marks.push(() => { every.textContent = g.a.every((a) => set.has(a.id)) ? 'Select none' : `Select these ${g.a.length}`; }); return [g.head && el('div', { class: 'ghead' }, el('h3', {}, g.head), every), el('div', { class: 'grid' }, g.a.map(tile))]; }));
+  box.paint = paint; paint(); return box;
 }

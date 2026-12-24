@@ -13,53 +13,60 @@ If Windows shows "Windows protected your PC", choose **More info**, then **Run a
 
 **To stop:** close the black Buck Tracker window. Everything is already saved.
 
-**Updating from an earlier version:** close Buck Tracker, make a backup in **Settings**, then unzip the new version over the old folder (or anywhere else). Your photos and work live in a separate folder and are picked up as they are.
+**Updating from an earlier version:** close Buck Tracker and unzip the new version over the old folder (or anywhere else). Your photos and work live in a separate folder. The first start saves a copy of your data in `backups` (its name starts with `before-upgrade`), then upgrades it and compares every value with the copy. If anything differs, your data is put back as it was and the app says so.
 
-## First session
+## The three pages
 
-1. Open **Import** and choose **Import it now**. Sorting starts by itself afterwards. You can pause it, or close the app and carry on another day.
-2. **Review → Identify bucks**: one deer from one visit at a time, his clearest photo first, beside the profiles he most resembles. Answer **Yes**, **Probably**, **Not him**, **New buck**, **Can't tell** or **Not a buck**.
-3. **Review → Quick check**: a page of unlikely deer. Click any with antlers, then set the rest aside with one button.
-4. **Review → Possible matches**: proposed identity changes, side by side. Nothing moves until you choose.
-5. **Settings → Back up now**.
+- **My Bucks**: every buck you've named. Open one for his life history: one column per season, the same angle in each, with the age, points and score you've recorded. **See all** opens every photo from a season.
+- **Identify**: one deer at a time beside the bucks he most resembles. Tap a likely match to see the two side by side, then answer **Yes**, **Probably** or **Not him**.
+- **Photos**: everything, by date, with filters for buck, season and month.
 
-## A buck's life history
+Backup, cameras, history and the rest are behind the settings button at the top right.
 
-**Bucks** is the front page. Each card shows a buck's latest best photo, a strip of his seasons, and what is recorded about him.
+## Comparing
 
-- **His profile** opens on his seasons in order, with the best photos from each. Switch between **Whole photo**, **Deer** and **Antlers** to line them up.
-- **Click a season** for every photo of him that year, grouped by visit.
-- **Compare seasons** puts any two side by side in the same view, with age, points and gross score lined up beneath.
-- **Best photos** are chosen in this order: the front and broadside views you pick in **Record details**, then photos you confirmed, then his cover photo, then the clearest. A photo with an open question about who it shows comes last.
-- **Known and estimated are drawn differently.** A known age, a full count or a measured score is plain. An estimate has `~` and a dashed line. `8+` means at least 8 points are visible. Every photo is marked Confirmed or Probable. Possible matches sit in their own box and are never counted.
-- What was here before is under **Overview**: what is waiting for you, photos by month and the latest visits.
+- **Original / Whole deer / Antlers** changes how both photos are framed. The photos themselves are never altered.
+- **Zoom together** moves both photos at once. Tap it to zoom each one separately.
+- **Front / Side / Rear** picks the same angle for both. If a buck has no photo from that angle, the app says so and shows the nearest thing it has.
+- The angle is worked out by the app and is sometimes wrong. Change it in the small menu beside the photo, or in the full-screen view on a phone.
+
+## Nothing is confirmed for you
+
+- When a visit has several photos, saying **Yes** asks which ones you're sure of. Only the ones you tick are confirmed. The rest are filed as probable.
+- **Not him** is remembered. That buck isn't offered again for that deer, and the app learns from it.
+- **Skip** and **Not sure** put a deer under **Set aside**, linked from My Bucks and Identify, until you decide.
+
+## Putting matches right
+
+Open a buck and choose **Fix matches**:
+
+- **Some photos aren't him**: tap the wrong ones, then say who they are.
+- **This is two different bucks**: tap the second one's photos and give him a name.
+- **He's the same as another buck**: see both side by side, then join them. Two bucks in the same photo can't be joined.
+
+Every change has an **Undo**, and **Settings → History** can take back older ones.
 
 ## How the recognition works
 
 - It finds animals, decides whether each deer looks like a buck, follows each deer through a visit, and picks his clearest photo. Two bucks at the feeder stay two bucks.
-- **Cautious** is the default: a deer whose head is hidden goes to Quick check instead of being dropped. You can change this in Settings without sorting again.
-- It starts by saying **Not sure who this is** and only orders the profiles to compare. It recommends a name once it has been right at least 9 times in 10 on 12 or more of your confirmed visits, tested by hiding one whole visit at a time so near-identical photos can't help it. **How suggestions learn** shows the current score.
-- Every Yes and Not him adjusts the weighing. Confirming two or more clear visits of each regular buck helps most.
-- It never estimates age, points or score. Those are yours, in **Record details** on a season.
-- **Get full resolution** lists the small photos whose HD originals would help most. Request them in REVEAL, then import the files. Each joins its small copy.
+- **Careful** is the default: a deer whose head is hidden goes to the unlikely deer list instead of being dropped. You can change this in Settings without sorting again.
+- It starts by saying **Not sure who this is** and only orders the profiles to compare. It recommends a name once it has been right at least 9 times in 10 on 12 or more of your confirmed visits, tested by hiding one whole visit at a time so near-identical photos can't help it. **Settings → How well suggestions are doing** shows the current score.
+- Every confirmed photo and every Not him adjusts the weighing. Confirming two or more clear visits of each regular buck helps most.
+- It never estimates age, points or score. Those are yours: tap Age, Points or Score on a season.
+- **Settings → Photos worth getting in full resolution** lists the small photos whose HD originals would help most. Request them in REVEAL, then import the files. Each joins its small copy.
 
-## Later exports
+## Adding photos
 
-Drop any REVEAL ZIP, folder or photos on **Import**. Photos you already have are skipped, and only new ones are sorted. 
+Use **Add photos**, or drag any REVEAL ZIP, folder or photos onto the app. Photos you already have are skipped. Add as many ZIPs as you like at once. If the app or computer stops part way, it carries on from the same place next time. A new camera gets its own entry, which you can rename in Settings.
 
-Add as many ZIPs as you like at once, even while photos are being sorted. Each ZIP is its own line in the import queue, with its own progress. If the app or computer stops part way, the queue carries on from the same place next time. A failed import keeps its files and offers **Continue**. The same ZIP twice is recognised and adds nothing. Cameras are recognised from the file name, and a new camera gets its own entry that you can rename.
-
-While identifying: `1`–`3` pick a profile, `Y` yes, `P` probably, `N` not him, `B` new buck, `U` can't tell, `X` not a buck, arrows move. Any answer can be undone.
-
-In **Review → All photos**: arrows move, `Space` selects, `Shift`+arrows extends, `1`–`5` label, `B` identifies a buck, `S` skips, `Enter` opens the photo.
+Keyboard, in Identify: `1`–`4` choose a buck, then `Y` yes, `P` probably, `N` not him. `B` new buck, `U` not sure, `X` not a buck, `S` skip.
 
 ## What the words mean
 
-- **Confirmed**: you said so. **Probable**: likely, not confirmed. **Unassigned**: a buck, not matched to anyone, and not counted as a new one.
+- **Confirmed**: you said so. **Probable**: likely, not confirmed.
 - **Season**: starts in July by default, so January 2025 is in 2024–25. Change it in Settings.
-- **Visit**: one buck at one camera, with gaps under 15 minutes joined.
-- **Age**: yours to estimate. If you mark a baseline, other seasons count from it, but only where you have confirmed him in both.
-- **Most changed / Least changed**: a sorting hint comparing each photo with its neighbours. It is separate from the buck recognition above.
+- **Age**: yours to estimate. If you mark a season as the one to count from, other seasons follow it, but only where you have confirmed him in both.
+- **At least 8**: 8 points are visible. **About** marks an estimate.
 
 ## Your data
 
@@ -67,6 +74,7 @@ Everything is in `BuckTrackerData` in your user folder (for example `C:\Users\Yo
 
 - Original photos are stored byte for byte under `originals` and are never edited. **Settings → Check originals** proves it.
 - **Back up now** writes one ZIP with everything and checks it. Keep a copy on a USB drive.
+- **Going back to the version before an upgrade:** move `BuckTrackerData` aside as a spare, run the older version once so it makes a new folder, then use the backup ZIP you made with the older version (**Settings → Restore from a file**). The `before-upgrade` file is a full copy of your bucks and decisions if anything ever needs to be recovered.
 - **Moving to another Surface:** install there, then **Settings → Restore from a file** and choose the backup.
 - Restoring saves your current data first and never deletes photos.
 

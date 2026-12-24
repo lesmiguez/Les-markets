@@ -1,173 +1,104 @@
-// Naming bucks one deer at a time, quick checks of unlikely ones, full-resolution requests and sorting progress.
-import { h, fill, api, edit, ask, toast, release, day, time, when, span, bname, dot, plural, empty, field } from './lib.js';
-import { img, stage, views, closeup, openViewer, pane } from './photo.js';
-import { onLive } from './live.js';
-import { app, reload, refreshState } from './main.js';
+// One deer at a time: who is he? Then the photos still to confirm, the ones set aside, and the unlikely ones.
+import { el, fill, btn, ico, seg, pl, phone, clock, api } from './ui.js';
+import { K, VIEW, nm, mine, live, best, clearest, cover, rank, deer, change, toName, setAside, toCheck, unlikely, unsure, when } from './data.js';
+import { photo, viewer, picker, angle } from './photo.js';
+import { nameSheet, whoSheet } from './who.js';
+import { frames, linker, labelled, mismatch, pair } from './compare.js';
+import { draw, go } from './main.js';
 
-let keys = null;
-export function leaveIdentify() { if (keys) document.removeEventListener('keydown', keys); keys = null; document.body.classList.remove('idmode'); }
-const phone = () => matchMedia('(max-width: 760px)').matches;
+let I = {}, near = {}; // I: where the person is with this deer. near: ranking for each deer, asked once per state of the data
+export const leave = () => { I = {}; near = {}; };
+export const working = () => !!(I.b || I.out?.size || I.set);
+const low = (v) => VIEW[v].toLowerCase();
 
-/* ---------- who is this? ---------- */
-export async function identify(root, query = {}) {
-  const status = query.status === 'unsure' ? 'unsure' : 'open', fetchIds = async () => (await api(`sightings?status=${status}${status === 'open' ? '&tier=buck' : ''}&limit=1000`)).tracks.map((t) => t.id);
-  let ids = await fetchIds(), at = Math.max(0, ids.indexOf(+query.id));
-  if (query.id && !ids.includes(+query.id)) { ids = [+query.id, ...ids]; at = 0; }
-  const body = h('div', { class: 'idbody' });
-  fill(root, body);
-  // Sorting may add or regroup sightings while this page is open. Keep the one on screen and refresh the rest.
-  const renew = async () => { const cur = ids[at], list = await fetchIds(), n = list.indexOf(cur); ids = list; at = n >= 0 ? n : Math.min(at, Math.max(0, list.length - 1)); return n >= 0; };
-  onLive(body, async () => { const none = !ids.length, here = await renew(); if (none ? ids.length : !here && !busy) return load(); pager(); });
-  let busy = false, ready = 0, t, shown, right, small;
-  const place = h('span', { class: 'num muted' }), pager = () => { place.textContent = small ? `${at + 1} / ${ids.length}` : `${at + 1} of ${ids.length}`; };
-  const ans = h('div', { class: 'row' });
-  const go = (d) => { const to = at + d; if (to < 0 || to >= ids.length) return; at = to; load(); };
-  const answer = async (data, message) => {
-    if (busy || performance.now() < ready) return; // a double tap must never answer for the next deer
-    busy = true;
-    const ok = await edit(`sightings/${t.id}`, data, message);
-    busy = false;
-    if (!ok) { await renew(); return load(); }
-    refreshState().then(() => query.count?.());
-    if (data.answer === 'not_him' || data.answer === 'separate') return load();
-    ids.splice(at, 1); if (at >= ids.length) at = Math.max(0, ids.length - 1);
-    load();
-  };
-  const pick = (c) => {
-    shown = c;
-    if (small) return pickSmall(c);
-    [...right.querySelectorAll('.cand')].forEach((b) => b.setAttribute('aria-pressed', +b.dataset.id === c.buck_id));
-    fill(right.querySelector('.ref'), h('ul', { class: 'reasons' }, c.why.map((r) => h('li', {}, r)), c.against.map((r) => h('li', { class: 'no' }, r))), c.photos.length ? pane(null, c.photos, 0, { view: 'deer' }).el : h('div', { class: 'empty' }, 'No photos of him on this computer yet.'),
-      c.traits && h('p', { class: 'small muted' }, c.traits));
-    fill(ans, h('button', { class: t.sure && c === t.suggestions[0] ? 'primary' : '', onclick: () => yes('confirmed') }, `Yes, ${bname(c)}`, h('kbd', {}, 'Y')), h('button', { onclick: () => yes('probable') }, 'Probably', h('kbd', {}, 'P')), h('button', { onclick: no }, 'Not him', h('kbd', {}, 'N')), h('span', { class: 'sep' }));
-  };
-  const yes = (s) => shown && answer({ answer: 'buck', buck_id: shown.buck_id, state: s }, s === 'confirmed' ? `Confirmed as ${bname(shown)}.` : `Marked probable: ${bname(shown)}.`);
-  const no = () => shown && answer({ answer: 'not_him', buck_id: shown.buck_id }, `Ruled out ${bname(shown)} for this deer.`);
-  const fresh = async () => {
-    const r = await ask({ title: 'New buck', ok: 'Create and confirm', body: h('div', { class: 'stack' }, field('Nickname (optional)', h('input', { name: 'nickname', autofocus: true })), field('Distinctive antler features', h('textarea', { name: 'traits', placeholder: 'e.g. split brow tine on the left, very wide' })), h('p', { class: 'small dim' }, 'He gets a permanent ID. These photos become his first confirmed sighting.')) });
-    const made = r && await edit('bucks', r);
-    if (made) answer({ answer: 'buck', buck_id: made.id, state: 'confirmed' }, 'New buck created and confirmed.');
-  };
-  const other = async () => {
-    const r = await ask({ title: 'Choose a buck', ok: 'Compare', body: h('div', { class: 'options' }, t.others.map((b, i) => h('label', {}, h('input', { type: 'radio', name: 'b', value: b.buck_id, checked: !i }), dot(b.color), bname(b), h('span', { class: 'code dim' }, b.nickname ? b.code : '')))) });
-    if (!r) return;
-    const b = t.others.find((x) => x.buck_id === +r.b);
-    const c = { ...b, photos: await api(`bucks/${b.buck_id}/clearest?limit=8`), why: [], against: [], traits: '' };
-    if (small) cards.querySelector('.more').before(card(c));
-    pick(c);
-    if (small) compare();
-  };
-  const apart = async () => {
-    const boxes = t.photos.map((p) => h('label', { class: 'mini' }, closeup(p, 'deer'), h('span', { class: 'row small' }, h('input', { type: 'checkbox', value: p.animal }), time(p.ts, true))));
-    const r = await ask({ title: 'Which photos show a different deer?', ok: 'Separate them', wide: true, body: h('div', { class: 'minis' }, boxes) });
-    const chosen = boxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => +i.value);
-    if (r && chosen.length) answer({ answer: 'separate', animals: chosen }, 'Separated. The other deer is waiting in this list.');
-  };
-  /* phone: the deer on top with nothing over him, everything you touch at the bottom */
-  let cards, act;
-  const pickSmall = (c) => {
-    [...cards.children].forEach((b) => b.setAttribute('aria-pressed', +b.dataset.id === c.buck_id));
-    const lead = t.sure && c === t.suggestions[0]; // unsure: looking closer is the main button, not agreeing
-    fill(act, h('button', { class: lead ? '' : 'primary', onclick: compare }, 'Compare'), h('button', { onclick: no }, 'Not him'), h('button', { class: lead ? 'primary' : 'yes', onclick: () => yes('confirmed') }, `Yes, ${bname(c)}`));
-  };
-  const card = (c) => h('button', { type: 'button', class: 'pickcard', 'data-id': c.buck_id, onclick: () => shown === c ? compare() : pick(c) }, c.photos.length ? closeup(c.photos[0], 'head') : h('div', { class: 'photo' }), h('span', {}, dot(c.color), h('span', { class: 'cut' }, bname(c))));
-  let onSmall = 0;
-  function loadSmall() {
-    const s = stage(), film = h('div', { class: 'film' }), list = t.suggestions || [], date = h('span', { class: 'num' });
-    let view = 'deer';
-    const show = (n) => { onSmall = n; s.show(t.photos[n], false); s.focus(view); date.textContent = `${when(t.photos[n].ts)}${t.photos.length > 1 ? `, photo ${n + 1} of ${t.photos.length}` : ''}`; [...film.children].forEach((b, j) => b.setAttribute('aria-current', j === n)); };
-    t.photos.forEach((p, n) => film.append(h('button', { type: 'button', onclick: () => show(n), 'aria-label': when(p.ts) }, img(p))));
-    cards = h('div', { class: 'pickcards' }, list.map(card), t.others?.length ? h('button', { type: 'button', class: 'pickcard more', onclick: other }, 'Others') : null); act = h('div', { class: 'big' });
-    fill(body, h('div', { class: 'idp' }, h('div', { class: 'meta small muted' }, date, h('span', { class: 'row', style: 'gap:14px;flex-wrap:nowrap' }, t.photos.length > 1 && t.status !== 'buck' && h('button', { class: 'text', onclick: apart }, 'Two deer?'), t.encounter_id && h('a', { href: '#/encounters/' + t.encounter_id }, 'Visit'))), s.el,
-      h('div', { class: 'tools' }, views(view, (m) => { view = m; s.focus(m); }), t.photos.length > 1 ? film : null),
-      h('div', { class: 'tools' }, h('b', { class: 'grow' }, t.sure ? `Probably ${bname(list[0])}` : list[0]?.named ? `Listed as ${bname(list[0])}` : list.length ? 'Not sure. Closest profiles:' : 'No profile to compare yet'), h('button', { class: 'icon', 'aria-label': 'Previous deer', disabled: !at, onclick: () => go(-1) }, '‹'), place, h('button', { class: 'icon', 'aria-label': 'Next deer', disabled: at === ids.length - 1, onclick: () => go(1) }, '›')),
-      cards, act, h('div', { class: 'rest' }, list.length ? h('button', { onclick: () => yes('probable') }, 'Probably') : null, h('button', { onclick: fresh }, 'New buck'), h('button', { onclick: () => answer({ answer: 'unsure' }, 'Kept as an unidentified buck.') }, 'Can’t tell'), h('button', { onclick: () => answer({ answer: 'not_buck' }, 'Marked as not a buck.') }, 'Not a buck'))));
-    show(0);
-    if (list.length) pick(list[0]); else act.remove();
-  }
-  function compare() {
-    const c = shown, a = stage(), b = stage(), film = h('div', { class: 'film' }), date = h('span', { class: 'dim num' });
-    let view = 'head';
-    const show = (n) => { b.show(c.photos[n], false); b.focus(view); date.textContent = c.photos[n] ? when(c.photos[n].ts) : ''; [...film.children].forEach((x, j) => x.setAttribute('aria-current', j === n)); };
-    c.photos.forEach((p, n) => film.append(h('button', { type: 'button', onclick: () => show(n), 'aria-label': when(p.ts) }, img(p))));
-    const done = (f) => () => { d.close(); f(); }, more = t.photos.length > 1 && c.photos.length;
-    const d = h('dialog', { class: 'compare' }, h('div', { class: 'in' }, h('div', { class: 'meta small' }, h('b', {}, 'This deer'), h('span', { class: 'dim num' }, when(t.photos[onSmall].ts))), a.el, h('div', { class: 'meta small' }, h('b', {}, bname(c)), date), c.photos.length ? b.el : h('div', { class: 'empty' }, 'No photos of him on this computer yet.'),
-      h('div', { class: 'tools' }, views(view, (m) => { view = m; a.focus(m); b.focus(m); }), c.photos.length > 1 ? film : null),
-      c.why.length + c.against.length ? h('details', {}, h('summary', {}, 'Why he was suggested'), h('ul', { class: 'reasons' }, c.why.map((x) => h('li', {}, x)), c.against.map((x) => h('li', { class: 'no' }, x)))) : null,
-      h('div', { class: 'big' }, h('button', { onclick: () => d.close() }, 'Back'), h('button', { onclick: done(no) }, 'Not him'), h('button', { class: 'primary', onclick: done(() => yes('confirmed')) }, `Yes, ${bname(c)}`))));
-    d.addEventListener('close', () => release(d));
-    document.body.append(d); d.showModal();
-    a.show(t.photos[onSmall], false); a.focus(view); if (c.photos.length) show(0);
-  }
-  async function load() {
-    small = phone(); document.body.classList.toggle('idmode', small && !!ids.length);
-    if (!ids.length) return fill(body, empty(status === 'unsure' ? 'Nothing here.' : app.sightings.check ? 'Every likely buck has an answer.' : 'All caught up.', app.sightings.check && h('a', { class: 'btn primary', href: '#/review/check' }, `Quick-check ${plural(app.sightings.check, 'unlikely one')}`)));
-    const want = ids[at];
-    try { t = await api('sightings/' + want); } catch (e) { toast(e.message, { bad: true }); await renew(); if (ids[at] !== want) load(); return; }
-    if (want !== ids[at]) return;
-    shown = null; fill(ans); ready = performance.now() + 450; pager();
-    if (small) return loadSmall();
-    const s = t.suggestions || [], many = t.photos.length;
-    right = h('section', { class: 'side' }, h('div', { class: 'verdict' + (t.sure ? ' sure' : '') }, h('h2', {}, t.sure ? `Probably ${bname(s[0])}` : s[0]?.named ? `Listed as ${bname(s[0])}. Is that right?` : 'Not sure who this is'),
-      h('p', { class: 'small muted' }, t.sure ? `Suggestions this clear have been right at least 9 times in 10 on your confirmed visits. Please check.` : s.length ? 'These are the closest profiles to compare, not a match.' : 'There is no profile to compare him with yet.')),
-    s.length ? h('div', { class: 'cands' }, s.map((c, i) => h('button', { type: 'button', class: 'cand', 'data-id': c.buck_id, onclick: () => pick(c) }, h('kbd', {}, i + 1), dot(c.color), bname(c))), t.others.length ? h('button', { type: 'button', class: 'cand quiet', onclick: other }, 'Others…') : null) : null, h('div', { class: 'ref stack' }));
-    const left = pane(null, t.photos, 0, { view: 'deer' });
-    fill(body, h('div', { class: 'row', style: 'margin-bottom:12px' }, h('div', { class: 'grow' }, h('h2', {}, `${day(t.start_ts)}, ${span(t.start_ts, t.end_ts)}`), h('p', { class: 'small muted' }, `${t.camera} · ${plural(many, 'photo')}, clearest first`, t.together ? ` · another buck was with him` : '', t.encounter_id ? [' · ', h('a', { href: '#/encounters/' + t.encounter_id }, `Visit ${t.encounter}`)] : '')),
-      place, h('button', { class: 'tight', disabled: !at, onclick: () => go(-1) }, '‹ Back'), h('button', { class: 'tight', disabled: at === ids.length - 1, onclick: () => go(1) }, 'Skip ›')),
-    h('div', { class: 'who' }, h('section', {}, left.el, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'tight', onclick: () => openViewer(t.photos, t.photos.indexOf(left.photo), load) }, 'Open full screen'), many > 1 && t.status !== 'buck' && h('button', { class: 'tight', onclick: apart }, 'Two different deer?'))), right),
-    h('div', { class: 'actionbar' }, ans, h('button', { onclick: fresh }, 'New buck', h('kbd', {}, 'B')), h('button', { onclick: () => answer({ answer: 'unsure' }, 'Kept as an unidentified buck.') }, 'Can’t tell', h('kbd', {}, 'U')), h('button', { onclick: () => answer({ answer: 'not_buck' }, 'Marked as not a buck.') }, 'Not a buck', h('kbd', {}, 'X')), h('span', { class: 'grow' }), t.learned && h('a', { class: 'small', href: '#/review/learning' }, learnedLine(t.learned))));
-    if (s.length) pick(s[0]);
-  }
-  leaveIdentify();
-  keys = (e) => {
-    if (document.querySelector('dialog[open]') || e.target.matches('input,select,textarea') || e.ctrlKey || e.metaKey || e.altKey || !t || !ids.length) return;
-    const k = e.key.toLowerCase(), s = t.suggestions || [];
-    if (k === 'arrowright') go(1); else if (k === 'arrowleft') go(-1); else if (k >= '1' && k <= '3' && s[k - 1]) pick(s[k - 1]); else if (k === 'y') yes('confirmed'); else if (k === 'p') yes('probable'); else if (k === 'n') no();
-    else if (k === 'b') fresh(); else if (k === 'u') answer({ answer: 'unsure' }, 'Kept as an unidentified buck.'); else if (k === 'x') answer({ answer: 'not_buck' }, 'Marked as not a buck.'); else return;
-    e.preventDefault();
-  };
-  document.addEventListener('keydown', keys);
-  matchMedia('(max-width: 760px)').onchange = () => { if (body.isConnected && t) load(); };
-  await load();
-}
-const learnedLine = (l) => l.tested ? `Suggestions: ${l.first} of ${l.tested} right in testing` : 'How suggestions learn';
+function next(from) { I = {}; near = {}; if (from === 'aside' && !setAside().length) return go('#/aside'); if (from) return go('#/' + from); if (location.hash.startsWith('#/identify/')) return go('#/identify'); draw(); }
+/** After Undo, return to the deer whose answer was taken back. */
+const returnTo = (key) => () => { I = {}; near = {}; const x = [...toName(), ...setAside()].find((q) => q.a.some((a) => a.id === key)); if (x) go(`#/identify/${x.id}`); };
 
-export async function learning(root) {
-  const l = await api('learning');
-  if (l.problem) return fill(root, empty(l.problem));
-  const row = (k, v) => [h('dt', {}, k), h('dd', {}, v)];
-  fill(root, h('section', { class: 'stack', style: 'max-width:70ch' }, h('h2', {}, l.margin != null ? 'Suggestions are now good enough to recommend a name' : 'Suggestions are still learning'),
-    h('p', { class: 'muted' }, 'Each time you answer Yes or Not him, the evidence is weighed again. The tracker then hides one whole visit at a time and checks whether it would have named that buck correctly from his other visits. Photos from the same visit never count towards their own answer.'),
-    h('dl', { class: 'facts' }, h('div', {}, h('dt', {}, 'First suggestion right'), h('dd', { class: 'big' }, l.tested ? `${l.first} of ${l.tested}` : '—')), h('div', {}, h('dt', {}, 'Right buck in the top three'), h('dd', { class: 'big' }, l.tested ? `${l.top3} of ${l.tested}` : '—'))),
-    h('dl', { class: 'kv wide' }, row('Confirmed visits', `${l.yes}, of ${plural(l.bucks, 'buck')}`), row('Rejected matches', l.no), row('Recommends a name', l.margin != null ? 'Only when the lead is as clear as in tests where it was right 9 times in 10' : `Not yet. It needs at least ${l.needed} tested visits with 9 in 10 right; until then it only orders the profiles to compare.`)),
-    h('p', { class: 'muted' }, 'To test a buck, he needs two confirmed visits, and there must be at least two such bucks. Confirming a few clear visits of each regular buck helps most.')));
+export async function identify(over, root, want) {
+  const list = toName(), aside = setAside(), x = (want && [...list, ...aside].find((q) => q.id === want)) || (want && I.keys && [...list, ...aside].find((q) => q.a.some((a) => I.keys.includes(a.id)))) || list[0];
+  if (!x) return finished(root);
+  document.body.classList.add('busy');
+  if (I.id !== x.id && !(I.keys && x.a.some((a) => I.keys.includes(a.id)))) { I = { out: new Set() }; near = {}; }
+  Object.assign(I, { id: x.id, keys: x.a.map((a) => a.id) }); I.at = x.a.some((a) => a.id === I.at) ? I.at : best(x.a).id;
+  const ids = () => x.a.filter((a) => !I.out.has(a.id)).map((a) => a.id), place = list.indexOf(x), from = x.aside ? 'aside' : '', again = () => draw(true), key = x.a[0].id;
+  const tell = async (message, path, body) => { if (await change(message, path, body, { back: returnTo(key) })) next(from); };
+  const a = deer[I.at], n = ids().length, stamp = I.keys.join();
+  const film = x.a.length > 1 && el('div', { class: 'film' }, x.a.map((o, i) => el('div', { class: 'fr' + (I.out.has(o.id) ? ' off' : ''), 'aria-current': String(o === a) }, el('button', { type: 'button', class: 'face', 'aria-label': `Look at photo ${i + 1}`, onclick: () => { I.at = o.id; again(); } }, photo(o)), ico(I.out.has(o.id) ? 'plus' : 'x', I.out.has(o.id) ? 'Put this photo back' : 'Leave this photo out', () => { if (I.out.has(o.id)) I.out.delete(o.id); else if (n > 1) I.out.add(o.id); if (I.out.has(I.at)) I.at = x.a.find((z) => !I.out.has(z.id)).id; again(); }, 'x'))));
+  const about = x.was ? `Filed under ${nm(x.was)}, but looks closer to ${nm(x.like)}` : x.a.length > 1 ? `${pl(n, 'photo')}${I.out.size ? `, ${I.out.size} left out` : ' of what looks like one deer'}` : '1 photo';
+  const head = (...k) => el('div', { class: 'ihead' }, k), shut = ico('x', 'Close', () => { leave(); go(from ? '#/aside' : '#/'); }, 'icon ponly');
+  if (I.b) return together(over, x, a, ids, film, about, tell, again, head);
+
+  const r = near.key === stamp ? near : null, order = r ? r.order : (x.like ? [x.like, x.was] : []).filter((b) => K.bucks[b]);
+  if (!r) api('deer/closest', { body: { ids: I.keys } }).then((k) => { if (I.id === x.id && I.keys?.join() === stamp) { near = { ...k, key: stamp }; if (!I.b) draw(true); } }).catch(() => { near = { order: live(), ruled_out: [], beside: [], key: stamp }; draw(true); });
+  const first = [x.like, x.was].filter(Boolean), known = [...new Set([...first, ...order])].filter((b) => mine(b).length && !(r?.ruled_out || []).includes(b)), show = I.more ? known : known.slice(0, 4), v = VIEW[a.v] && a.v !== 'x' ? a.v : null;
+  const tile = (b, i) => {
+    const l = mine(b).filter((o) => !I.keys.includes(o.id)), p = (v && best(l, v)) || best(l) || best(mine(b)), miss = v && p.v !== v;
+    return el('button', { type: 'button', class: 'c', onclick: () => { I.b = b; I.r = p.id; I.want = ''; again(); } }, photo(p, { ratio: null, mode: phone() ? 'rack' : 'deer', cap: [nm(b), el('small', {}, miss ? `No ${low(v)} photo${p.v ? `, showing ${low(p.v)}` : ''}` : r?.sure && !i ? 'Strongest match so far' : phone() ? '' : `${VIEW[p.v] || 'Angle not clear'}, ${when(p)}`)] }));
+  };
+  const out = (r?.ruled_out || []).filter((b) => K.bucks[b]);
+  const newBuck = () => nameSheet('Name this buck', '', (name) => confirmSome(null, name), n > 1 ? `Next, you’ll pick which of the ${n} photos you’re sure of.` : null);
+  const confirmSome = (b, name) => { if (n === 1) return tell(`${name || nm(b)} ${name ? 'added' : 'confirmed'}`, 'deer/assign', { ids: ids(), state: 'confirmed', ...(name ? { name } : { buck_id: b }) }); I.b = b || -1; I.name = name; I.set = new Set([I.at]); again(); };
+  const say = (how, message) => () => tell(message, 'deer/aside', { ids: ids(), how });
+  over.append(el('div', { class: 'full who-is' }, head(el('h1', {}, 'Who is this?'), el('span', { class: 'soft' }, place < 0 ? 'Set aside' : list.length > 1 ? `${list.length} left` : 'Last one'), el('span', { class: 'sp' }), aside.length && !from ? el('a', { class: 'btn plain', href: '#/aside' }, phone() ? `Aside ${aside.length}` : `Set aside: ${aside.length}`) : null, from ? btn('Close', () => { leave(); go('#/aside'); }, 'plain donly') : btn('Skip', async () => { if (await change('Skipped. He’s waiting under Set aside.', 'deer/aside', { ids: I.keys, how: 'skip' }, { back: returnTo(key) })) next(); }, 'plain', { 'data-k': 's' }), shut),
+    el('div', { class: 'duo' }, el('div', { class: 'col' }, el('div', { class: 'lab' }, el('span', {}, about), el('span', { class: 'sp' }), el('span', { class: 'donly' }, angle(a, again))), photo(a, { ratio: null, mode: phone() ? 'rack' : 'deer', cls: 'fill', zoom: {}, cap: `${when(a)}${a.at ? ', ' + clock(a.at) : ''}` }), film),
+      el('div', { class: 'col' }, el('div', { class: 'lab' }, el('span', {}, known.length ? 'Does he match one of these?' : r ? 'No known buck to compare with' : 'Finding the closest bucks'), el('span', { class: 'sp' }), known.length > 4 && !I.more ? btn(`All ${known.length}`, () => { I.more = 1; again(); }, 'plain tight') : null), el('div', { class: 'who n' + Math.min(4, show.length) + (I.more ? ' wide' : '') }, show.map(tile)),
+        out.length ? el('div', { class: 'outs' }, el('span', { class: 'soft' }, 'Ruled out:'), out.map((b) => el('button', { type: 'button', class: 'pill small', title: 'Compare him again', onclick: () => { I.b = b; I.r = (v && best(mine(b), v) || best(mine(b)))?.id; if (I.r) again(); } }, nm(b)))) : null)),
+    el('div', { class: 'acts' }, btn(phone() ? 'New buck' : 'He’s a new buck', newBuck, '', { 'data-k': 'b' }), btn('Not sure', say('unsure', 'Set aside. You’ll find him under Set aside.'), '', { 'data-k': 'u' }), btn('Not a buck', say('not_buck', 'Marked not a buck'), '', { 'data-k': 'x' }))));
+  I.confirm = confirmSome;
 }
 
-/* ---------- quick check of unlikely ones ---------- */
-export async function check(root) {
-  const r = await api('sightings?tier=possible&limit=60');
-  if (!r.total) return fill(root, empty('Nothing to quick-check.'));
-  const picked = new Set(), bar = h('button', { class: 'primary', onclick: async () => {
-    const rest = r.tracks.filter((t) => !picked.has(t.id)).map((t) => t.id);
-    for (const id of picked) if (!await edit(`sightings/${id}`, { answer: 'promote' })) return;
-    if (rest.length && !await edit('sightings/not-bucks', { ids: rest }, `${plural(rest.length, 'deer', 'deer')} set aside${picked.size ? `, ${picked.size} moved to identify` : ''}.`)) return;
-    reload();
-  } });
-  const label = () => { bar.textContent = picked.size ? `${picked.size} ${picked.size === 1 ? 'is a buck' : 'are bucks'}, set aside the other ${r.tracks.length - picked.size}` : `None of these ${r.tracks.length} are bucks`; };
-  label();
-  fill(root, h('p', { class: 'muted', style: 'margin:0 0 14px' }, 'Cautious mode keeps deer whose heads are hidden or unclear, so most of these have no antlers. Choose any that do. Each picture is the best one from its visit.'),
-    h('div', { class: 'tiles', style: '--tile:240px' }, r.tracks.map((t) => { const tile = h('div', { class: 'tile' }, closeup(t.best, 'deer', () => { picked.has(t.id) ? picked.delete(t.id) : picked.add(t.id); tile.classList.toggle('sel', picked.has(t.id)); tag.hidden = !picked.has(t.id); label(); })), tag = h('span', { class: 'badge', hidden: true }, 'Buck'); tile.append(tag, h('div', { class: 'cap' }, h('span', { class: 'num' }, when(t.start_ts)), h('button', { class: 'tight quiet', style: 'min-height:24px', onclick: () => openSighting(t) }, plural(t.photos_n, 'photo')))); return tile; })),
-    h('div', { class: 'actionbar' }, h('span', { class: 'muted grow' }, `Showing ${r.tracks.length} of ${r.total}`), bar));
+/* beside one known buck, then photo by photo */
+function together(over, x, a, ids, film, about, tell, again, head) {
+  const b = I.b, name = I.name || nm(b), n = ids().length, list = ids().map((i) => deer[i]);
+  if (I.set) {
+    const count = btn('', () => { const yes = [...I.set].filter((i) => ids().includes(i)), rest = ids().filter((i) => !I.set.has(i)); tell(`${pl(yes.length, 'photo')} confirmed as ${name}${rest.length ? `, ${rest.length} probable` : ''}`, 'deer/assign', { ids: yes, maybe: rest, state: 'confirmed', ...(I.name ? { name: I.name } : { buck_id: b }) }); }, 'go big'), note = el('span', { class: 'soft' }), every = btn('', () => { const full = I.set.size === n; I.set.clear(); if (!full) ids().forEach((i) => I.set.add(i)); grid.paint(); });
+    const grid = picker([{ a: list }], I.set, () => { const k = I.set.size; count.textContent = k ? `Confirm ${pl(k, 'photo')}` : 'Confirm'; count.disabled = !k; note.textContent = k && k < n ? `The other ${n - k} will be filed as probable.` : ''; every.textContent = k === n ? 'Select none' : `All ${n} are him`; }, { word: 'Him', act: false });
+    return over.append(el('div', { class: 'full' }, head(ico('back', 'Back', () => { I.set = null; if (I.name) { I.b = null; I.name = null; } again(); }), el('div', {}, el('h1', {}, `Which of these are ${name}?`), el('p', { class: 'soft' }, 'Tap each photo you’re sure of.'))), el('div', { class: 'wide' }, grid), el('div', { class: 'acts' }, count, every, note)));
+  }
+  const l = mine(b).filter((o) => !I.keys.includes(o.id)), r = deer[I.r] || best(l) || best(mine(b)), pool = l.length ? l : mine(b);
+  const both = (v) => { I.want = v; const mineToo = x.a.find((o) => o.v === v && !I.out.has(o.id)); if (mineToo) I.at = mineToo.id; I.r = (best(pool, v) || r).id; again(); };
+  const miss = I.want && r.v !== I.want ? `No ${low(I.want)} photo of ${nm(b)}. ${r.v ? `Showing ${low(r.v)}.` : ''}` : '', missA = I.want && a.v !== I.want ? `No ${low(I.want)} photo of this deer.` : '';
+  const fs = pair(a, r, [`${phone() ? 'This deer, ' : ''}${VIEW[a.v] || 'Angle not clear'}, ${when(a)}`, `${phone() ? nm(b) + ', ' : ''}${VIEW[r.v] || 'Angle not clear'}, ${when(r)}`], [missA, miss]);
+  const angles = seg(['f', 's', 'b'].map((v) => [v, VIEW[v], !pool.some((o) => o.v === v)]), I.want || (a.v === r.v ? a.v : ''), both, 'Same angle for both'), bar = [angles, el('span', { class: 'sp' }), frames(again), labelled(linker(again))];
+  const no = async () => { const keep = ids(); if (await change(`Noted: not ${nm(b)}`, 'deer/rule-out', { ids: keep, buck_id: b }, { back: returnTo(keep[0]) })) { near = {}; I = { out: new Set(), id: null, keys: keep, at: I.at }; const q = [...toName(), ...setAside()].find((z) => z.a.some((o) => o.id === keep[0])); if (q) { I.id = q.id; go(`#/identify/${q.id}`); } else next(); } };
+  over.append(el('div', { class: 'full pair' }, head(ico('back', 'Back to all bucks', () => { I.b = null; again(); }), el('h1', {}, `Is this ${nm(b)}?`), el('span', { class: 'sp' }), phone() ? null : bar), phone() ? el('div', { class: 'ihead' }, bar) : null, el('p', { class: 'warn' }, mismatch(a, r)),
+    el('div', { class: 'duo' }, el('div', { class: 'col' }, el('div', { class: 'lab' }, about, el('span', { class: 'sp' }), angle(a, again)), fs[0], film || (phone() ? null : el('div', { class: 'film empty' }))), el('div', { class: 'col' }, el('div', { class: 'lab' }, nm(b), el('span', { class: 'sp' }), angle(r, again)), fs[1], el('div', { class: 'film' }, pool.slice().sort((p, q) => (q.v === a.v) - (p.v === a.v) || rank(q) - rank(p)).slice(0, 24).map((o) => el('button', { type: 'button', class: 'fr', 'aria-current': String(o === r), 'aria-label': `Compare with photo from ${when(o)}`, onclick: () => { I.r = o.id; I.want = ''; again(); } }, photo(o)))))),
+    el('div', { class: 'acts' }, btn(`Yes, ${phone() ? 'it’s him' : `this is ${nm(b)}`}`, () => I.confirm(b), 'go big', { 'data-k': 'y' }), btn('Probably', () => tell(`${pl(n, 'photo')} filed as probably ${nm(b)}`, 'deer/assign', { maybe: ids(), buck_id: b }), 'big', { 'data-k': 'p' }), btn(phone() ? 'Not him' : `No, not ${nm(b)}`, no, 'big', { 'data-k': 'n' }))));
 }
-async function openSighting(t) { const d = await api('sightings/' + t.id); openViewer(d.photos, 0, reload); }
+function finished(root) {
+  const c = live().map(cover).filter(Boolean)[0], check = live().find((b) => toCheck(b).length), aside = setAside().length;
+  fill(root, el('div', { class: 'done' }, c && photo(c), el('h1', {}, 'Every buck has been looked at'), el('p', { class: 'soft' }, 'New ones appear here after you add photos.'), el('div', { class: 'bar mid' }, aside ? el('a', { class: 'btn', href: '#/aside' }, `${pl(aside, 'deer', 'deer')} set aside`) : null, check ? el('a', { class: 'btn', href: '#/confirm' }, 'Photos to confirm') : null, el('a', { class: 'btn go', href: '#/' }, 'See my bucks'))));
+}
 
-/* ---------- photos worth downloading ---------- */
-export async function downloads(root) {
-  const all = await api('downloads'), todo = all.filter((p) => !p.requested), asked = all.filter((p) => p.requested);
-  const mark = async (ids, s, m) => { try { await api('downloads', { body: { ids, state: s } }); toast(m); reload(); } catch (e) { toast(e.message, { bad: true }); } };
-  const card = (p) => h('article', { class: 'want' }, closeup(p, 'deer', () => openViewer([p], 0, reload)), h('div', { class: 'stack', style: 'gap:6px;align-content:start' }, h('h3', { class: 'num' }, `${day(p.ts)}, ${time(p.ts, true)}`), h('p', { class: 'small muted' }, `${p.camera}${p.batch_frame_id ? ` · #${p.batch_frame_id}` : ''} · ${p.asset.width}×${p.asset.height}`), h('p', { class: 'small' }, p.why),
-    h('div', { class: 'row' }, p.requested ? h('button', { class: 'tight', onclick: () => mark([p.id], null, 'Put back in the list.') }, 'Not requested after all') : [h('button', { class: 'tight', onclick: () => mark([p.id], 'requested', 'Marked as requested.') }, 'I’ve requested it'), h('button', { class: 'tight quiet', onclick: () => mark([p.id], 'skipped', 'Skipped.') }, 'Skip')])));
-  fill(root, h('div', { class: 'row', style: 'margin-bottom:16px' }, h('p', { class: 'muted grow', style: 'max-width:72ch' }, 'Your archive copies are small. These are the ones where the full-resolution original would help most, best first. Find each in REVEAL by its date and time, request the HD photo, then import the downloaded file here. It joins its small copy and leaves this list.'), all.length ? h('a', { class: 'btn', href: '/api/export/downloads.csv' }, 'Save as a list') : null),
-    todo.length ? h('div', { class: 'wants' }, todo.slice(0, 40).map(card)) : empty('No full-resolution photos needed right now.'), todo.length > 40 ? h('p', { class: 'muted', style: 'margin-top:12px' }, `${todo.length - 40} more after these.`) : null,
-    asked.length ? h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Waiting for the download')), h('div', { class: 'wants' }, asked.map(card))) : null);
+/* ---------- photos filed as probable, a dozen at a time ---------- */
+let C = null;
+export function check(root, id, all) {
+  const b = id ? +id : live().filter((k) => toCheck(k).length && !(C?.all && C.seen.has('b' + k)))[0];
+  if (!b || !K.bucks[b]) { C = null; return go('#/'); }
+  if (C?.b !== b) C = { b, all, seen: new Set(all && C?.all ? C.seen : []) };
+  const list = toCheck(b).sort((x, y) => (x.at || 0) - (y.at || 0)).filter((a) => !C.seen.has(a.id)), size = phone() ? 8 : 12, set = new Set(), page = list.slice(0, size), done = toCheck(b).length;
+  if (!page.length) { const left = done; C.seen.add('b' + b); if (all) { const rest = live().filter((k) => toCheck(k).length && !C.seen.has('b' + k)); if (rest.length) return draw(); } C = null; return go(all ? '#/' : '#/buck/' + b), left; }
+  const refs = ['f', 's', 'b'].map((v) => best(mine(b).filter((a) => !page.includes(a)), v)).filter(Boolean), pass = () => page.forEach((a) => C.seen.add(a.id));
+  const yes = btn('', async () => { const n = set.size; if (await change(`${pl(n, 'photo')} confirmed as ${nm(b)}`, 'deer/assign', { ids: [...set], buck_id: b, state: 'confirmed' }, { back: () => { C = null; } })) { pass(); draw(); } }, 'go big');
+  const no = btn('Not him', () => whoSheet(page.filter((a) => set.has(a.id)), () => draw())), every = btn('', () => { const full = set.size === page.length; set.clear(); if (!full) page.forEach((a) => set.add(a.id)); grid.paint(); }), skip = btn(list.length > size ? 'Next' : 'Finish', () => { pass(); draw(); }, 'plain');
+  const grid = picker([{ a: page }], set, () => { const n = set.size; yes.textContent = n ? `Confirm ${pl(n, 'photo')}` : 'Confirm'; yes.disabled = no.disabled = !n; every.textContent = n === page.length ? 'Select none' : `Select all ${page.length}`; }, { word: 'Selected' });
+  fill(root, el('div', { class: 'head keep' }, el('div', { class: 'bar title' }, ico('back', 'Back', () => { C = null; go(all ? '#/' : '#/buck/' + b); }), el('div', {}, el('h1', {}, `Is each of these ${nm(b)}?`), el('p', { class: 'soft sub' }, `Tap the ones that are him, then confirm. ${pl(list.length, 'photo')} left.`)))),
+    refs.length ? el('div', { class: 'refs' }, el('span', { class: 'soft' }, `${nm(b)}, for reference`), refs.map((a) => el('button', { type: 'button', class: 'face', 'aria-label': `Look closer at ${nm(b)}`, onclick: () => viewer(clearest(mine(b)), clearest(mine(b)).indexOf(a), { act: false }) }, photo(a, { cap: VIEW[a.v] })))) : null, grid, el('div', { class: 'foot' }, yes, no, every, el('span', { class: 'sp' }), skip));
+}
+
+/* ---------- skipped and not sure ---------- */
+export function asideList(root) {
+  const list = setAside();
+  fill(root, el('div', { class: 'head' }, el('div', {}, el('h1', {}, 'Set aside'), el('p', { class: 'soft sub' }, list.length ? 'Deer you skipped or weren’t sure about. They wait here until you decide.' : 'Nothing is set aside. Deer you skip or aren’t sure about wait here.'))),
+    el('div', { class: 'grid big' }, list.map((x) => { const a = best(x.a); return el('a', { class: 'tile', href: '#/identify/' + x.id }, photo(a, { cap: `${when(a)}${x.a.length > 1 ? `, ${x.a.length} photos` : ''}` }), el('span', { class: 'mark' }, unsure(a) ? 'Not sure' : 'Skipped')); })), list.length ? null : el('a', { class: 'btn go', href: '#/identify' }, 'Go to Identify'));
+}
+
+/* ---------- deer that are probably does ---------- */
+export function unlikelyList(root) {
+  const list = unlikely(), page = list.slice(0, phone() ? 12 : 24), set = new Set(), flat = page.map((l) => best(l));
+  if (!page.length) return go('#/');
+  const ok = btn('', async () => { const yes = page.filter((l, i) => set.has(flat[i].id)).flat(), rest = page.filter((l, i) => !set.has(flat[i].id)).flat(); if (await change(`${pl(page.length, 'deer', 'deer')} looked at`, 'deer/promote', { ids: yes.map((a) => a.id), rest: rest.map((a) => a.id) })) draw(); }, 'go big');
+  fill(root, el('div', { class: 'head keep' }, el('div', { class: 'bar title' }, ico('back', 'My Bucks', () => go('#/')), el('div', {}, el('h1', {}, 'Any bucks in here?'), el('p', { class: 'soft sub' }, `These look like does. Tap any with antlers. ${list.length} left.`)))),
+    picker([{ a: flat }], set, () => { ok.textContent = set.size ? `${pl(set.size, 'buck')}, the rest aren’t` : `No bucks in these ${page.length}`; }, { word: 'Buck', look: (a) => { const l = page.find((g) => g.includes(a)); viewer(l, l.indexOf(a), { act: false }); } }), el('div', { class: 'foot' }, ok, btn('Later', () => go('#/'), 'plain')));
 }

@@ -210,7 +210,8 @@ def test_old_data_opens_with_everything_intact(seeded, tmp_path):
     """A version 2 file gains the queue columns; bucks, seasons and pending changes stay as they were."""
     before = {k: seeded.get(k) for k in ("bucks", "matches", "history")}
     con = sqlite3.connect(seeded.store.root / "bucktracker.sqlite3")
-    con.executescript("ALTER TABLE imports DROP COLUMN sources; ALTER TABLE imports DROP COLUMN attempts; PRAGMA user_version=2;")
+    con.executescript("ALTER TABLE imports DROP COLUMN sources; ALTER TABLE imports DROP COLUMN attempts;"
+                      "ALTER TABLE tracks DROP COLUMN skipped_at; ALTER TABLE detections DROP COLUMN skipped_at; ALTER TABLE animals DROP COLUMN view; PRAGMA user_version=2;")
     con.execute("INSERT INTO imports(source_name,status,started_at,total,processed) VALUES('old.zip','running','2025-01-01T00:00:00',9,4)")
     con.commit()
     con.close()

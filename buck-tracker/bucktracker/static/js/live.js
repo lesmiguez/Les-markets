@@ -1,79 +1,58 @@
-// Keeps every page current: uploads, the import queue, sorting progress and "something changed" notices.
-import { h, fill, api, toast, plural } from './lib.js';
-import { app, refreshState } from './main.js';
+// Keeps pages current: copying files in, the import queue and photo sorting.
+import { $, el, fill, api, btn, toast, oops, pl } from './ui.js';
 
-let now = null, timer = null, stamp = null, fresh = 0, busy = false;
-const boxes = new Set(), listeners = new Set(), uploads = [];
+export let now = null;
+let timer = null, stamp = null, busy = false, changed = () => {}; const boxes = new Set(), uploads = [];
 const WORKING = ['starting', 'running', 'waiting', 'pausing'];
-
-/** Call `fn` whenever photos, sightings or decisions change, for as long as `el` is on the page. */
-export function onLive(el, fn) { listeners.add({ el, fn, seen: false }); }
-/** Something was just started, so look straight away. */
+export const onNews = (f) => { changed = f; };
 export const poke = () => poll();
-
 async function poll() {
   clearTimeout(timer);
   if (busy) { timer = setTimeout(poll, 300); return; }
   busy = true;
   try {
-    now = await api('progress');
-    draw();
+    now = await api('progress'); draw();
     const active = now.imports.some((i) => i.status !== 'failed') || WORKING.includes(now.scan.state);
-    if (stamp === null) stamp = now.stamp;
-    else if (now.stamp !== stamp && (!active || Date.now() - fresh > 2000)) {
-      stamp = now.stamp; fresh = Date.now();
-      await refreshState();
-      for (const l of [...listeners]) {
-        if (l.el.isConnected) { l.seen = true; if (!document.querySelector('dialog[open]')) await l.fn(); } else if (l.seen || Date.now() - (l.at ||= Date.now()) > 10000) listeners.delete(l);
-      }
-    }
-    timer = setTimeout(poll, active || uploads.length ? 1000 : 3000);
+    if (stamp === null) stamp = now.stamp; else if (now.stamp !== stamp) { stamp = now.stamp; await changed(); }
+    timer = setTimeout(poll, active || uploads.length ? 1500 : 4000);
   } catch { timer = setTimeout(poll, 6000); } finally { busy = false; }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 
-/* ---------- panels ---------- */
-function panel(kind) { const el = h('div', { class: kind === 'mini' ? 'scan mini' : 'scan' }), b = { el, kind, was: false }; boxes.add(b); paint(b); if (!now) poll(); return el; }
-export const scanPanel = (mini) => panel(mini ? 'mini' : 'scan');
-export const queuePanel = () => panel('queue');
-function draw() { for (const b of boxes) { if (b.was && !b.el.isConnected) { boxes.delete(b); continue; } b.was = b.el.isConnected; paint(b); } }
-function paint(b) { if (b.kind === 'queue') paintQueue(b.el); else if (now) (b.kind === 'mini' ? paintMini : paintScan)(b.el, now.scan); }
-
+/** What is being worked on, in one line for the top bar. */
+function line() {
+  const u = uploads.find((x) => !x.error), jobs = now?.imports.filter((i) => i.status !== 'failed') || [], j = jobs.find((i) => i.status === 'running') || jobs[0], s = now?.scan;
+  if (u) return [`Copying ${Math.floor(100 * u.sent / (u.size || 1))}%`, u.sent / (u.size || 1)];
+  if (j) return [`Adding ${j.processed.toLocaleString()} of ${j.total.toLocaleString()}`, j.processed / (j.total || 1)];
+  if (s && WORKING.includes(s.state) && s.left) return [`Looking for bucks: ${s.left.toLocaleString()} left`, s.sorted / (s.sorted + s.left)];
+  return null;
+}
+function draw() {
+  const l = line(), w = $('#work');
+  if (w) { w.hidden = !l; if (l) fill(w, el('span', {}, l[0]), el('progress', { max: 1, value: l[1], 'aria-label': l[0] })); }
+  for (const b of boxes) { if (b.was && !b.el.isConnected) { boxes.delete(b); continue; } b.was = b.el.isConnected; paint(b.el); }
+}
+export function progressBox() { const e = el('div', { class: 'jobs' }), b = { el: e, was: false }; boxes.add(b); paint(e); poke(); return e; }
 const left = (s) => s < 90 ? 'about a minute left' : s < 5400 ? `about ${Math.round(s / 60)} minutes left` : `about ${(s / 3600).toFixed(1)} hours left`;
-function paintMini(el, s) {
-  const jobs = now.imports.filter((i) => i.status !== 'failed'), going = WORKING.includes(s.state), total = s.sorted + s.left, j = jobs.find((i) => i.status === 'running') || jobs[0];
-  const bar = (t, max, value) => [h('span', {}, t), h('progress', { max, value }), h('span', { class: 'dim num' }, `${value.toLocaleString()} of ${max.toLocaleString()}`)];
-  fill(el, j ? bar(jobs.length > 1 ? `Importing, ${jobs.length - 1} waiting` : 'Importing photos', j.total, j.processed) : going || s.state === 'paused' ? bar(s.state === 'paused' ? 'Sorting paused' : 'Sorting photos', total, s.sorted) : null);
-}
-function paintScan(el, s) {
-  const going = WORKING.includes(s.state), total = s.sorted + s.left;
-  if (s.problem) return fill(el, h('div', { class: 'notice warn' }, h('p', {}, h('b', {}, 'Automatic sorting is off. '), s.problem)));
-  if (!going && !s.left && s.state !== 'failed') return fill(el);
-  const act = (a, t) => h('button', { class: 'tight', onclick: async () => { try { await api('scan/' + a, { method: 'POST' }); } catch (e) { toast(e.message, { bad: true }); } poke(); } }, t);
-  fill(el, h('div', { class: 'panel stack', style: 'gap:10px' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, s.state === 'failed' ? 'Sorting stopped' : s.state === 'paused' ? 'Sorting is paused' : s.state === 'waiting' ? 'Sorting continues after this import' : 'Sorting your photos'), going ? act('pause', 'Pause') : act('resume', s.state === 'failed' ? 'Try again' : 'Resume')),
-    h('progress', { max: total, value: s.sorted, 'aria-label': 'Photos sorted' }), h('p', { class: 'small muted num' }, s.message || `${s.sorted.toLocaleString()} of ${plural(total, 'photo')} sorted${s.seconds_left != null && s.state === 'running' ? `, ${left(s.seconds_left)}` : ''}. Each photo is sorted once, and you can close the app at any time.`)));
-}
-export const summary = (i) => `${i.imported.toLocaleString()} new, ${plural(i.duplicate, 'duplicate')}, ${i.damaged} damaged, ${i.rejected} not imported`;
-function paintQueue(el) {
-  const act = (i, a, t, said) => h('button', { class: 'tight', onclick: async () => { try { await api(`imports/${i.id}/${a}`, { method: 'POST' }); if (said) toast(said); } catch (e) { toast(e.message, { bad: true }); } poke(); } }, t);
-  const line = (name, text, max, value, bad, ...buttons) => h('li', {}, h('div', { class: 'row' }, h('b', { class: 'grow name' }, name), buttons), max ? h('progress', { max, value, 'aria-label': name }) : null, h('p', { class: 'small num ' + (bad ? 'danger' : 'muted') }, text));
-  const items = [...(now?.imports || []).map((i) => i.status === 'failed' ? line(i.source_name, i.message, i.total, i.processed, true, act(i, 'retry', 'Continue'), act(i, 'remove', 'Remove', 'Removed. Photos already imported were kept.'))
-    : i.status === 'running' ? line(i.source_name, `${i.processed.toLocaleString()} of ${plural(i.total, 'file')}: ${summary(i)}`, i.total, i.processed, false, act(i, 'remove', 'Stop', 'Stopped. Photos already imported were kept.'))
-      : line(i.source_name, `Waiting its turn, ${i.processed ? `${i.processed.toLocaleString()} of ${plural(i.total, 'file')} already done` : plural(i.total, 'file')}`, 0, 0, false, act(i, 'remove', 'Remove', 'Removed from the queue.'))),
-  ...uploads.map((u) => line(u.label, u.error || (u.sent ? `Copying, ${Math.floor(100 * u.sent / (u.size || 1))}%${u.note ? `. ${u.note}` : ''}` : u.note || 'Waiting to be copied'), u.size, u.sent, !!u.error, u.error && h('button', { class: 'tight', onclick: () => { u.error = ''; carry(); } }, 'Try again'), h('button', { class: 'tight', onclick: () => { u.gone = true; uploads.splice(uploads.indexOf(u), 1); draw(); } }, 'Remove')))];
-  fill(el, items.length ? h('div', { class: 'panel stack', style: 'gap:10px' }, h('h3', {}, 'Import queue'), h('ul', { class: 'queue' }, items), uploads.length ? h('p', { class: 'small muted' }, 'Keep this window open until copying finishes. After that you can close it.') : null) : null);
+export const summary = (i) => [`${i.imported.toLocaleString()} new`, i.duplicate && `${i.duplicate.toLocaleString()} you already had`, i.damaged && `${i.damaged} damaged`, i.rejected && `${i.rejected} not photos`].filter(Boolean).join(', ');
+function paint(e) {
+  const act = (i, a, t) => btn(t, async () => { try { await api(`imports/${i.id}/${a}`, { method: 'POST' }); } catch (x) { oops(x); } poke(); }, 'tight');
+  const job = (name, text, max, value, bad, ...b) => el('div', { class: 'job' }, el('div', { class: 'bar' }, el('b', { class: 'grow' }, name), b), max ? el('progress', { max, value, 'aria-label': name }) : null, el('p', { class: bad ? 'bad' : 'soft' }, text));
+  const s = now?.scan, scan = (a, t) => btn(t, async () => { try { await api('scan/' + a, { method: 'POST' }); } catch (x) { oops(x); } poke(); }, 'tight');
+  fill(e, uploads.map((u) => job(u.label, u.error || (u.sent ? `Copying, ${Math.floor(100 * u.sent / (u.size || 1))}%. ${u.note || 'Keep this window open until copying finishes.'}` : u.note || 'Waiting to be copied'), u.size, u.sent, !!u.error, u.error && btn('Try again', () => { u.error = ''; carry(); }, 'tight'), btn('Remove', () => { u.gone = true; uploads.splice(uploads.indexOf(u), 1); draw(); }, 'tight'))),
+    (now?.imports || []).map((i) => i.status === 'failed' ? job(i.source_name, i.message, i.total, i.processed, true, act(i, 'retry', 'Continue'), act(i, 'remove', 'Remove')) : i.status === 'running' ? job(i.source_name, `${i.processed.toLocaleString()} of ${pl(i.total, 'file')}: ${summary(i)}`, i.total, i.processed, false, act(i, 'remove', 'Stop')) : job(i.source_name, 'Waiting its turn', 0, 0, false, act(i, 'remove', 'Remove'))),
+    s?.problem ? job('Automatic sorting is off', s.problem, 0, 0, true) : s && (s.left || s.state === 'failed') ? job(s.state === 'paused' ? 'Sorting is paused' : s.state === 'failed' ? 'Sorting stopped' : 'Looking for bucks', s.message || `${s.sorted.toLocaleString()} of ${pl(s.sorted + s.left, 'photo')}${s.seconds_left != null && s.state === 'running' ? `, ${left(s.seconds_left)}` : ''}. You can close the app at any time; it carries on where it stopped.`, s.sorted + s.left, s.sorted, s.state === 'failed', WORKING.includes(s.state) ? scan('pause', 'Pause') : scan('resume', s.state === 'failed' ? 'Try again' : 'Resume')) : null);
 }
 
-/* ---------- uploads: each ZIP is its own import, loose photos go together ---------- */
-const PHOTO = /\.(jpe?g|webp|png|tiff?|zip)$/i, PIECE = 8 << 20;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-export function send(files, camera) {
+/* ---------- copying files in: each ZIP is its own import, loose photos go together ---------- */
+const PHOTO = /\.(jpe?g|webp|png|tiff?|zip)$/i, PIECE = 8 << 20, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+export function send(files) {
   files = [...files].filter((f) => PHOTO.test(f.name));
-  if (!files.length) return toast('No photos or ZIP files in that selection.', { bad: true });
+  if (!files.length) return toast('No photos or ZIP files in that selection.', null, true);
   const zips = files.filter((f) => /\.zip$/i.test(f.name)), loose = files.filter((f) => !zips.includes(f));
-  const add = (label, list, key) => key && uploads.some((u) => u.key === key) ? toast(`${label} is already in the queue.`) : uploads.push({ label, files: list, key, camera, sent: 0, size: list.reduce((n, f) => n + f.size, 0), note: '', error: '' });
+  const add = (label, list, key) => key && uploads.some((u) => u.key === key) ? toast(`${label} is already being added.`) : uploads.push({ label, files: list, key, sent: 0, size: list.reduce((n, f) => n + f.size, 0), note: '', error: '' });
   zips.forEach((f) => add(f.name, [f], `${f.name}|${f.size}|${f.lastModified}`));
-  if (loose.length) add(loose.length === 1 ? loose[0].name : plural(loose.length, 'photo'), loose, null);
+  if (loose.length) add(loose.length === 1 ? loose[0].name : pl(loose.length, 'photo'), loose, null);
   draw(); carry();
 }
 let carrying = false;
@@ -88,20 +67,17 @@ async function copy(u) {
   if (!u.token) u.token = (await again(() => api('import/begin', { body: { key: u.key } }))).token;
   let before = 0;
   for (const [index, f] of u.files.entries()) {
-    const name = encodeURIComponent(f.webkitRelativePath || f.name);
-    let at = 0;
+    const name = encodeURIComponent(f.webkitRelativePath || f.name); let at = 0;
     do {
       if (u.gone) return;
-      const end = Math.min(f.size, at + PIECE);
-      const { have } = await again(() => api(`import/${u.token}/file?name=${name}&index=${index}&offset=${at}`, { raw: f.slice(at, end) }));
+      const { have } = await again(() => api(`import/${u.token}/file?name=${name}&index=${index}&offset=${at}`, { raw: f.slice(at, Math.min(f.size, at + PIECE)) }));
       if (have > f.size) throw new Error('This file changed while it was being copied. Remove it and add it again.');
       at = have; u.sent = before + at; draw();
     } while (at < f.size);
     before += f.size;
   }
   if (u.gone) return;
-  try { await api(`import/${u.token}/run`, { body: { camera_id: u.camera, bytes: u.size } }); } catch (e) { if (e.offline) throw e; toast(`${u.label}: ${e.message}`, { bad: true }); }
+  try { await api(`import/${u.token}/run`, { body: { bytes: u.size } }); } catch (e) { if (e.offline) throw e; toast(`${u.label}: ${e.message}`, null, true); }
   uploads.splice(uploads.indexOf(u), 1);
 }
 addEventListener('beforeunload', (e) => { if (uploads.some((u) => !u.error)) e.preventDefault(); });
-poll();

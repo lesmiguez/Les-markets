@@ -3,6 +3,9 @@
 Nothing here names a buck by itself. Suggestions start out as "not sure" and only become a recommendation
 after they have proved themselves on this person's own confirmed sightings, tested visit by visit.
 """
+import logging
+import threading
+
 from . import vision
 from .core import ACTIVE, active_buck, assign_track, buck_label, deer_tags, human_gap, marks, month, photos, set_link, tidy_link, track_animals, verdict
 from .db import Op, UserError, get, minutes_between, now, rows, season_label, season_of
@@ -13,6 +16,8 @@ np = vision.np
 START = (3.0, 1.0, -0.9, -1.0, -0.6)
 LARGE = 1.0  # beyond this either way, rack size is called large or small
 ENOUGH, PROVEN = 12, 0.9  # visits needed, and share that must be right, before anything is recommended
+RECENT = 120  # the newest confirmed visits are plenty to weigh the evidence with; comparing still uses all of them
+PAUSE = 8  # seconds without a new answer before the evidence is weighed again in the background
 SHARP = 1000  # photos narrower than this are worth fetching in full resolution
 
 
@@ -62,10 +67,13 @@ def learn(con, weights, refs=None):
     proven = {b: {e: v for e, v in visits.items() if v["confirmed"]} for b, visits in refs.items()}
     proven = {b: v for b, v in proven.items() if v}
     pairs = []  # (visit, visit, features, same buck?)
+    newest = {(b, e) for _, b, e in sorted(((v["ts"], b, e) for b, visits in proven.items() for e, v in visits.items()), reverse=True)[:RECENT]}
+    total = sum(len(v) for v in proven.values())
+    proven = {b: kept for b, visits in proven.items() if (kept := {e: v for e, v in visits.items() if (b, e) in newest})}
     flat = [(b, e, v) for b, visits in proven.items() for e, v in visits.items()]
     for i, (b, e, v) in enumerate(flat):
         pairs += [((e, f), closeness(v, w), float(b == c)) for c, f, w in flat[:i] if e != f]
-    for r in rows(con, """SELECT v.buck_id, t.id, t.encounter_id FROM verdicts v JOIN tracks t ON t.id=v.track_id WHERE v.same=0"""):
+    for r in rows(con, """SELECT v.buck_id, t.id, t.encounter_id FROM verdicts v JOIN tracks t ON t.id=v.track_id WHERE v.same=0 ORDER BY v.at DESC LIMIT ?""", RECENT):
         mine = sighting(con, weights, r["id"])
         if mine:
             pairs += [((r["encounter_id"], e), closeness(mine, v), 0.0) for e, v in proven.get(r["buck_id"], {}).items() if e != r["encounter_id"]]
@@ -83,7 +91,7 @@ def learn(con, weights, refs=None):
         if n >= ENOUGH and right / n >= PROVEN:
             margin = gap
     return {"coef": fit(pairs), "margin": margin, "tested": len(tested), "first": sum(t[1] for t in tested), "top3": sum(t[2] for t in tested), "bucks": len(proven),
-            "yes": sum(len(v) for v in proven.values()), "no": con.execute("SELECT COUNT(*) FROM verdicts WHERE same=0").fetchone()[0], "needed": ENOUGH}
+            "yes": total, "no": con.execute("SELECT COUNT(*) FROM verdicts WHERE same=0").fetchone()[0], "needed": ENOUGH}
 
 
 def fit(pairs):
@@ -112,13 +120,38 @@ class Judge:
 
     def __init__(self):
         self.key = self.refs = self.learned = None
+        self.seen, self.current, self.latest, self.timer = None, None, None, None
+
+    @staticmethod
+    def stamp(con, weights):
+        return con.execute("SELECT MAX(id), (SELECT COUNT(*) FROM scans), (SELECT MAX(at) FROM scans) FROM audit_log").fetchone()[:], weights.version
 
     def ready(self, con, weights):
-        key = (con.execute("SELECT MAX(id), (SELECT COUNT(*) FROM scans), (SELECT MAX(at) FROM scans) FROM audit_log").fetchone()[:], weights.version)
+        key = self.stamp(con, weights)
         if key != self.key:
             self.refs = references(con, weights)
             self.learned, self.key = learn(con, weights, self.refs), key
+            self.latest = self.learned
         return self.refs, self.learned
+
+    def quick(self, con, weights, store):
+        """For the screen a person is waiting on: every answer counts for comparing at once, and is weighed in the background after a pause."""
+        key = self.stamp(con, weights)
+        if key != self.seen:
+            self.current, self.seen = references(con, weights), key
+            if self.timer:
+                self.timer.cancel()
+            self.timer = threading.Timer(PAUSE if self.latest else 0, self.weigh, (weights, store, self.current))
+            self.timer.daemon = True
+            self.timer.start()
+        return self.current, self.latest or {"coef": np.array(START), "margin": None}
+
+    def weigh(self, weights, store, refs):
+        try:
+            with store.connect() as con:
+                self.latest = learn(con, weights, refs)
+        except Exception:  # noqa: BLE001 - suggestions simply keep their last weighing
+            logging.getLogger(__name__).exception("Could not weigh the answers")
 
 
 def rack(size):

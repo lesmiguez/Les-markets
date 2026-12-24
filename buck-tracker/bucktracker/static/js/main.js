@@ -1,64 +1,54 @@
-// Navigation, shared state and the overview page.
-import { h, fill, api, when, day, plural, empty, setUndoHandler } from './lib.js';
-import { inventory, profile, season, compare } from './bucks.js';
-import { timeline, encounter, datedCard } from './encounters.js';
-import { review, leaveReview } from './review.js';
-import { leaveIdentify } from './identify.js';
-import { scanPanel, queuePanel, onLive } from './live.js';
-import { imports, activity, settings, archiveNotice, coverageGrid, hideTip } from './manage.js';
+// Which screen is showing, and keeping it current.
+import { $, $$, el, fill, btn, sheetOpen, svg } from './ui.js';
+import { load, onChange } from './data.js';
+import { home, buck, fix } from './bucks.js';
+import { compare, forget } from './compare.js';
+import { identify, check, asideList, unlikelyList, leave, working } from './identify.js';
+import { library, addSheet, leavePhotos } from './photos.js';
+import { settings } from './settings.js';
+import { shutViewer, viewerOpen } from './photo.js';
+import { onNews, poke, send } from './live.js';
 
-export let app = {};
-const main = document.getElementById('main'), nav = document.getElementById('nav');
-const NAV = [['', 'Bucks'], ['timeline', 'Timeline'], ['activity', 'Activity'], ['review', 'Review'], ['import', 'Import'], ['overview', 'Overview'], ['settings', 'Settings']];
-
-export async function refreshState() { app = await api('state'); drawNav(); }
-function drawNav() {
-  const here = page(), at = here === 'encounters' ? 'timeline' : here === 'bucks' ? '' : here;
-  const todo = app.sightings.identify + app.proposals + app.versions;
-  fill(nav, h('a', { class: 'brand', href: '#/' }, h('img', { src: '/static/icon.svg', alt: '' }), 'Buck Tracker'), NAV.map(([k, t]) => h('a', { class: 'item', href: '#/' + k, 'aria-current': k === at ? 'page' : null }, t, k === 'review' && todo ? h('span', { class: 'count', 'aria-label': `${todo} waiting` }, todo.toLocaleString()) : null)), mini);
+const main = $('#main'), over = $('#over'), TABS = [['', 'My Bucks', 'bucks', ['', 'buck', 'compare', 'fix', 'split', 'merge', 'check', 'confirm', 'unlikely']], ['identify', 'Identify', 'id', ['identify', 'aside']], ['photos', 'Photos', 'photos', ['photos']]];
+let shown = null, late = false;
+export const go = (hash) => { if (location.hash === hash || (hash === '#/' && !location.hash)) draw(); else location.hash = hash; };
+export function draw(keep) {
+  const path = location.hash.replace(/^#\/?/, ''), [name = '', x, y] = path.split('/'), same = path === shown, top = scrollY, films = [...over.querySelectorAll('.film')].map((f) => f.scrollLeft), life = $('.life')?.scrollLeft;
+  if (!same) { if (name !== 'identify') leave(); if (!['compare', 'merge'].includes(name)) forget(); leavePhotos(); }
+  shown = path; over.replaceChildren(); document.body.classList.toggle('busy', ['compare', 'merge'].includes(name));
+  $('#nav').replaceChildren(...TABS.map(([k, t, i, in_]) => el('a', { href: '#/' + k, 'aria-current': in_.includes(name) ? 'page' : null }, el('span', { icon: i, class: 'ni' }), t)));
+  const root = el('div', { class: 'page' }), page = { '': () => home(root), buck: () => buck(root, x), fix: () => fix(root, x, y), split: () => fix(root, x, null, true), check: () => check(root, x), confirm: () => check(root, null, true), compare: () => compare(over, x, y), merge: () => compare(over, x, y, true), identify: () => identify(over, root, x), aside: () => asideList(root), unlikely: () => unlikelyList(root), photos: () => library(root), settings: () => settings(root) }[name];
+  if (!page) return go('#/');
+  Promise.resolve(page()).catch(failed);
+  if (shown !== path) return; // the page sent the person somewhere else
+  main.replaceChildren(root);
+  if (same || keep) { [...over.querySelectorAll('.film')].forEach((f, i) => { f.scrollLeft = films[i] || 0; }); if (life && $('.life')) $('.life').scrollLeft = life; }
+  scrollTo(0, keep || same ? top : 0);
+  document.title = `${($('h1', over) || $('h1', root))?.textContent || 'Buck Tracker'} · Buck Tracker`;
+  if (!same) main.focus({ preventScroll: true });
 }
-let mini = '';
+function failed(e) { console.error(e); fill(main, el('div', { class: 'done' }, el('h1', {}, 'That didn’t open'), el('p', { class: 'soft' }, e.message), btn('Try again', start, 'go'))); }
+async function start() { try { await load(); draw(); poke(); } catch (e) { failed(e); } }
 
-async function overview(root) {
-  const o = await api('overview'), stale = !o.last_backup || (Date.now() - new Date(o.last_backup.at)) / 864e5 > 14;
-  const n = app.sightings, todo = [[n.identify, 'buck sighting', 'bucks', 'to identify'], [n.check, 'unlikely deer', 'check', 'to quick-check'], [app.proposals, 'possible match', 'matches', 'to compare'], [app.versions, 'pair', 'versions', 'that may be the same photo'], [app.queues.tray_unsorted && app.queues.new, 'new photo', 'photos?queue=new', 'to look through']].filter(([n]) => n);
-  fill(root, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Overview'), h('p', {}, `${plural(o.bucks.length, 'working buck profile')} from ${plural(o.photos, 'imported photo')}.`)), h('a', { class: 'btn', href: '#/import' }, 'Import photos')),
-    app.seed_problems?.length ? h('div', { class: 'notice warn', style: 'margin-bottom:16px' }, h('p', {}, `Some starter files need attention: ${app.seed_problems.join('; ')}`)) : null, archiveNotice(), h('div', { class: 'stack', style: 'margin-top:16px' }, queuePanel(), scanPanel()),
-    h('div', { class: 'two section' }, h('section', { class: 'stack' }, h('h2', {}, 'Waiting for you'), todo.length ? h('table', {}, h('tbody', {}, todo.map(([n, w, to, rest]) => h('tr', { class: 'link', onclick: () => { location.hash = '#/review/' + to; } }, h('td', {}, h('a', { href: '#/review/' + to }, plural(n, w, w.endsWith('match') ? w + 'es' : w.endsWith('deer') ? w : null)), ` ${rest}`))))) : h('p', { class: 'muted' }, 'All caught up.'),
-      o.photos ? h('p', { class: stale ? '' : 'muted' }, o.last_backup ? `Last backup ${day(o.last_backup.at)}. ` : 'You haven’t made a backup yet. ', h('a', { href: '#/settings' }, stale ? 'Back up now' : 'Backups')) : null),
-    h('section', { class: 'stack' }, h('h2', {}, 'Photos imported by month'), coverageGrid(o.coverage))),
-    h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Latest encounters'), h('a', { href: '#/timeline' }, 'Full timeline')), h('div', { class: 'encs' }, o.recent.map(datedCard))));
-  onLive(root, () => { if (page() === 'overview') return route(true); });
-}
-const page = () => location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+onChange(() => { if (!viewerOpen()) draw(true); });
+// New photos arrived or sorting moved on. Never redraw under someone's hands; catch up when they finish.
+const calm = () => !sheetOpen() && !viewerOpen() && !working() && !document.querySelector('.tile.pick,.zoomable:not([data-zoom="1.00"])[data-zoom]') && !['settings', 'compare', 'merge'].includes(shown?.split('/')[0]) && !document.activeElement?.matches('input,select,textarea');
+onNews(async () => { if (calm()) { await load(); draw(true); late = false; } else late = true; });
+setInterval(async () => { if (late && calm()) { late = false; await load(); draw(true); } }, 3000);
 
-let token = 0;
-async function route(keepScroll) {
-  const mine = ++token, [path, qs] = location.hash.replace(/^#\/?/, '').split('?'), [name = '', arg, sub, x, y2] = path.split('/'), query = Object.fromEntries(new URLSearchParams(qs)), y = scrollY;
-  leaveReview(); leaveIdentify(); hideTip();
-  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-  try {
-    await refreshState();
-    if (mine !== token) return;
-    const root = h('div');
-    if (!name || name === 'bucks') await (!arg ? inventory(root) : sub === 'seasons' && x ? season(root, arg, x) : sub === 'compare' || sub === 'seasons' ? compare(root, arg, x, y2) : profile(root, arg));
-    else if (name === 'overview') await overview(root);
-    else if (name === 'encounters' && arg) await encounter(root, arg);
-    else if (name === 'timeline') await timeline(root);
-    else if (name === 'review') { fill(main, root); await review(root, arg, query); }
-    else if (name === 'activity') await activity(root, query);
-    else if (name === 'import') await imports(root);
-    else if (name === 'settings') await settings(root);
-    else fill(root, empty('That page doesn’t exist.', h('a', { class: 'btn', href: '#/' }, 'Go to Bucks')));
-    if (mine !== token) return;
-    if (!root.isConnected) fill(main, root);
-    document.title = `${root.querySelector('h1')?.textContent || 'Buck Tracker'} · Buck Tracker`;
-    scrollTo(0, keepScroll ? y : 0);
-    if (!keepScroll) main.focus({ preventScroll: true });
-  } catch (e) { if (mine === token) fill(main, empty(e.message, h('button', { class: 'primary', onclick: () => route() }, 'Try again'))); }
-}
-export const reload = () => route(true);
-setUndoHandler(reload);
-mini = scanPanel(true);
-addEventListener('hashchange', () => route());
-route();
+addEventListener('hashchange', async () => { $('.sheet')?.close(); shutViewer(); if (late) { late = false; await load().catch(() => {}); } draw(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheetOpen() && !viewerOpen()) $('[aria-label^="Back"],[aria-label="Close"]', over)?.click(); });
+// Identify by keyboard: 1-4 choose a buck, then Y, P or N. B new buck, U not sure, X not a buck, S skip.
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || sheetOpen() || viewerOpen() || e.target.matches('input,select,textarea')) return;
+  const k = e.key.toLowerCase(), b = /^[1-9]$/.test(k) ? $$('.who .c', over)[k - 1] : /^[ypnbuxs]$/.test(k) ? $(`[data-k="${k}"]`, over) : null;
+  if (b && !document.body.classList.contains('saving')) { e.preventDefault(); b.click(); }
+});
+let wide = innerWidth <= 760;
+addEventListener('resize', () => { const p = innerWidth <= 760; if (p !== wide) { wide = p; if (!sheetOpen() && !viewerOpen()) draw(true); } });
+const files = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); document.body.classList.add('dropping'); } });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+addEventListener('drop', (e) => { if (files(e)) { e.preventDefault(); document.body.classList.remove('dropping'); send(e.dataTransfer.files); addSheet(); } });
+$('#gear').innerHTML = svg('gear'); $('#add').insertAdjacentHTML('afterbegin', svg('plus')); $('#add').onclick = addSheet;
+start();

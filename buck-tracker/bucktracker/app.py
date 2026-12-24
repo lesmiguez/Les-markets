@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from . import __version__, backup, core, identity, imaging, importer, scan, seed
+from . import __version__, backup, catalog, core, identity, imaging, importer, scan, seed
 from .db import Store, UserError, get, insert, now, one, rows, season_label, season_of, setting, undo
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -34,7 +34,7 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
             app.seed_problems = seed.load(store, con, app_dir)
         seed.load_pending(con, app_dir)
     scanner = app.scanner = scan.Scanner(store, os.environ.get("BUCK_TRACKER_MODELS") or app_dir / "models")
-    judge = identity.Judge()
+    judge, angles = identity.Judge(), catalog.Angles()
     if auto_scan:
         scanner.start()  # carries on from the last finished photo
 
@@ -97,10 +97,13 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
         import sqlite3
         try:
             with store.write() as con:
+                last = "SELECT COALESCE(MAX(id), 0) FROM audit_log"
+                before = con.execute(last).fetchone()[0]
                 result = fn(con, *args, **kw)
+                step = con.execute(last).fetchone()[0]
         except sqlite3.IntegrityError:
             raise UserError("That value isn't valid here. Nothing was saved.") from None
-        return jsonify(ok=True, id=result if isinstance(result, int) else None)
+        return jsonify(ok=True, id=result if isinstance(result, int) else None, undo=step if step > before else None)
 
     def number(name):
         v = request.args.get(name)
@@ -152,7 +155,7 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
                 c["source_id"] = f"••••{c['source_id'][-4:]}" if c["source_id"] else None
             archive = find_archive(con)
             return jsonify(
-                version=__version__, data_dir=str(store.root), cameras=cams, seed=seed.status(con), seed_problems=app.seed_problems, archive=str(archive) if archive else None,
+                version=__version__, data_dir=str(store.root), upgraded=setting(con, "last_upgrade"), cameras=cams, seed=seed.status(con), seed_problems=app.seed_problems, archive=str(archive) if archive else None,
                 settings={k: setting(con, k) for k in ("season_start_month", "encounter_gap_minutes", "backup_folder", "sensitivity")}, sightings=identity.counts(con),
                 seasons=[{"id": s, "label": season_label(s)} for s in sorted(core.all_seasons(con) | {season_of(e["start_ts"], m) for e in rows(con, "SELECT start_ts FROM encounters")}, reverse=True)],
                 bucks=rows(con, "SELECT id, code, nickname, color, status FROM bucks WHERE status<>'merged' ORDER BY code"), queues=core.queue_counts(con),
@@ -166,6 +169,35 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
             return jsonify(bucks=[b for b in core.list_bucks(con) if b["status"] == "active"], recent=core.encounters(con, "e.status='active'", (), 6),
                            coverage=core.coverage(con), photos=con.execute(f"SELECT COUNT(*) FROM captures c WHERE version_of IS NULL AND {core.HAS_FILE}").fetchone()[0],
                            last_backup=(backup.listing(store, con) or [None])[0])
+
+    @app.get("/api/catalog")
+    def whole_catalog():
+        return read(catalog.read, scanner.weights, angles)
+
+    @app.post("/api/deer/closest")
+    def closest():  # only reads; the list of photos can be too long for an address
+        with store.connect() as con:
+            return jsonify(catalog.closest(con, scanner.weights, judge, store, body()["ids"]))
+
+    @app.post("/api/deer/<action>")
+    def change_deer(action):
+        """Who is in these photos. Every answer is one step that can be undone."""
+        d = body()
+        if action == "assign":
+            return change(catalog.assign, d.get("ids") or [], d.get("buck_id"), d.get("state", "probable"), d.get("name"), d.get("maybe") or [])
+        if action == "rule-out":
+            return change(catalog.rule_out, d["ids"], int(d["buck_id"]))
+        if action == "aside":
+            return change(catalog.set_aside, d["ids"], d["how"])
+        if action == "promote":
+            return change(catalog.promote, d.get("ids") or [], d.get("rest") or [])
+        if action == "view":
+            return change(catalog.set_view, d["id"], d.get("view"))
+        return missing(None)
+
+    @app.post("/api/bucks/<int:pk>/name")
+    def rename_buck(pk):
+        return change(catalog.rename, pk, body().get("name"))
 
     @app.get("/api/bucks")
     def bucks():
@@ -577,7 +609,7 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
 
     def restored(path):
         result = backup.restore(store, path)
-        judge.key = None
+        judge.key = judge.seen = None
         with store.write() as con:
             seed.load_pending(con, app_dir)
         if auto_scan:
