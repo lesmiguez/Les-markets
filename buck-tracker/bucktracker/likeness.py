@@ -9,6 +9,7 @@ import logging
 import os
 import threading
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 from . import rack, teach, vision
 from .core import deer_tags, month
@@ -19,7 +20,7 @@ PIECES, FACE, SHIFT = 32, 6, 0.006  # pieces kept, photos used for each visit, a
 WIDER, UP = 1.2, 0.1  # the picture of the antlers reaches further out and up than the head picture, so tips aren't cut off
 SHAPES, SHAPE = 5, 0.5  # photos of each visit whose lines are compared, and how much that counts beside the pieces
 LARGE = 1.0  # beyond this either way, rack size is called large or small. Smaller racks have too little shape to compare
-OTHERS, NEAREST, FAR = 24, 14, 0.3  # visits a rack's shape is judged against, how many likely ones it is compared with, and what is too unlike to bother
+OTHERS, POOL, NEAREST, FAR = 24, 30, 14, 0.3  # visits a rack's shape is judged against, out of how many that are used for everybody, how many likely ones it is compared with, and what is too unlike to bother
 SIMILAR = 0.8  # how sure a visit must look, on average, to be asked about at all. Below this most answers would be no
 NEAR, MAYBE = 5, -1.5  # how many further visits to offer beside a group, and how unlikely they may be
 PEOPLE = 20  # visits needed before "alike compared with everybody else" means anything
@@ -128,51 +129,50 @@ class Likeness:
     def trace(self, store, tracks, stop):
         """Lay the traced lines of large racks over each other: a sample to learn what is usual, and every likely match."""
         big = {k: t for k, t in tracks.items() if np.median(t["size"]) > LARGE and t["season"] is not None}
-        everyone, kept = sorted(k for k in tracks if tracks[k]["ids"]), {}
-
-        def laid(t):
-            for i in t["ids"][:SHAPES]:
-                if i not in kept:
-                    blob = None
-                    with store.connect() as con:
-                        r = con.execute("SELECT lines FROM animals WHERE id=?", (i,)).fetchone()
-                        blob = r and r[0]
-                    if len(kept) > 160:
-                        for old in list(kept)[:80]:
-                            del kept[old]
-                    kept[i] = rack.Rack(blob) if blob else None
-            return [kept.get(i) for i in t["ids"][:SHAPES]]
-
-        def over(a, b):
-            key = (min(a["ids"][0], b["ids"][0]), max(a["ids"][0], b["ids"][0]))
-            if key not in self.shapes:
-                one, two = laid(a), laid(b)
-                self.shapes[key] = rack.best_of([p for p in one if p], [q for q in two if q])
-            return self.shapes[key]
-
+        everyone = sorted(k for k in tracks if tracks[k]["ids"])
         if len(everyone) <= PEOPLE:
             return True
+        pool = [everyone[int(i)] for i in np.random.default_rng(len(everyone)).permutation(len(everyone))[:POOL]]  # the same deer for everybody, so only he makes the difference
+        kept, pinned = {}, set(pool)
+
+        def laid(k):
+            if k not in kept:
+                if len(kept) > POOL + 40:
+                    for old in [o for o in kept if o not in pinned][:20]:
+                        del kept[old]
+                with store.connect() as con:
+                    blobs = dict(con.execute(f"SELECT id, lines FROM animals WHERE id IN ({','.join(map(str, tracks[k]['ids'][:SHAPES]))})").fetchall())
+                kept[k] = [rack.Rack(blobs[i]) for i in tracks[k]["ids"][:SHAPES] if blobs.get(i)]
+            return kept[k]
+
+        def over(a, many):
+            """Fit one deer against several, on as many cores as there are to spare."""
+            key = lambda b: (min(tracks[a]["ids"][0], tracks[b]["ids"][0]), max(tracks[a]["ids"][0], tracks[b]["ids"][0]))  # noqa: E731
+            todo = [b for b in many if key(b) not in self.shapes]
+            pairs = [(laid(a), laid(b)) for b in todo]
+            for b, v in zip(todo, hands.map(lambda p: rack.best_of(*p), pairs)):
+                self.shapes[key(b)] = v
+            return [self.shapes[key(b)] for b in many]
+
         Z = self.table([t["ids"] for t in big.values()], shapes=False) if big else None
         size = np.array([np.median(t["size"]) for t in big.values()])
         keys, n0 = list(big), len(self.shapes)
         self.busy = [0, len(keys)]
-        for n, k in enumerate(keys):
-            t = big[k]
-            if stop():
-                self.save()
-                return False
-            if t["ids"][0] not in self.usual:
-                rest = [o for o in everyone if o != k and not tracks[o]["caps"] & t["caps"]]
-                rest = [rest[int(i)] for i in np.random.default_rng(t["ids"][0]).permutation(len(rest))[:OTHERS]]  # always the same choice for the same deer
-                v = np.array([over(t, tracks[o]) for o in rest])
-                self.usual[t["ids"][0]] = (float(v.mean()), max(0.01, float(v.std())))
-            row = Z[n] - 0.4 * np.minimum(4, abs(size - size[n]))
-            likely = [m for m in np.argsort(-np.nan_to_num(row, nan=-9)) if m != n and row[m] > FAR and big[keys[m]]["season"] == t["season"] and not big[keys[m]]["caps"] & t["caps"]]
-            for m in likely[:NEAREST]:
-                over(t, big[keys[m]])
-            self.busy[0] += 1
-            if n % 50 == 49:
-                self.save()  # the longest part of a first run: closing the app costs a minute at most
+        with ThreadPoolExecutor(max(1, min(6, (os.cpu_count() or 2) - 1))) as hands:
+            for n, k in enumerate(keys):
+                t = big[k]
+                if stop():
+                    self.save()
+                    return False
+                if t["ids"][0] not in self.usual:
+                    v = np.array(over(k, [o for o in pool if o != k and not tracks[o]["caps"] & t["caps"]][:OTHERS]))
+                    self.usual[t["ids"][0]] = (float(v.mean()), max(0.01, float(v.std())))
+                row = Z[n] - 0.4 * np.minimum(4, abs(size - size[n]))
+                likely = [m for m in np.argsort(-np.nan_to_num(row, nan=-9)) if m != n and row[m] > FAR and big[keys[m]]["season"] == t["season"] and not big[keys[m]]["caps"] & t["caps"]]
+                over(k, [keys[m] for m in likely[:NEAREST]])
+                self.busy[0] += 1
+                if n % 50 == 49:
+                    self.save()  # the longest part of a first run: closing the app costs a minute at most
         if len(self.shapes) != n0:
             with self.gate:
                 self.known, self.turn = {}, self.turn + 1

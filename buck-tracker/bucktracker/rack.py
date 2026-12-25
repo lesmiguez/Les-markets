@@ -104,7 +104,7 @@ def spots(p, turn, shape, move):
 
 def rough(a, b):
     """Roughly how well two racks lie over each other, and at which shape and move."""
-    v = b.map[a.spots] @ a.few
+    v = np.take(b.map, a.spots) @ a.few  # take lets other threads work meanwhile
     n = int(v.argmax())
     return float(v.flat[n]), n
 
@@ -128,6 +128,6 @@ def fit(a, b, n):
     i, j = np.unravel_index(n, (len(ROUGH), len(STEP)))
     shape, move = FINE @ ROUGH[i], np.broadcast_to(STEP[j] + NUDGE, (len(FINE), *NUDGE.shape))
     back = np.linalg.inv(shape).astype(np.float32)
-    there = b.map[spots(a.p, a.turn, shape, move)] @ a.w
-    here = a.map[spots(b.p, b.turn, back, -(move @ back.transpose(0, 2, 1)))] @ b.w
+    there = np.take(b.map, spots(a.p, a.turn, shape, move)) @ a.w
+    here = np.take(a.map, spots(b.p, b.turn, back, -(move @ back.transpose(0, 2, 1)))) @ b.w
     return float(np.sqrt(np.maximum(there * here, 0)).max())
