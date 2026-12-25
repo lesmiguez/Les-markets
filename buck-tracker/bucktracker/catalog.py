@@ -377,6 +377,19 @@ def rule_out(con, keys, buck_id):
         settle_doubts(con, op, its, tracks, None)
 
 
+def apart(con, keys, others):
+    """Two visits a person says are different deer. They are never proposed as one buck again, and matching learns from it."""
+    its, rest = load(con, keys), load(con, others)
+    with Op(con, "rejected", f"Kept {photos_n(its)} apart from {photos_n(rest)} of another deer") as op:
+        one_, two = deer_groups(con, op, its), deer_groups(con, op, rest)
+        for t in {*one_, *two}:
+            if not get(con, "tracks", t)["fixed"]:
+                op.update("tracks", t, fixed=1)
+        for a, b in {(min(a, b), max(a, b)) for a in one_ for b in two if a != b}:
+            if not one(con, "SELECT id FROM apart WHERE track_id=? AND other_id=?", a, b):
+                op.insert("apart", track_id=a, other_id=b, at=now())
+
+
 def set_aside(con, keys, how):
     """skip: ask me later. unsure: a buck, but nobody can say who. not_buck: leave him out. open: ask me again."""
     if how not in ("skip", "unsure", "not_buck", "open"):

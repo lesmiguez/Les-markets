@@ -148,6 +148,12 @@ MIGRATIONS = [
     ALTER TABLE detections ADD COLUMN skipped_at TEXT;
     ALTER TABLE animals ADD COLUMN view TEXT CHECK (view IN ('f','s','b','x'));
     """,
+    # The antler pieces each deer is compared by.
+    """
+    ALTER TABLE animals ADD COLUMN detail BLOB;
+    CREATE TABLE apart (
+        id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL REFERENCES tracks(id), other_id INTEGER NOT NULL REFERENCES tracks(id), at TEXT NOT NULL, UNIQUE (track_id, other_id));
+    """,
 ]
 
 DEFAULTS = {"season_start_month": "7", "encounter_gap_minutes": "15", "next_buck_number": "1", "next_encounter_number": "1",
@@ -235,13 +241,13 @@ def transaction(con):
 
 
 KEPT = ("cameras", "captures", "assets", "bucks", "buck_seasons", "encounters", "encounter_captures", "encounter_bucks", "detections", "match_proposals", "version_links",
-        "tracks", "animals", "verdicts", "downloads", "audit_log")
+        "tracks", "animals", "verdicts", "apart", "downloads", "audit_log")
 
 
 def fingerprint(con, columns=None):
     """One checksum per table over every value in it, so an upgrade can prove it changed nothing."""
     out, columns = {}, columns or {}
-    for t in KEPT:
+    for t in columns or KEPT:  # tables added by an upgrade have nothing to compare
         cols = columns.get(t) or [r[1] for r in con.execute(f"PRAGMA table_info({t})")]
         if cols:
             digest = hashlib.sha256()

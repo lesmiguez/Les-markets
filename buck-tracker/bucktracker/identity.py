@@ -12,8 +12,8 @@ from .db import Op, UserError, get, minutes_between, now, rows, season_label, se
 from .db import track_id as next_track
 
 np = vision.np
-# Weight of: head match, body match, rack-size difference, different season, constant. Starting point before any decisions.
-START = (3.0, 1.0, -0.9, -1.0, -0.6)
+# Weight of: antler and head match, rack-size difference, different season, constant. Starting point before any decisions, fitted on labelled visits.
+START = (1.55, -0.47, -0.6, -1.2)
 LARGE = 1.0  # beyond this either way, rack size is called large or small
 ENOUGH, PROVEN = 12, 0.9  # visits needed, and share that must be right, before anything is recommended
 RECENT = 120  # the newest confirmed visits are plenty to weigh the evidence with; comparing still uses all of them
@@ -40,7 +40,7 @@ def gather(weights, animals):
     top = sorted(animals, key=lambda a: -a["quality"])[:8]
     looks = [weights.centre(a["look"]) for a in top]
     return {"body": np.stack([v[0] for v in looks]), "head": np.stack([v[1] for v in looks]), "size": float(np.median([a["size"] for a in top])),
-            "season": top[0].get("season"), "confirmed": any(a.get("state") == "confirmed" for a in top), "best": top[0]["capture_id"], "ts": top[0]["ts"]}
+            "ids": [a["id"] for a in top], "caps": {a["capture_id"] for a in animals}, "like": weights.like, "season": top[0].get("season"), "confirmed": any(a.get("state") == "confirmed" for a in top), "best": top[0]["capture_id"], "ts": top[0]["ts"]}
 
 
 def closeness(a, b):
@@ -48,8 +48,11 @@ def closeness(a, b):
     def match(k):
         sims = np.sort((a[k] @ b[k].T).ravel())[::-1]
         return float(sims[:3].mean())
+    near = a["like"].between(a["ids"], b["ids"]) if a["like"] else None
+    if near is None:  # no antler detail yet: the whole head and body say roughly the same thing, less precisely
+        near = 3.66 * match("head") + 0.23 * match("body") - 0.44
     other = float(a["season"] != b["season"])
-    return np.array([match("head"), match("body"), min(4.0, abs(a["size"] - b["size"])) * (1 - other), other, 1.0])
+    return np.array([near, min(4.0, abs(a["size"] - b["size"])) * (1 - other), other, 1.0])
 
 
 def score(coef, mine, visits, skip=None):
@@ -77,6 +80,10 @@ def learn(con, weights, refs=None):
         mine = sighting(con, weights, r["id"])
         if mine:
             pairs += [((r["encounter_id"], e), closeness(mine, v), 0.0) for e, v in proven.get(r["buck_id"], {}).items() if e != r["encounter_id"]]
+    for r in rows(con, "SELECT track_id, other_id FROM apart ORDER BY at DESC LIMIT ?", RECENT):  # deer a person kept apart
+        a, b = sighting(con, weights, r["track_id"]), sighting(con, weights, r["other_id"])
+        if a and b:
+            pairs.append(((f"t{r['track_id']}", f"t{r['other_id']}"), closeness(a, b), 0.0))
     tested = []
     for b, e, v in flat:
         if len(proven[b]) < 2 or len(proven) < 2:
@@ -100,7 +107,7 @@ def fit(pairs):
     if len({p[2] for p in pairs}) < 2:
         return coef
     X, y = np.stack([p[1] for p in pairs]), np.array([p[2] for p in pairs])
-    weight = np.where(y > 0, 0.5 / y.sum(), 0.5 / (1 - y).sum()) * min(len(y), 200)
+    weight = np.full(len(y), min(len(y), 200) / len(y))
     w = coef.copy()
     for _ in range(12):
         p = 1 / (1 + np.exp(-np.clip(X @ w, -30, 30)))

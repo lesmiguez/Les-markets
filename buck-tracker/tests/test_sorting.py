@@ -20,6 +20,12 @@ T0 = datetime(2024, 12, 1, 18, 0)
 BUCK, MAYBE, DOE = 250, 150, 60
 
 
+def pieces(who, seed):
+    """Antler pieces of deer `who`: the same for him every time, apart from a little noise."""
+    v = np.random.default_rng(who).normal(0, 1, (32, 64)) + np.random.default_rng(seed + 1000).normal(0, .3, (32, 64))
+    return v.astype(np.float16).tobytes() + np.arange(32, dtype=np.uint8).tobytes()
+
+
 class Fake(vision.Weights):
     seen, delay = [], 0
 
@@ -38,7 +44,7 @@ class Fake(vision.Weights):
             look = np.random.default_rng(len(Fake.seen)).normal(0, .02, 768)
             look[[who, 384 + who]] += 1
             buck = {BUCK: 2.0, MAYBE: -.5, DOE: -4.0}[min((BUCK, MAYBE, DOE), key=lambda v: abs(v - g))]
-            out.append(dict(x=x / 640, y=.4, w=.16, h=.3, hx=x / 640, hy=.4, hw=.08, hh=.1, det=.9, kind="deer", buck=buck, size=0.0, quality=buck + im.width / 640, look=vision.pack(look)))
+            out.append(dict(x=x / 640, y=.4, w=.16, h=.3, hx=x / 640, hy=.4, hw=.08, hh=.1, det=.9, kind="deer", buck=buck, size=0.0, quality=buck + im.width / 640, look=vision.pack(look), detail=pieces(who, len(Fake.seen))))
         return out
 
 
@@ -63,7 +69,8 @@ def make(tmp_path, monkeypatch):
         (app / "models").mkdir(parents=True, exist_ok=True)
         for f in vision.FILES[:2]:
             (app / "models" / f).touch()
-        np.savez(app / "models" / vision.FILES[2], version="test", th_likely=0.0, th_balanced=-.4, th_cautious=-1.3, mean_body=np.zeros(384), mean_head=np.zeros(384))
+        np.savez(app / "models" / vision.FILES[2], version="test", th_likely=0.0, th_balanced=-.4, th_cautious=-1.3, mean_body=np.zeros(384), mean_head=np.zeros(384),
+                 detail_mean=np.zeros(384), detail_V=np.eye(384, 64))
         return Client(tmp_path / "data", app)
     return go
 

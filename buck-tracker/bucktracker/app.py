@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from . import __version__, backup, catalog, core, identity, imaging, importer, scan, seed
+from . import __version__, backup, catalog, core, identity, imaging, importer, likeness, scan, seed
 from .db import Store, UserError, get, insert, now, one, rows, season_label, season_of, setting, undo
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -179,6 +179,12 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
         with store.connect() as con:
             return jsonify(catalog.closest(con, scanner.weights, judge, store, body()["ids"]))
 
+    @app.get("/api/groups")
+    def groups():
+        """Visits that probably show the same buck. Proposals only: nothing is filed until a person says so."""
+        with store.connect() as con:
+            return jsonify(likeness.propose(con, scanner.weights, judge, store, scanner.working()))
+
     @app.post("/api/deer/<action>")
     def change_deer(action):
         """Who is in these photos. Every answer is one step that can be undone."""
@@ -187,6 +193,8 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
             return change(catalog.assign, d.get("ids") or [], d.get("buck_id"), d.get("state", "probable"), d.get("name"), d.get("maybe") or [])
         if action == "rule-out":
             return change(catalog.rule_out, d["ids"], int(d["buck_id"]))
+        if action == "apart":
+            return change(catalog.apart, d["ids"], d["others"])
         if action == "aside":
             return change(catalog.set_aside, d["ids"], d["how"])
         if action == "promote":
@@ -610,6 +618,8 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
     def restored(path):
         result = backup.restore(store, path)
         judge.key = judge.seen = None
+        if scanner.weights:
+            scanner.weights.like.pad = None  # the photos may be different ones now
         with store.write() as con:
             seed.load_pending(con, app_dir)
         if auto_scan:

@@ -4,6 +4,7 @@ import { K, VIEW, nm, mine, live, best, clearest, cover, rank, deer, change, toN
 import { photo, viewer, picker, angle } from './photo.js';
 import { nameSheet, whoSheet } from './who.js';
 import { frames, linker, labelled, mismatch, pair } from './compare.js';
+import { grouped, anyGroups } from './groups.js';
 import { draw, go } from './main.js';
 
 let I = {}, near = {}; // I: where the person is with this deer. near: ranking for each deer, asked once per state of the data
@@ -11,13 +12,13 @@ export const leave = () => { I = {}; near = {}; };
 export const working = () => !!(I.b || I.out?.size || I.set);
 const low = (v) => VIEW[v].toLowerCase();
 
-function next(from) { I = {}; near = {}; if (from === 'aside' && !setAside().length) return go('#/aside'); if (from) return go('#/' + from); if (location.hash.startsWith('#/identify/')) return go('#/identify'); draw(); }
+function next(from) { I = {}; near = {}; if (from === 'aside' && !setAside().length) return go('#/aside'); if (from) return go('#/' + from); go('#/identify/next'); }
 /** After Undo, return to the deer whose answer was taken back. */
 const returnTo = (key) => () => { I = {}; near = {}; const x = [...toName(), ...setAside()].find((q) => q.a.some((a) => a.id === key)); if (x) go(`#/identify/${x.id}`); };
 
 export async function identify(over, root, want) {
-  const list = toName(), aside = setAside(), x = (want && [...list, ...aside].find((q) => q.id === want)) || (want && I.keys && [...list, ...aside].find((q) => q.a.some((a) => I.keys.includes(a.id)))) || list[0];
-  if (!x) return finished(root);
+  const alone = toName().filter((q) => !grouped(q.a[0].t)), list = alone.length ? alone : want === 'next' && anyGroups() ? [] : toName(), aside = setAside(), x = (want && [...list, ...aside].find((q) => q.id === want)) || (want && I.keys && [...list, ...aside].find((q) => q.a.some((a) => I.keys.includes(a.id)))) || list[0];
+  if (!x) return anyGroups() ? go('#/identify') : finished(root);
   document.body.classList.add('busy');
   if (I.id !== x.id && !(I.keys && x.a.some((a) => I.keys.includes(a.id)))) { I = { out: new Set() }; near = {}; }
   Object.assign(I, { id: x.id, keys: x.a.map((a) => a.id) }); I.at = x.a.some((a) => a.id === I.at) ? I.at : best(x.a).id;
@@ -26,7 +27,7 @@ export async function identify(over, root, want) {
   const a = deer[I.at], n = ids().length, stamp = I.keys.join();
   const film = x.a.length > 1 && el('div', { class: 'film' }, x.a.map((o, i) => el('div', { class: 'fr' + (I.out.has(o.id) ? ' off' : ''), 'aria-current': String(o === a) }, el('button', { type: 'button', class: 'face', 'aria-label': `Look at photo ${i + 1}`, onclick: () => { I.at = o.id; again(); } }, photo(o)), ico(I.out.has(o.id) ? 'plus' : 'x', I.out.has(o.id) ? 'Put this photo back' : 'Leave this photo out', () => { if (I.out.has(o.id)) I.out.delete(o.id); else if (n > 1) I.out.add(o.id); if (I.out.has(I.at)) I.at = x.a.find((z) => !I.out.has(z.id)).id; again(); }, 'x'))));
   const about = x.was ? `Filed under ${nm(x.was)}, but looks closer to ${nm(x.like)}` : x.a.length > 1 ? `${pl(n, 'photo')}${I.out.size ? `, ${I.out.size} left out` : ' of what looks like one deer'}` : '1 photo';
-  const head = (...k) => el('div', { class: 'ihead' }, k), shut = ico('x', 'Close', () => { leave(); go(from ? '#/aside' : '#/'); }, 'icon ponly');
+  const head = (...k) => el('div', { class: 'ihead' }, k), shut = ico('x', 'Close', () => { leave(); go(from ? '#/aside' : anyGroups() ? '#/identify' : '#/'); }, 'icon ponly');
   if (I.b) return together(over, x, a, ids, film, about, tell, again, head);
 
   const r = near.key === stamp ? near : null, order = r ? r.order : (x.like ? [x.like, x.was] : []).filter((b) => K.bucks[b]);
@@ -66,7 +67,7 @@ function together(over, x, a, ids, film, about, tell, again, head) {
     el('div', { class: 'duo' }, el('div', { class: 'col' }, el('div', { class: 'lab' }, about, el('span', { class: 'sp' }), angle(a, again)), fs[0], film || (phone() ? null : el('div', { class: 'film empty' }))), el('div', { class: 'col' }, el('div', { class: 'lab' }, nm(b), el('span', { class: 'sp' }), angle(r, again)), fs[1], el('div', { class: 'film' }, pool.slice().sort((p, q) => (q.v === a.v) - (p.v === a.v) || rank(q) - rank(p)).slice(0, 24).map((o) => el('button', { type: 'button', class: 'fr', 'aria-current': String(o === r), 'aria-label': `Compare with photo from ${when(o)}`, onclick: () => { I.r = o.id; I.want = ''; again(); } }, photo(o)))))),
     el('div', { class: 'acts' }, btn(`Yes, ${phone() ? 'it’s him' : `this is ${nm(b)}`}`, () => I.confirm(b), 'go big', { 'data-k': 'y' }), btn('Probably', () => tell(`${pl(n, 'photo')} filed as probably ${nm(b)}`, 'deer/assign', { maybe: ids(), buck_id: b }), 'big', { 'data-k': 'p' }), btn(phone() ? 'Not him' : `No, not ${nm(b)}`, no, 'big', { 'data-k': 'n' }))));
 }
-function finished(root) {
+export function finished(root) {
   const c = live().map(cover).filter(Boolean)[0], check = live().find((b) => toCheck(b).length), aside = setAside().length;
   fill(root, el('div', { class: 'done' }, c && photo(c), el('h1', {}, 'Every buck has been looked at'), el('p', { class: 'soft' }, 'New ones appear here after you add photos.'), el('div', { class: 'bar mid' }, aside ? el('a', { class: 'btn', href: '#/aside' }, `${pl(aside, 'deer', 'deer')} set aside`) : null, check ? el('a', { class: 'btn', href: '#/confirm' }, 'Photos to confirm') : null, el('a', { class: 'btn go', href: '#/' }, 'See my bucks'))));
 }

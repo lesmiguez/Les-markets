@@ -54,6 +54,8 @@ def square(im, x, y, side):
 class Weights:
     """The small classifiers and comparison maths. Loads instantly; Engine adds the two large models."""
 
+    like = None  # antler-by-antler comparing, once the app has set it up
+
     def __init__(self, folder):
         with np.load(Path(folder) / "recognition.npz") as z:
             self.w = {k: z[k] for k in z.files}
@@ -112,6 +114,7 @@ class Engine(Weights):
 
     def analyse(self, im):
         """One dict per animal in the photo."""
+        from . import likeness
         out = []
         grey = im.convert("L")
         W, H = im.size
@@ -126,7 +129,7 @@ class Engine(Weights):
             gy, gx = np.unravel_index(int(heat.argmax()), heat.shape)
             hs = ZOOM * side
             hx, hy = left + (gx + 0.5) / GRID * side - hs / 2, top + (gy + 0.5) / GRID * side - hs / 2
-            head = self.describe(square(grey, hx, hy, hs))[0]
+            head, near = self.describe(square(grey, hx, hy, hs))
             m1, s1, m2, s2 = self.w["scale"]
             buck = float((self.judge("body", v)[0] - m1) / s1 + (self.judge("zoom", head)[0] - m2) / s2)
             size = float(self.judge("size", np.concatenate([v, head]))[0])
@@ -135,5 +138,6 @@ class Engine(Weights):
             # The clearest view shows antlers plainly, fills more of the frame and is not smeared.
             quality = buck + 0.8 * math.log(side / max(W, H) * 640 / 480) + 0.03 * sharp + 0.15 * math.log(max(W, H) / 640)
             out.append({"x": box[0], "y": box[1], "w": box[2], "h": box[3], "hx": hx / W, "hy": hy / H, "hw": hs / W, "hh": hs / H,
-                        "det": det, "kind": kind, "buck": buck, "size": size, "quality": quality, "look": pack(np.concatenate([v, head]))})
+                        "det": det, "kind": kind, "buck": buck, "size": size, "quality": quality, "look": pack(np.concatenate([v, head])),
+                        "detail": likeness.pieces(self, near) if kind == "deer" else None})
         return out

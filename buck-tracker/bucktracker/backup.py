@@ -209,7 +209,7 @@ def import_csv(con, import_id):
 
 
 EXPORT_TABLES = ("cameras", "imports", "captures", "assets", "bucks", "buck_seasons", "encounters", "encounter_captures", "encounter_bucks", "detections",
-                 "match_proposals", "version_links", "tracks", "animals", "verdicts", "downloads", "audit_log")
+                 "match_proposals", "version_links", "tracks", "animals", "verdicts", "apart", "downloads", "audit_log")
 
 
 def export_json(con):
@@ -219,5 +219,6 @@ def export_json(con):
         for r in data[t]:
             r.pop("signature", None)
             r.pop("look", None)
+            r.pop("detail", None)
             r.pop("sources", None)
     return json.dumps(data, indent=1)

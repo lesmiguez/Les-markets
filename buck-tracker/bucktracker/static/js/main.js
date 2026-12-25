@@ -4,6 +4,7 @@ import { load, onChange } from './data.js';
 import { home, buck, fix } from './bucks.js';
 import { compare, forget } from './compare.js';
 import { identify, check, asideList, unlikelyList, leave, working } from './identify.js';
+import { overview, group, leaveGroup } from './groups.js';
 import { library, addSheet, leavePhotos } from './photos.js';
 import { grow } from './growth.js';
 import { activity, visit, hideTip } from './activity.js';
@@ -11,15 +12,15 @@ import { settings } from './settings.js';
 import { shutViewer, viewerOpen } from './photo.js';
 import { onNews, poke, send } from './live.js';
 
-const main = $('#main'), over = $('#over'), TABS = [['', 'My Bucks', 'bucks', ['', 'buck', 'grow', 'compare', 'fix', 'split', 'merge', 'check', 'confirm', 'unlikely']], ['identify', 'Identify', 'id', ['identify', 'aside']], ['activity', 'Activity', 'cal', ['activity', 'visit']], ['photos', 'Photos', 'photos', ['photos']]];
+const main = $('#main'), over = $('#over'), TABS = [['', 'My Bucks', 'bucks', ['', 'buck', 'grow', 'compare', 'fix', 'split', 'merge', 'check', 'confirm', 'unlikely']], ['identify', 'Identify', 'id', ['identify', 'group', 'aside']], ['activity', 'Activity', 'cal', ['activity', 'visit']], ['photos', 'Photos', 'photos', ['photos']]];
 let shown = null, late = false;
 export const go = (hash) => { if (location.hash === hash || (hash === '#/' && !location.hash)) draw(); else location.hash = hash; };
 export function draw(keep) {
   const path = location.hash.replace(/^#\/?/, ''), [name = '', x, y] = path.split('/'), same = path === shown, top = scrollY, films = [...over.querySelectorAll('.film')].map((f) => f.scrollLeft), life = $('.grow')?.scrollLeft;
-  if (!same) { if (name !== 'identify') leave(); if (!['compare', 'merge'].includes(name)) forget(); leavePhotos(); }
+  if (!same) { if (name !== 'identify') leave(); if (name !== 'group') leaveGroup(); if (!['compare', 'merge'].includes(name)) forget(); leavePhotos(); }
   shown = path; over.replaceChildren(); document.body.classList.toggle('busy', ['compare', 'merge', 'grow'].includes(name));
   $('#nav').replaceChildren(...TABS.map(([k, t, i, in_]) => el('a', { href: '#/' + k, 'aria-current': in_.includes(name) ? 'page' : null }, el('span', { icon: i, class: 'ni' }), t)));
-  const root = el('div', { class: 'page' }), page = { '': () => home(root), buck: () => buck(root, x), grow: () => grow(over, x, y, { go, draw: () => draw(true) }), fix: () => fix(root, x, y), split: () => fix(root, x, null, true), check: () => check(root, x), confirm: () => check(root, null, true), compare: () => compare(over, x, y), merge: () => compare(over, x, y, true), identify: () => identify(over, root, x), aside: () => asideList(root), unlikely: () => unlikelyList(root), activity: () => activity(root, x), visit: () => visit(root, x), photos: () => library(root), settings: () => settings(root) }[name];
+  const root = el('div', { class: 'page' }), page = { '': () => home(root), buck: () => buck(root, x), grow: () => grow(over, x, y, { go, draw: () => draw(true) }), fix: () => fix(root, x, y), split: () => fix(root, x, null, true), check: () => check(root, x), confirm: () => check(root, null, true), compare: () => compare(over, x, y), merge: () => compare(over, x, y, true), identify: () => x ? identify(over, root, x) : overview(root), group: () => group(root, x), aside: () => asideList(root), unlikely: () => unlikelyList(root), activity: () => activity(root, x), visit: () => visit(root, x), photos: () => library(root), settings: () => settings(root) }[name];
   if (!page) return go('#/');
   hideTip(); const ready = page(), slow = ready instanceof Promise && ['activity', 'visit'].includes(name); Promise.resolve(ready).catch(failed);
   if (slow && same) return void ready.then(() => { if (shown === path) { main.replaceChildren(root); scrollTo(0, top); } }, () => {}); // keep the page in place until the new one is ready

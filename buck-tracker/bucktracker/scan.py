@@ -9,11 +9,11 @@ import time
 import traceback
 from collections import deque
 
-from . import imaging, vision
+from . import imaging, likeness, vision
 from .core import HAS_FILE, deer_tags, make_encounter
 from .db import Op, insert, minutes_between, now, one, rows, setting, shift, track_id, transaction
 
-KEYS = ("x", "y", "w", "h", "hx", "hy", "hw", "hh", "det", "kind", "buck", "size", "quality", "look")
+KEYS = ("x", "y", "w", "h", "hx", "hy", "hw", "hh", "det", "kind", "buck", "size", "quality", "look", "detail")
 BEST_FILE = """(SELECT a.id FROM assets a JOIN captures v ON v.id=a.capture_id WHERE (v.id=c.id OR v.version_of=c.id) AND a.decode_status<>'unreadable'
                 ORDER BY a.width DESC, a.id LIMIT 1)"""
 PENDING = f"""FROM (SELECT c.id, c.camera_id, c.ts, {BEST_FILE} asset_id FROM captures c WHERE c.version_of IS NULL AND {HAS_FILE}) p
@@ -29,6 +29,8 @@ class Scanner:
         self.recent, self.lock, self.thread = deque(maxlen=40), threading.Lock(), None
         self.problem = vision.problem(folder)
         self.weights = None if self.problem else vision.Weights(folder)
+        if self.weights:
+            self.weights.like = likeness.Likeness(store.root / "likeness.npz")
         self.stop = False
 
     def start(self):
@@ -37,12 +39,16 @@ class Scanner:
             if self.problem or self.stop or (self.thread and self.thread.is_alive()):
                 return
             with self.store.connect() as con:
-                if setting(con, "scan_paused") == "1" or not self.pending(con):
+                self.idle = setting(con, "scan_paused") == "1" or not (self.pending(con) or likeness.waiting(con, self.weights))
+                if self.idle and self.weights.like.pad is not None:
                     return
             self.done, self.state, self.message = 0, "starting", ""
             self.recent.clear()
             self.thread = threading.Thread(target=self.run, daemon=True)
             self.thread.start()
+
+    def working(self):
+        return bool(self.thread and self.thread.is_alive())
 
     def pause(self, paused):
         with self.store.write() as con:
@@ -70,8 +76,8 @@ class Scanner:
 
     def run(self):
         try:
-            engine = vision.Engine(self.folder)
-            while not self.stop:
+            engine, sorted_ = None if self.idle else vision.Engine(self.folder), False
+            while engine and not self.stop:
                 began = time.perf_counter()
                 if self.store.waiting:  # an import or a backup goes first
                     self.state = "waiting"
@@ -92,8 +98,15 @@ class Scanner:
                         # Night order per camera, so whole visits are finished together.
                         job = one(con, f"SELECT p.* {PENDING} ORDER BY p.ts IS NULL, p.camera_id, p.ts, p.id LIMIT 1", engine.version)
                         if not job:
+                            if not sorted_:
+                                with transaction(con):
+                                    group(con, self.weights)
+                                sorted_ = True
                             with transaction(con):
-                                group(con, self.weights)
+                                self.state = "looking closer"
+                                closer = likeness.backfill(con, engine, self.store.root)
+                            if closer:
+                                continue
                             break
                         self.photo(con, engine, job)
                         self.done += 1
@@ -104,6 +117,8 @@ class Scanner:
                 finally:
                     self.store.maintenance.release()
                 self.recent.append(time.perf_counter() - began)
+            self.state = "looking closer"
+            self.weights.like.refresh(self.store, lambda: self.stop)
         except Exception as e:  # shown in the app; everything finished so far is saved
             traceback.print_exc()
             self.message = f"Photo sorting stopped: {e}. Photos already sorted are saved."
@@ -131,9 +146,9 @@ def save(con, weights, job, found, tray=None, seconds=0):
         twin = max(old, key=lambda o: vision.overlap(box(o), box(a)), default=None)
         if twin and vision.overlap(box(twin), box(a)) >= 0.5:
             old.remove(twin)
-            con.execute(f"UPDATE animals SET {','.join(k + '=?' for k in KEYS)} WHERE id=?", [*(a[k] for k in KEYS), twin["id"]])
+            con.execute(f"UPDATE animals SET {','.join(k + '=?' for k in KEYS)} WHERE id=?", [*(a.get(k) for k in KEYS), twin["id"]])
         else:
-            insert(con, "animals", capture_id=job["id"], **{k: a[k] for k in KEYS})
+            insert(con, "animals", capture_id=job["id"], **{k: a.get(k) for k in KEYS})
     for o in old:
         if not o["track_id"] or not one(con, "SELECT id FROM tracks WHERE id=? AND fixed=1", o["track_id"]):
             con.execute("DELETE FROM animals WHERE id=?", (o["id"],))

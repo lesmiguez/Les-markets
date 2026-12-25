@@ -217,8 +217,8 @@ def test_upgrade_saves_a_copy_and_keeps_every_value(herd, tmp_path, make):  # no
     herd.send("PUT", f"bucks/{a}/seasons/2024", {"age_low": 4.5})
     path = herd.store.root / "bucktracker.sqlite3"
     con = sqlite3.connect(path)
-    earlier = len(db.MIGRATIONS) - 1
-    con.executescript(f"ALTER TABLE tracks DROP COLUMN skipped_at; ALTER TABLE detections DROP COLUMN skipped_at; ALTER TABLE animals DROP COLUMN view; PRAGMA user_version={earlier};")
+    earlier = len(db.MIGRATIONS) - 2
+    con.executescript(f"ALTER TABLE tracks DROP COLUMN skipped_at; ALTER TABLE detections DROP COLUMN skipped_at; ALTER TABLE animals DROP COLUMN view; ALTER TABLE animals DROP COLUMN detail; DROP TABLE apart; PRAGMA user_version={earlier};")
     old = db.fingerprint(con)
     con.close()
     c = make()

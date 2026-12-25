@@ -15,15 +15,27 @@ If Windows shows "Windows protected your PC", choose **More info**, then **Run a
 
 **Updating from an earlier version:** close Buck Tracker and unzip the new version over the old folder (or anywhere else). Your photos and work live in a separate folder. The first start saves a copy of your data in `backups` (its name starts with `before-upgrade`), then upgrades it and compares every value with the copy. If anything differs, your data is put back as it was and the app says so.
 
-## The three pages
+## The four pages
 
-- **My Bucks**: every buck you've named. Open one for his life history: one column per season, the same angle in each, with the age, points and score you've recorded. **See all** opens every photo from a season.
-- **Identify**: one deer at a time beside the bucks he most resembles. Tap a likely match to see the two side by side, then answer **Yes**, **Probably** or **Not him**.
+- **My Bucks**: every buck you've named. Open one for his growth timeline: one column per season, the same angle in each, with the age, points and score you've recorded and what changed since the season before. Seasons without photos stay visible as gaps. Orange is measured or confirmed; dashed is estimated or only probably him.
+- **Identify**: visits that look like the same buck, grouped so one answer can cover them all. Deer that aren't in a group come one at a time, beside the bucks they most resemble.
+- **Activity**: charts, a calendar, every sighting, and camera statistics, for all bucks or one.
 - **Photos**: everything, by date, with filters for buck, season and month.
 
 Backup, cameras, history and the rest are behind the settings button at the top right.
 
-## Comparing
+## Working through the groups
+
+Open a group in **Identify**. Each visit has its own row.
+
+- Tick the photos you're sure of, then **Name him**. The rest are filed as probable, never confirmed.
+- **Different deer** takes a visit out. The two are never put together again, and matching learns from it.
+- **Could these be him too?** shows the next most alike visits. Tap one to add it.
+- **He's a buck I've named** puts his photos at the top so you can check before filing anything.
+
+Groups only ever cover one season. Two deer in the same photo are never grouped, and neither is a buck you've ruled out. The first time you open this version it compares every buck's antlers in the background; that happens once.
+
+## Comparing one deer at a time
 
 - **Original / Whole deer / Antlers** changes how both photos are framed. The photos themselves are never altered.
 - **Zoom together** moves both photos at once. Tap it to zoom each one separately.
@@ -48,6 +60,7 @@ Every change has an **Undo**, and **Settings → History** can take back older o
 
 ## How the recognition works
 
+- Deer are compared piece by piece around the antlers, so the feeder and trees behind them count for little. Each result is judged against how alike that deer looks to every other deer.
 - It finds animals, decides whether each deer looks like a buck, follows each deer through a visit, and picks his clearest photo. Two bucks at the feeder stay two bucks.
 - **Careful** is the default: a deer whose head is hidden goes to the unlikely deer list instead of being dropped. You can change this in Settings without sorting again.
 - It starts by saying **Not sure who this is** and only orders the profiles to compare. It recommends a name once it has been right at least 9 times in 10 on 12 or more of your confirmed visits, tested by hiding one whole visit at a time so near-identical photos can't help it. **Settings → How well suggestions are doing** shows the current score.

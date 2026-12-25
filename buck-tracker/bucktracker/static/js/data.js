@@ -19,6 +19,7 @@ export async function load() {
 }
 const once = (name, f) => () => cache[name] ??= f();
 
+export const edition = () => version;
 export const sl = (y) => y == null ? 'No date' : `${y}–${String((y + 1) % 100).padStart(2, '0')}`;
 export const nm = (b) => K.bucks[b]?.name || 'Unknown';
 export const mine = (b) => byBuck.get(b) || [];
