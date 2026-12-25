@@ -25,6 +25,7 @@ export function draw(keep) {
   hideTip(); const ready = page(), slow = ready instanceof Promise && ['activity', 'visit'].includes(name); Promise.resolve(ready).catch(failed);
   if (slow && same) return void ready.then(() => { if (shown === path) { main.replaceChildren(root); scrollTo(0, top); } }, () => {}); // keep the page in place until the new one is ready
   if (shown !== path) return; // the page sent the person somewhere else
+  if (!same) for (const e of [root, ...over.children]) e.classList.add('enter'); // only on arriving somewhere, never on a refresh
   main.replaceChildren(root);
   if (same || keep) { [...over.querySelectorAll('.film')].forEach((f, i) => { f.scrollLeft = films[i] || 0; }); if (life && $('.grow')) $('.grow').scrollLeft = life; }
   scrollTo(0, keep || same ? top : 0);

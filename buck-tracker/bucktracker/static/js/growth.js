@@ -1,5 +1,5 @@
 // One buck through the years: the same view of him every season, with what is known and what changed.
-import { el, btn, ico, seg, pl, phone, day } from './ui.js';
+import { el, btn, ico, seg, pl, phone, day, chip } from './ui.js';
 import { K, VIEW, nm, mine, seasons, inSeason, shot, clearest, facts, range, sl, when } from './data.js';
 import { photo } from './photo.js';
 import { pair } from './compare.js';
@@ -11,7 +11,8 @@ const HOWP = { counted: 'full count', estimated: 'your estimate', visible_minimu
 /** How sure a season is. Confirmed only if a person confirmed photos from that season. */
 export function status(b, y) {
   const l = inSeason(b, y), yes = l.filter((a) => a.sure).length, away = K.bucks[b]?.away[y] || [];
-  return { l, yes, away, maybe: l.length ? !yes : false, text: !l.length ? (away.length ? 'Seen, no photos here' : '') : !yes ? (l.every((a) => a.ai) ? 'AI-identified' : 'Probably him') : yes === l.length ? 'Confirmed' : `${yes} of ${l.length} confirmed` };
+  const ai = !yes && l.length > 0 && l.every((a) => a.ai), kind = !l.length ? '' : ai ? 'ai' : yes ? 'yes' : 'maybe';
+  return { l, yes, away, ai, kind, maybe: l.length ? !yes : false, cls: l.length && !yes ? ai ? ' maybe ai' : ' maybe' : '', text: !l.length ? (away.length ? 'Seen, no photos here' : '') : !yes ? (l.every((a) => a.ai) ? 'AI-identified' : 'Probably him') : yes === l.length ? 'Confirmed' : `${yes} of ${l.length} confirmed` };
 }
 /** What changed since the season before that has details. Worked out only from what a person entered, never from the photos. */
 export function growth(b, y) {
@@ -39,7 +40,7 @@ export function timeline(b, { edit, all, open, trio }) {
     const [a, cap, missing] = pic(b, y), sc = score(y), est = sc && sc.score_type !== 'measured', dates = [...s.l.filter((o) => o.ts).map((o) => o.ts.slice(0, 10)), ...s.away].sort();
     const age = r?.age_low != null ? [(r.age_basis === 'known' ? '' : 'About ') + range(r.age_low, r.age_high), r.age_basis === 'known' ? 'years, known' : 'years, your estimate'] : d ? ['About ' + range(d.low, d.high), `years, counted from ${String(d.from).slice(0, 4)}`] : null, pts = r?.points_total != null ? [(r.points_certainty === 'visible_minimum' ? 'At least ' : r.points_certainty === 'estimated' ? 'About ' : '') + r.points_total, 'points, ' + (HOWP[r.points_certainty] || 'as entered')] : null;
     const cell = (x, t) => el('button', { type: 'button', class: 'cell', onclick: () => edit(y), 'aria-label': `${x ? x.join(' ') : 'Add ' + t} for ${y}` }, x ? [el('b', {}, x[0]), el('small', {}, x[1])] : [el('b', { class: 'none' }, 'Add'), el('small', {}, t)]);
-    return secs[y] = el('section', { class: 's' + (s.maybe ? ' maybe' : '') }, el('div', { class: 'yr' }, el('h2', { title: `${sl(y)} season` }, y), el('span', {}, el('span', { class: s.maybe ? 'no' : '' }, s.text), s.l.length ? `, ${pl(s.l.length, 'photo')}` : '')),
+    return secs[y] = el('section', { class: 's' + s.cls }, el('div', { class: 'yr' }, el('h2', { title: `${sl(y)} season` }, y), el('span', {}, s.kind ? chip(s.kind, s.text) : s.text, s.l.length ? ` ${pl(s.l.length, 'photo')}` : '')),
       known.length === 1 && a ? trio(y) : a ? el('button', { type: 'button', class: 'face big', 'aria-label': `Open ${y} beside the season before`, onclick: () => open(y) }, photo(a, { ratio: m ? '1' : '3/4', mode: G.frame, cap: [el('span', { class: missing ? 'missing' : '' }, cap), el('small', {}, when(a))] })) : el('div', { class: 'hole' }, el('div', {}, el('b', {}, 'Photos not on this computer'), el('span', { class: 'soft' }, 'He was seen on the dates below'))),
       tallest ? el('div', { class: 'chart ' + (sc ? est ? 'est' : 'real' : 'blank') }, sc ? [el('button', { type: 'button', onclick: () => edit(y), style: `bottom:${((sc.score_low + (sc.score_high ?? sc.score_low)) / 2) + 6}px` }, el('b', {}, range(sc.score_low, sc.score_high) + '″'), el('small', {}, est ? 'estimated gross' : 'measured gross')), el('i', { style: `height:${(sc.score_low + (sc.score_high ?? sc.score_low)) / 2}px` })] : add('Add his score', y)) : null,
       el('div', { class: 'f duo2' }, cell(age, 'age'), cell(pts, 'points'), tallest ? null : cell(null, 'score')),
@@ -48,9 +49,9 @@ export function timeline(b, { edit, all, open, trio }) {
       el('div', { class: 'f' }, el('small', {}, 'What stood out'), r?.antler_notes || r?.notes ? el('div', {}, [r.antler_notes, r.notes].filter(Boolean).join(' ')) : add('Add a note', y)),
       s.l.length ? el('div', { class: 'f last' }, btn(`All ${pl(s.l.length, 'photo')}`, () => all(y), 'tight')) : el('div'));
   };
-  const body = el('div', { class: 'grow' + (known.length === 1 ? ' single' : ''), style: `--cols:${ys.map((y) => known.includes(y) ? 'minmax(236px,1fr)' : 'minmax(118px,.42fr)').join(' ')};--chart:${tallest + 62}px;--rows:${tallest ? 8 : 7}` }, ys.map(column));
-  const strip = m && ys.length > 1 ? el('div', { class: 'ystrip' }, ys.map((y) => { const [a] = known.includes(y) ? pic(b, y) : [null]; return el('button', { type: 'button', class: !known.includes(y) ? 'gapyr' : status(b, y).maybe ? 'maybe' : '', 'aria-label': `Go to ${y}`, onclick: () => secs[y].scrollIntoView({ behavior: 'smooth' }) }, a ? photo(a, { ratio: '3/4', mode: G.frame }) : el('span', { class: 'hole' }), el('span', {}, y)); })) : null;
-  const some = (f) => known.some(f), key = [[tallest && some((y) => score(y)?.score_type === 'measured'), 'yes', 'Measured'], [tallest && some((y) => score(y) && score(y).score_type !== 'measured'), 'maybe', 'Your estimate'], [some((y) => status(b, y).maybe), 'doubt', 'Not confirmed by you'], [ys.length > known.length, 'empty', 'No photos of him that season']].filter((k) => k[0]);
+  const body = el('div', { class: 'grow years' + (known.length === 1 ? ' single' : ''), style: `--cols:${ys.map((y) => known.includes(y) ? 'minmax(236px,1fr)' : 'minmax(118px,.42fr)').join(' ')};--chart:${tallest + 62}px;--rows:${tallest ? 8 : 7}` }, ys.map(column));
+  const strip = m && ys.length > 1 ? el('div', { class: 'ystrip' }, ys.map((y) => { const [a] = known.includes(y) ? pic(b, y) : [null]; return el('button', { type: 'button', class: !known.includes(y) ? 'gapyr' : status(b, y).cls, 'aria-label': `Go to ${y}`, onclick: () => secs[y].scrollIntoView({ behavior: 'smooth' }) }, a ? photo(a, { ratio: '3/4', mode: G.frame }) : el('span', { class: 'hole' }), el('span', {}, y)); })) : null;
+  const some = (f) => known.some(f), key = [[tallest && some((y) => score(y)?.score_type === 'measured'), 'yes', 'Measured'], [tallest && some((y) => score(y) && score(y).score_type !== 'measured'), 'maybe', 'Your estimate'], [some((y) => status(b, y).ai), 'aidoubt', 'AI-identified'], [some((y) => status(b, y).maybe && !status(b, y).ai), 'doubt', 'Probably him'], [ys.length > known.length, 'empty', 'No photos of him that season']].filter((k) => k[0]);
   return [strip, body, key.length ? el('div', { class: 'key gap' }, key.map(([, c, t]) => el('span', {}, el('i', { class: c }), t))) : null];
 }
 
@@ -61,6 +62,6 @@ export function grow(over, id, year, { go, draw }) {
   const was = ys[at - 1], two = was == null ? [y] : [was, y], g = growth(b, y), shown = two.map((x) => pic(b, x)), cap = (x, i) => `${x}. ${shown[i][1]}, ${when(shown[i][0])}`, step = (d) => btn(d < 0 ? 'Earlier' : 'Later', () => go(`#/grow/${b}/${ys[at + d]}`), 'tight', { disabled: ys[at + d] == null });
   const fs = two.length === 2 ? pair(shown[0][0], shown[1][0], two.map(cap), ['', ''], G.frame) : [photo(shown[0][0], { ratio: null, mode: G.frame, cls: 'fill', zoom: {}, cap: cap(y, 0) })];
   over.append(el('div', { class: 'full over growing' }, el('div', { class: 'ihead' }, el('h1', {}, two.length === 2 ? `${was} and ${y}` : `${y}`), el('span', { class: 'sp' }), phone() ? null : toggles(b, draw), step(-1), step(1), ico('x', 'Close', () => go('#/buck/' + b))), phone() ? el('div', { class: 'ihead' }, toggles(b, draw)) : null,
-    el('div', { class: 'duo' + (two.length === 1 ? ' solo' : '') }, two.map((x, i) => el('div', { class: 'col' + (status(b, x).maybe ? ' maybe' : '') }, el('div', { class: 'lab' }, String(x), el('span', { class: 'tag' + (status(b, x).maybe ? ' missing' : '') }, status(b, x).text)), fs[i]))),
+    el('div', { class: 'duo' + (two.length === 1 ? ' solo' : '') }, two.map((x, i) => el('div', { class: 'col' + status(b, x).cls }, el('div', { class: 'lab' }, String(x), status(b, x).kind ? chip(status(b, x).kind, status(b, x).text) : el('span', { class: 'tag' }, status(b, x).text)), fs[i]))),
     el('div', { class: 'sum' }, g ? [el('span', { class: 'soft' }, g.since), g.out.length ? g.out.map((t) => el('b', {}, t)) : el('span', {}, 'Nothing to compare yet. Add points or a score for both seasons.')] : el('span', {}, 'His first season with photos'), el('span', { class: 'sp' }), two.length === 2 ? el('a', { class: 'btn tight', href: '#/compare/' + b }, 'Choose other photos') : null)));
 }

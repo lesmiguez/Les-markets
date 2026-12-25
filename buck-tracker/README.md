@@ -84,6 +84,7 @@ Keyboard, in Identify: `1`–`4` choose a buck, then `Y` yes, `P` probably, `N` 
 ## What the words mean
 
 - **Confirmed**: you said so. **Probable**: you said likely, or it came with your earlier catalogue. **AI-identified**: the app filed it and nobody has checked.
+- On screen: confirmed is a solid olive badge with a tick, AI-identified a blue outline with a star, probable a dashed amber outline with a question mark.
 - **Season**: starts in July by default, so January 2025 is in 2024–25. Change it in Settings.
 - **Age**: yours to estimate. If you mark a season as the one to count from, other seasons follow it, but only where you have confirmed him in both.
 - **At least 8**: 8 points are visible. **About** marks an estimate.
@@ -102,7 +103,7 @@ Backups and the JSON export contain full file names, which include the camera's 
 
 ## For developers
 
-Python, Flask, SQLite and plain JavaScript. There is no build step.
+Python, Flask, SQLite and plain JavaScript. There is no build step. The two bundled typefaces, Inter and Newsreader, are under the SIL Open Font License (`bucktracker/static/fonts`).
 
     pip install -r requirements.txt pytest pytest-xdist
     python -m bucktracker

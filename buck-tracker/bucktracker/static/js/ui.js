@@ -20,6 +20,8 @@ export function el(tag, props, ...kids) {
   return add(e, kids);
 }
 export const fill = (e, ...kids) => { e.replaceChildren(); return add(e, kids); };
+/** How a match is marked everywhere: `yes` a person confirmed it, `ai` the app filed it, `maybe` probable. */
+export const chip = (kind, text) => el('span', { class: 'st ' + kind }, text);
 export const btn = (text, on, cls = '', more) => el('button', { type: 'button', class: 'btn ' + cls, onclick: on, ...more }, text);
 export const ico = (n, label, on, cls = 'icon') => el('button', { type: 'button', class: cls, 'aria-label': label, title: label, onclick: on, icon: n });
 export const seg = (options, now, on, label) => el('div', { class: 'seg', role: 'group', 'aria-label': label }, options.map(([k, t, dim]) => el('button', { type: 'button', 'aria-pressed': String(k === now), class: dim ? 'dim-opt' : '', onclick: () => on(k) }, t)));

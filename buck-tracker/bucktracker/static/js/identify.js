@@ -1,6 +1,6 @@
 // One deer at a time: who is he? Then the photos still to confirm, the ones set aside, and the unlikely ones.
-import { el, fill, btn, ico, seg, pl, phone, clock, api } from './ui.js';
-import { K, VIEW, nm, mine, live, best, clearest, cover, rank, deer, change, toName, setAside, toCheck, byApp, unlikely, unsure, when } from './data.js';
+import { el, fill, btn, ico, seg, pl, phone, day, clock, api, chip } from './ui.js';
+import { K, VIEW, nm, mine, live, best, clearest, cover, rank, deer, change, toName, setAside, toCheck, byApp, unlikely, unsure, when, how, kind } from './data.js';
 import { photo, viewer, picker, angle } from './photo.js';
 import { nameSheet, whoSheet } from './who.js';
 import { frames, linker, labelled, mismatch, pair } from './compare.js';
@@ -84,7 +84,7 @@ export function check(root, id, all) {
   const refs = ['f', 's', 'b'].map((v) => best(mine(b).filter((a) => !page.includes(a)), v)).filter(Boolean), pass = () => page.forEach((a) => C.seen.add(a.id));
   const yes = btn('', async () => { const n = set.size; if (await change(`${pl(n, 'photo')} confirmed as ${nm(b)}`, 'deer/assign', { ids: [...set], buck_id: b, state: 'confirmed' }, { back: () => { C = null; } })) { pass(); draw(); } }, 'go big');
   const no = btn('Not him', () => whoSheet(page.filter((a) => set.has(a.id)), () => draw())), every = btn('', () => { const full = set.size === page.length; set.clear(); if (!full) page.forEach((a) => set.add(a.id)); grid.paint(); }), skip = btn(list.length > size ? 'Next' : 'Finish', () => { pass(); draw(); }, 'plain');
-  const grid = picker([{ a: page }], set, () => { const n = set.size; yes.textContent = n ? `Confirm ${pl(n, 'photo')}` : 'Confirm'; yes.disabled = no.disabled = !n; every.textContent = n === page.length ? 'Select none' : `Select all ${page.length}`; }, { word: 'Selected' });
+  const grid = picker([{ a: page }], set, () => { const n = set.size; yes.textContent = n ? `Confirm ${pl(n, 'photo')}` : 'Confirm'; yes.disabled = no.disabled = !n; every.textContent = n === page.length ? 'Select none' : `Select all ${page.length}`; }, { word: 'Selected', cap: (a) => [`${a.at ? day(a.at, false) : 'No date'}, ${clock(a.at)}`, chip(kind(a), how(a))] });
   fill(root, el('div', { class: 'head keep' }, el('div', { class: 'bar title' }, ico('back', 'Back', () => { C = null; go(all ? '#/' : '#/buck/' + b); }), el('div', {}, el('h1', {}, `Is each of these ${nm(b)}?`), el('p', { class: 'soft sub' }, `Tap the ones that are him, then confirm. ${pl(list.length, 'photo')} left.`)))),
     refs.length ? el('div', { class: 'refs' }, el('span', { class: 'soft' }, `${nm(b)}, for reference`), refs.map((a) => el('button', { type: 'button', class: 'face', 'aria-label': `Look closer at ${nm(b)}`, onclick: () => viewer(clearest(mine(b)), clearest(mine(b)).indexOf(a), { act: false }) }, photo(a, { cap: VIEW[a.v] })))) : null, grid, el('div', { class: 'foot' }, yes, no, every, el('span', { class: 'sp' }), skip));
 }

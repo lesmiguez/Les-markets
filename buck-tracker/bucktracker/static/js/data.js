@@ -65,6 +65,13 @@ export const toCheck = (b) => mine(b).filter((a) => !a.sure && !a.ai && !a.ask);
 export const byApp = (b) => mine(b).filter((a) => a.ai);
 export const fresh = (b) => !!K.bucks[b]?.new;
 export const how = (a) => a.sure ? 'Confirmed' : a.ai ? 'AI-identified' : 'Probably him';
+export const kind = (a) => a.sure ? 'yes' : a.ai ? 'ai' : 'maybe';
+/** How to mark a named visit. Not confirmed, and every photo of him in it filed by the app, means AI-identified. */
+export function mark(b, state, from, until) {
+  if (state === 'confirmed') return 'yes';
+  const z = mine(b).filter((a) => a.ts && a.ts >= from && a.ts <= until);
+  return z.length && z.every((a) => a.ai) ? 'ai' : 'maybe';
+}
 export const unlikely = once('unlikely', () => groups(all.filter((a) => a.t && !a.who && state(a)[0] === 'open' && state(a)[1] === 'possible'), (a) => a.t).sort((x, y) => rank(best(y)) - rank(best(x))));
 
 /* ---------- making a change ---------- */

@@ -1,6 +1,6 @@
 // Showing photos. The original picture is only positioned inside a frame: never stretched, sharpened or redrawn.
-import { el, add, btn, ico, seg, day, clock, pick, sheet, api, sheetOpen, phone, bytes } from './ui.js';
-import { K, VIEW, nm, change, when, mine, deer, how } from './data.js';
+import { el, add, btn, ico, seg, day, clock, pick, sheet, api, sheetOpen, phone, bytes, chip } from './ui.js';
+import { K, VIEW, nm, change, when, mine, deer, how, kind } from './data.js';
 import { whoSheet } from './who.js';
 
 export const FRAMES = [['whole', 'Original'], ['deer', 'Whole deer'], ['rack', 'Antlers']];
@@ -70,11 +70,11 @@ export function viewer(list, at, { act = true, closed } = {}) {
   const key = (e) => { if (sheetOpen() || e.target.matches('select,input')) return; if (e.key === 'Escape') { e.stopPropagation(); close(); } if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
   function show() {
     const now = get(); if (!now.length) return close(); at = Math.min(at, now.length - 1); ids = now.map((a) => a.id);
-    const a = now[at], w = a.who, f = photo(a, { ratio: null, mode, zoom: { swipe: go } });
+    const a = now[at], w = a.who || null, f = photo(a, { ratio: null, mode, zoom: { swipe: go } });
     if (at) f.append(ico('back', 'Previous photo', () => go(-1), 'arrow left')); if (now[at + 1]) f.append(ico('next', 'Next photo', () => go(1), 'arrow right'));
     // After a change the photo keeps its place in the list, unless it no longer belongs in it.
     const after = () => { if (start) ids = ids.filter((i) => cacheOf([i])[0]?.who === start); ids.length ? show() : close(); };
-    box.replaceChildren(el('div', { class: 't' }, el('div', {}, el('b', {}, w ? nm(w) : 'No name yet'), el('span', { class: 'soft' }, `  ${w ? `${how(a)}, ` : ''}${a.at ? `${day(a.at)}, ${clock(a.at)}` : 'no date'}`)), el('span', { class: 'soft donly' }, `${at + 1} of ${now.length}`), ico('x', 'Close', () => close())), f,
+    box.replaceChildren(el('div', { class: 't' }, el('div', {}, el('b', {}, w ? nm(w) : 'No name yet'), ' ', w ? chip(kind(a), how(a)) : null, el('span', { class: 'soft' }, `  ${a.at ? `${day(a.at)}, ${clock(a.at)}` : 'no date'}`)), el('span', { class: 'soft donly' }, `${at + 1} of ${now.length}`), ico('x', 'Close', () => close())), f,
       el('div', { class: 'b' }, a.b ? seg(FRAMES, mode, (m) => { mode = m; show(); }, 'How to show the photo') : null,
         act && w && !a.sure && btn(phone() ? 'Yes, it’s him' : `Yes, this is ${nm(w)}`, async () => { if (await change(`Confirmed as ${nm(w)}`, 'deer/assign', { ids: [a.id], buck_id: w, state: 'confirmed' })) after(); }, 'go'),
         act && btn(w ? 'Not him' : 'Name this buck', () => whoSheet([a], after)),
