@@ -5,24 +5,27 @@ import { home, buck, fix } from './bucks.js';
 import { compare, forget } from './compare.js';
 import { identify, check, asideList, unlikelyList, leave, working } from './identify.js';
 import { library, addSheet, leavePhotos } from './photos.js';
+import { grow } from './growth.js';
+import { activity, visit, hideTip } from './activity.js';
 import { settings } from './settings.js';
 import { shutViewer, viewerOpen } from './photo.js';
 import { onNews, poke, send } from './live.js';
 
-const main = $('#main'), over = $('#over'), TABS = [['', 'My Bucks', 'bucks', ['', 'buck', 'compare', 'fix', 'split', 'merge', 'check', 'confirm', 'unlikely']], ['identify', 'Identify', 'id', ['identify', 'aside']], ['photos', 'Photos', 'photos', ['photos']]];
+const main = $('#main'), over = $('#over'), TABS = [['', 'My Bucks', 'bucks', ['', 'buck', 'grow', 'compare', 'fix', 'split', 'merge', 'check', 'confirm', 'unlikely']], ['identify', 'Identify', 'id', ['identify', 'aside']], ['activity', 'Activity', 'cal', ['activity', 'visit']], ['photos', 'Photos', 'photos', ['photos']]];
 let shown = null, late = false;
 export const go = (hash) => { if (location.hash === hash || (hash === '#/' && !location.hash)) draw(); else location.hash = hash; };
 export function draw(keep) {
-  const path = location.hash.replace(/^#\/?/, ''), [name = '', x, y] = path.split('/'), same = path === shown, top = scrollY, films = [...over.querySelectorAll('.film')].map((f) => f.scrollLeft), life = $('.life')?.scrollLeft;
+  const path = location.hash.replace(/^#\/?/, ''), [name = '', x, y] = path.split('/'), same = path === shown, top = scrollY, films = [...over.querySelectorAll('.film')].map((f) => f.scrollLeft), life = $('.grow')?.scrollLeft;
   if (!same) { if (name !== 'identify') leave(); if (!['compare', 'merge'].includes(name)) forget(); leavePhotos(); }
-  shown = path; over.replaceChildren(); document.body.classList.toggle('busy', ['compare', 'merge'].includes(name));
+  shown = path; over.replaceChildren(); document.body.classList.toggle('busy', ['compare', 'merge', 'grow'].includes(name));
   $('#nav').replaceChildren(...TABS.map(([k, t, i, in_]) => el('a', { href: '#/' + k, 'aria-current': in_.includes(name) ? 'page' : null }, el('span', { icon: i, class: 'ni' }), t)));
-  const root = el('div', { class: 'page' }), page = { '': () => home(root), buck: () => buck(root, x), fix: () => fix(root, x, y), split: () => fix(root, x, null, true), check: () => check(root, x), confirm: () => check(root, null, true), compare: () => compare(over, x, y), merge: () => compare(over, x, y, true), identify: () => identify(over, root, x), aside: () => asideList(root), unlikely: () => unlikelyList(root), photos: () => library(root), settings: () => settings(root) }[name];
+  const root = el('div', { class: 'page' }), page = { '': () => home(root), buck: () => buck(root, x), grow: () => grow(over, x, y, { go, draw: () => draw(true) }), fix: () => fix(root, x, y), split: () => fix(root, x, null, true), check: () => check(root, x), confirm: () => check(root, null, true), compare: () => compare(over, x, y), merge: () => compare(over, x, y, true), identify: () => identify(over, root, x), aside: () => asideList(root), unlikely: () => unlikelyList(root), activity: () => activity(root, x), visit: () => visit(root, x), photos: () => library(root), settings: () => settings(root) }[name];
   if (!page) return go('#/');
-  Promise.resolve(page()).catch(failed);
+  hideTip(); const ready = page(), slow = ready instanceof Promise && ['activity', 'visit'].includes(name); Promise.resolve(ready).catch(failed);
+  if (slow && same) return void ready.then(() => { if (shown === path) { main.replaceChildren(root); scrollTo(0, top); } }, () => {}); // keep the page in place until the new one is ready
   if (shown !== path) return; // the page sent the person somewhere else
   main.replaceChildren(root);
-  if (same || keep) { [...over.querySelectorAll('.film')].forEach((f, i) => { f.scrollLeft = films[i] || 0; }); if (life && $('.life')) $('.life').scrollLeft = life; }
+  if (same || keep) { [...over.querySelectorAll('.film')].forEach((f, i) => { f.scrollLeft = films[i] || 0; }); if (life && $('.grow')) $('.grow').scrollLeft = life; }
   scrollTo(0, keep || same ? top : 0);
   document.title = `${($('h1', over) || $('h1', root))?.textContent || 'Buck Tracker'} · Buck Tracker`;
   if (!same) main.focus({ preventScroll: true });
@@ -32,7 +35,7 @@ async function start() { try { await load(); draw(); poke(); } catch (e) { faile
 
 onChange(() => { if (!viewerOpen()) draw(true); });
 // New photos arrived or sorting moved on. Never redraw under someone's hands; catch up when they finish.
-const calm = () => !sheetOpen() && !viewerOpen() && !working() && !document.querySelector('.tile.pick,.zoomable:not([data-zoom="1.00"])[data-zoom]') && !['settings', 'compare', 'merge'].includes(shown?.split('/')[0]) && !document.activeElement?.matches('input,select,textarea');
+const calm = () => !sheetOpen() && !viewerOpen() && !working() && !document.querySelector('.tile.pick,.zoomable:not([data-zoom="1.00"])[data-zoom]') && !['settings', 'compare', 'merge', 'grow'].includes(shown?.split('/')[0]) && !document.activeElement?.matches('input,select,textarea');
 onNews(async () => { if (calm()) { await load(); draw(true); late = false; } else late = true; });
 setInterval(async () => { if (late && calm()) { late = false; await load(); draw(true); } }, 3000);
 

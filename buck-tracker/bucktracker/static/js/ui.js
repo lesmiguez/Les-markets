@@ -1,6 +1,7 @@
 // Small helpers: building elements, talking to the app, messages and sheets.
 const ICONS = {
   bucks: '<path d="M12 21v-6M12 15c-4 0-6-3-6-7M12 15c4 0 6-3 6-7M6 8V3M6 9L2.5 5M18 8V3M18 9l3.500-4M9 13V7M15 13V7"/>', id: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.500L21 21"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 17v-3M12 17v-4M16 17v-2"/>',
   photos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 5"/>', x: '<path d="M5 5l14 14M19 5L5 19"/>', back: '<path d="M15 4l-8 8 8 8"/>', next: '<path d="M9 4l8 8-8 8"/>',
   big: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>', gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.200"/><circle cx="8" cy="17" r="2.200"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   pen: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', check: '<path d="M5 13l5 5L19 7"/>', link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',

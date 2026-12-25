@@ -11,8 +11,8 @@ export const frames = (on) => phone() ? pick('How to show the photos', FRAMES, f
 export const linker = (on) => btn('', () => { linked = !linked; on(); }, 'link', { 'aria-pressed': String(linked), icon: linked ? 'link' : 'unlink', title: linked ? 'Both photos zoom together. Tap to zoom them separately.' : 'Each photo zooms by itself. Tap to zoom them together.', 'aria-label': linked ? 'Zooming together' : 'Zooming separately' });
 export function labelled(b) { b.append(el('span', { class: 'donly' }, linked ? 'Zoom together' : 'Zoom separately')); return b; }
 /** Two frames that follow each other's zoom while linking is on. */
-export function pair(a, b, caps, notes) {
-  const f = []; const one = (x, i) => { f[i] = photo(x, { ratio: null, mode: frame, cls: 'fill', cap: caps[i], zoom: { sync: (z, X, Y) => { if (linked) f[1 - i]?.setZoom(z, X, Y); } } }); if (notes[i]) f[i].append(el('span', { class: 'miss', role: 'status' }, notes[i])); return f[i]; };
+export function pair(a, b, caps, notes, mode = frame) {
+  const f = []; const one = (x, i) => { f[i] = photo(x, { ratio: null, mode, cls: 'fill', cap: caps[i], zoom: { sync: (z, X, Y) => { if (linked) f[1 - i]?.setZoom(z, X, Y); } } }); if (notes[i]) f[i].append(el('span', { class: 'miss', role: 'status' }, notes[i])); return f[i]; };
   return [one(a, 0), one(b, 1)];
 }
 /** Says plainly when the two photos can't be compared like for like. */

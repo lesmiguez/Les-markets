@@ -230,7 +230,8 @@ def set_link(con, op, enc, buck, state, confidence=None, rationale=None):
     if rationale is not None:
         values["rationale"] = rationale
     if old:
-        op.update("encounter_bucks", old["id"], **values)
+        if any(old[k] != v for k, v in values.items() if k != "updated_at"):
+            op.update("encounter_bucks", old["id"], **values)
     else:
         op.insert("encounter_bucks", encounter_id=enc, buck_id=buck, **values)
 
@@ -379,7 +380,8 @@ def verdict(con, op, track_id, buck_id, same):
     """Remember a yes or no about one deer. These are what later suggestions learn from."""
     old = one(con, "SELECT * FROM verdicts WHERE track_id=? AND buck_id=?", track_id, buck_id)
     if old:
-        op.update("verdicts", old["id"], same=same, at=now())
+        if old["same"] != same:  # saying the same thing again is not a change
+            op.update("verdicts", old["id"], same=same, at=now())
     else:
         op.insert("verdicts", track_id=track_id, buck_id=buck_id, same=same, at=now())
 

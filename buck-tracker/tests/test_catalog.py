@@ -8,7 +8,7 @@ pytest.importorskip("onnxruntime")
 from test_sorting import BUCK, DOE, MAYBE, make, visits  # noqa: E402,F401
 from test_tracker import Client, full, seeded  # noqa: E402,F401
 
-from bucktracker import db  # noqa: E402
+from bucktracker import catalog, core, db  # noqa: E402
 from bucktracker.catalog import read  # noqa: E402
 
 KEY, PHOTO, VIEW, HAND, TRACK, WHO, SURE, ASKED = 0, 1, 5, 6, 7, 8, 9, 10
@@ -60,7 +60,10 @@ def step_back(c, r):
     c.post(f"history/{r['undo']}/undo")
 
 
-def test_only_the_photos_a_person_ticked_are_confirmed(herd):
+def test_only_the_photos_a_person_ticked_are_confirmed(herd, monkeypatch):
+    ticks = iter(f"2030-01-01T00:{n // 60:02d}:{n % 60:02d}" for n in range(3600))
+    for m in (db, core, catalog):  # time moves on between any two answers, however fast the computer is
+        monkeypatch.setattr(m, "now", lambda: next(ticks))
     one, two = ids(herd, 0)
     before = whole(herd)
     r = say(herd, "assign", ids=[one], maybe=[two], name="Tall", state="confirmed")

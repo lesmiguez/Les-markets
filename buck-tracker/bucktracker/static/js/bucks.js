@@ -1,9 +1,11 @@
 // My Bucks, one buck's life, his season details, and putting profiles right (move, split, merge).
-import { el, btn, ico, seg, sheet, pl, phone, day, clock, fill, sure, $ } from './ui.js';
+import { el, btn, ico, sheet, pl, phone, day, clock, fill, sure, $ } from './ui.js';
 import { K, VIEW, nm, mine, live, seasons, pictured, inSeason, shot, best, clearest, cover, byTime, facts, sl, change, toName, setAside, toCheck, unlikely, when, range, all } from './data.js';
 import { photo, viewer, picker } from './photo.js';
 import { nameSheet, whoSheet, face } from './who.js';
 import { addSheet } from './photos.js';
+import { G, timeline, toggles } from './growth.js';
+import { only } from './activity.js';
 import { draw, go } from './main.js';
 
 const uniq = (l) => l.filter((a, n) => a && l.indexOf(a) === n);
@@ -26,34 +28,28 @@ function card(b) {
 }
 
 /* ---------- one buck ---------- */
-let side = 'f', open = null, last = 0;
+let open = null, last = 0;
 export function buck(root, id) {
   const b = +id;
   if (!K.bucks[b]) return fill(root, el('div', { class: 'done' }, el('h1', {}, 'That buck isn’t here any more'), el('p', { class: 'soft' }, 'He may have been merged into another one.'), el('a', { class: 'btn go', href: '#/' }, 'My Bucks')));
-  if (last !== b) { side = 'f'; open = null; last = b; }
+  if (last !== b) { G.side = 'f'; open = null; last = b; }
   const l = mine(b), ys = seasons(b), one = ys.length <= 1, un = toCheck(b), asked = l.filter((a) => a.ask), yes = l.filter((a) => a.sure).length, dated = l.filter((a) => a.at);
   const inOrder = byTime(l), view = (a) => { const z = inOrder.filter((o) => o.y === a.y); viewer(z, z.indexOf(a), { closed: draw }); };
-  const tap = (a, cap, ratio = '4/3') => el('button', { type: 'button', class: 'face' + (ratio ? '' : ' tall'), onclick: () => view(a), 'aria-label': `Open photo, ${when(a)}` }, photo(a, { cap, ratio }));
-  const column = (y) => {
-    const z = l.filter((a) => a.y === y), f = facts(b, y), away = K.bucks[b].away[y] || []; let pics;
-    if (!z.length) pics = el('div', { class: 'ph none', style: 'aspect-ratio:4/3' }, el('span', { class: 'broken' }, away.length ? `Seen ${away.slice(0, 2).map((d) => day(d)).join(' and ')}${away.length > 2 ? ` and ${away.length - 2} more days` : ''}. Those photos aren’t on this computer.` : 'No photos from this season'));
-    else if (one) { const c = cover(b), o = uniq([...['s', 'b', 'f'].map((v) => best(z.filter((a) => a !== c), v)), ...clearest(z.filter((a) => a !== c))]).slice(0, 2); pics = el('div', { class: 'three n' + (o.length + 1) }, tap(c, VIEW[c.v] || '', phone() || !o.length ? '4/3' : null), o.map((a) => tap(a, VIEW[a.v] || ''))); } else { const a = shot(b, y, side), g = a || best(z); pics = tap(g, `${a ? '' : `No ${VIEW[side].toLowerCase()} photo this season. `}${VIEW[g.v] || 'Angle not clear'}, ${when(g)}`); }
-    const cell = (k, t, sub) => el('button', { type: 'button', onclick: () => seasonSheet(b, y) }, el('small', {}, k), t ? el('b', {}, t) : el('span', { class: 'add' }, 'Add'), sub && el('small', {}, sub));
-    return el('section', { class: 'sea' }, el('div', { class: 'when' }, el('h2', {}, sl(y)), el('span', { class: 'soft' }, z.length ? pl(z.length, 'photo') : '')), pics,
-      y != null && el('div', { class: 'vit' }, cell('Age', f.age, f.from && `Counted from ${f.from}`), cell('Points', f.points), cell('Score', f.score)), [f.r?.antler_notes, f.r?.notes].filter(Boolean).map((t) => el('p', { class: 'soft gap' }, t)),
-      z.length > 1 ? el('div', { class: 'open' }, btn(open === y ? 'Hide photos' : `See all ${z.length}`, () => { open = open === y ? null : y; draw(true); if (open === y) $('.all')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); })) : null);
-  };
-  const cols = l.some((a) => a.y == null) ? [...ys, null] : ys, days = new Set(dated.map((a) => a.ts.slice(0, 10))).size, parts = {};
+  const tap = (a, cap, ratio = '4/3', mode) => el('button', { type: 'button', class: 'face' + (ratio ? '' : ' tall'), onclick: () => view(a), 'aria-label': `Open photo, ${when(a)}` }, photo(a, { cap, ratio, mode }));
+  const trio = (y) => { const z = l.filter((a) => a.y === y), c = z.includes(cover(b)) ? cover(b) : best(z), o = uniq([...['s', 'b', 'f'].map((v) => best(z.filter((a) => a !== c), v)), ...clearest(z.filter((a) => a !== c))]).slice(0, 2); return el('div', { class: 'three n' + (o.length + 1) }, tap(c, VIEW[c.v] || '', phone() || !o.length ? '4/3' : null, G.frame), o.map((a) => tap(a, VIEW[a.v] || '', '4/3', G.frame))); };
+  const again = () => draw(true), every = (y) => { open = open === y ? null : y; again(); if (open === y) $('.all')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, loose = l.filter((a) => a.y == null);
+  const days = new Set(dated.map((a) => a.ts.slice(0, 10))).size, parts = {};
   for (const a of dated) { const h = a.at.getHours(), k = h < 5 ? 'overnight' : h < 9 ? 'in the early morning' : h < 16 ? 'around midday' : h < 20 ? 'in the early evening' : 'late in the evening'; parts[k] = (parts[k] || 0) + 1; }
   const usual = Object.entries(parts).sort((x, y) => y[1] - x[1])[0], here = byTime(dated);
   fill(root, el('div', { class: 'head' }, el('div', { class: 'bar title' }, ico('back', 'My Bucks', () => go('#/')), el('div', {}, el('h1', {}, nm(b)), l.length ? el('p', { class: 'soft sub' }, yes === l.length ? 'Confirmed' : yes ? `${pl(yes, 'photo')} confirmed, ${l.length - yes} probable` : 'Probable, not confirmed yet') : null), ico('pen', 'Rename', () => nameSheet('Rename', nm(b), (v) => change('Renamed', `bucks/${b}/name`, { name: v }).then((r) => r && draw())))),
-    el('div', { class: 'bar' }, pictured(b).length > 1 ? seg(['f', 's', 'b'].map((k) => [k, VIEW[k], !l.some((a) => a.v === k)]), side, (k) => { side = k; draw(true); }, 'Angle for every season') : null, l.length > 1 ? el('a', { class: 'btn', href: '#/compare/' + b }, one ? 'Compare photos' : phone() ? 'Compare' : 'Compare seasons') : null, btn('Fix matches', () => fixSheet(b)))),
+    el('div', { class: 'bar' }, l.length ? el('div', { class: 'tog' }, one ? toggles(b, again)[1] : toggles(b, again)) : null, l.length > 1 ? el('a', { class: 'btn', href: '#/compare/' + b }, one ? 'Compare photos' : phone() ? 'Compare' : 'Compare seasons') : null, btn('Fix matches', () => fixSheet(b)))),
   asked.length ? el('div', { class: 'sure' }, el('span', {}, el('b', {}, `${pl(asked.length, 'photo')} here may be ${nm(asked[0].ask)}. `), el('span', { class: 'soft' }, 'They look closer to him.')), el('a', { class: 'btn', href: `#/identify/o${b}-${asked[0].ask}` }, 'Look')) : null,
-  cols.length ? el('div', { class: 'life' + (one && cols.length === 1 ? ' one' : '') }, cols.map(column)) : el('p', { class: 'soft gap' }, 'No photos are filed under him.'),
+  ys.length ? timeline(b, { edit: (y) => seasonSheet(b, y), all: every, open: (y) => go(`#/grow/${b}/${y}`), trio }) : el('p', { class: 'soft gap' }, 'No photos are filed under him.'),
+  loose.length ? el('div', { class: 'sure' }, el('span', {}, `${pl(loose.length, 'photo')} of him ${loose.length === 1 ? 'has' : 'have'} no date, so ${loose.length === 1 ? 'it isn’t' : 'they aren’t'} on the timeline.`), btn('Open', () => viewer(loose, 0, { closed: draw }))) : null,
   open != null && l.some((a) => a.y === open) ? el('section', { class: 'all' }, el('div', { class: 'head' }, el('h2', {}, `All photos, ${sl(open)}`), el('a', { class: 'btn', href: `#/fix/${b}/${open}` }, 'Move photos')), el('div', { class: 'grid' }, inOrder.filter((a) => a.y === open).map((a) => el('div', { class: 'tile' }, tap(a, `${day(a.at, false)}, ${clock(a.at)}${a.sure || !yes ? '' : ' · Probable'}`))))) : null,
   un.length ? el('div', { class: 'sure' }, el('span', {}, el('b', {}, un.length === l.length ? `These ${l.length > 1 ? `${l.length} photos are` : 'photo is'} probably ${nm(b)}. ` : `${pl(un.length, 'photo')} still to confirm. `), un.length === l.length ? el('span', { class: 'soft' }, 'You haven’t confirmed him yet.') : null), el('a', { class: 'btn go', href: '#/check/' + b }, 'Check his photos')) : null,
   el('div', { class: 'about' }, el('div', {}, el('h3', {}, 'How to know him'), el('p', { class: K.bucks[b].traits ? 'pre' : 'soft' }, K.bucks[b].traits || 'Nothing written down yet.'), btn(K.bucks[b].traits ? 'Edit' : 'Write something', () => traitsSheet(b), 'tight')),
-    usual ? el('div', {}, el('h3', {}, 'When he shows up'), el('p', {}, `Seen on ${pl(days, 'day')}, mostly ${usual[0]}. First ${day(here[0].at)}, last ${day(here.at(-1).at)}.`)) : null));
+    usual ? el('div', {}, el('h3', {}, 'When he shows up'), el('p', {}, `Seen on ${pl(days, 'day')}, mostly ${usual[0]}. First ${day(here[0].at)}, last ${day(here.at(-1).at)}.`), btn('See his activity', () => { only(b); go('#/activity'); }, 'tight')) : null));
 }
 function traitsSheet(b) {
   const t = el('textarea', { class: 'namein', rows: 6, 'aria-label': 'How to know him', placeholder: 'Split brow tine, scar on left shoulder, wide frame…' }); t.value = K.bucks[b].traits;

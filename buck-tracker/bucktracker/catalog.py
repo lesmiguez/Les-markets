@@ -289,7 +289,9 @@ def assign(con, keys, buck_id=None, state="probable", name=None, maybe=()):
         moved = {b: caps for (b, _), caps in old.items() if b != buck_id}
         tracks = deer_groups(con, op, everything, buck_id)
         for t in tracks:
-            op.update("tracks", t, status="buck", buck_id=buck_id, tier="buck", fixed=1, decided_at=now(), skipped_at=None)
+            settled = {"status": "buck", "buck_id": buck_id, "tier": "buck", "fixed": 1, "skipped_at": None}
+            if any(get(con, "tracks", t)[k] != v for k, v in settled.items()):  # a new time alone would stand in the way of undoing earlier answers
+                op.update("tracks", t, **settled, decided_at=now())
             verdict(con, op, t, buck_id, 1)
             for b in moved:  # he was filed under someone else and a person moved him: that is a rejected match too
                 if one(con, f"SELECT id FROM animals WHERE track_id=? AND capture_id IN ({marks(moved[b])})", t, *moved[b]):
