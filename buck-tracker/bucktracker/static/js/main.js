@@ -38,7 +38,13 @@ async function start() { try { await load(); draw(); poke(); } catch (e) { faile
 onChange(() => { if (!viewerOpen()) draw(true); });
 // New photos arrived or sorting moved on. Never redraw under someone's hands; catch up when they finish.
 const calm = () => !sheetOpen() && !viewerOpen() && !working() && !document.querySelector('.tile.pick,.zoomable:not([data-zoom="1.00"])[data-zoom]') && !['settings', 'compare', 'merge', 'grow'].includes(shown?.split('/')[0]) && !document.activeElement?.matches('input,select,textarea');
-const catchUp = async () => { late = true; if (!calm()) return; await load(); if (calm()) { late = false; draw(true); } }; // someone may have started choosing while it loaded
+// A press that straddles a redraw is lost, so hold off while a button or finger is down, and don't redraw more than every few seconds.
+let held = false, last = 0;
+addEventListener('pointerdown', () => { held = true; }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { held = false; }), true); // after the click has landed
+addEventListener('blur', () => { held = false; });
+const free = () => !held && calm();
+const catchUp = async () => { late = true; if (!free() || Date.now() - last < 8000) return; await load(); if (free()) { late = false; last = Date.now(); draw(true); } }; // someone may have started choosing while it loaded
 onNews(catchUp);
 setInterval(() => late && catchUp().catch(() => {}), 3000);
 
