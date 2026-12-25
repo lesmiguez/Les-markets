@@ -219,6 +219,7 @@ def export_json(con):
         for r in data[t]:
             r.pop("signature", None)
             r.pop("look", None)
-            r.pop("detail", None)
+            for k in ("detail", "wide", "lines"):
+                r.pop(k, None)
             r.pop("sources", None)
     return json.dumps(data, indent=1)

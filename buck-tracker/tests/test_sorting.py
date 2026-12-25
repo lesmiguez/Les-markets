@@ -14,7 +14,7 @@ import synthetic  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 from test_tracker import Client  # noqa: E402
 
-from bucktracker import identity, vision  # noqa: E402
+from bucktracker import identity, likeness, teach, vision  # noqa: E402
 
 T0 = datetime(2024, 12, 1, 18, 0)
 BUCK, MAYBE, DOE = 250, 150, 60
@@ -27,7 +27,7 @@ def pieces(who, seed):
 
 
 class Fake(vision.Weights):
-    seen, delay = [], 0
+    seen, delay, closer = [], 0, 0
 
     def __init__(self, folder, threads=None):
         super().__init__(folder)
@@ -44,8 +44,18 @@ class Fake(vision.Weights):
             look = np.random.default_rng(len(Fake.seen)).normal(0, .02, 768)
             look[[who, 384 + who]] += 1
             buck = {BUCK: 2.0, MAYBE: -.5, DOE: -4.0}[min((BUCK, MAYBE, DOE), key=lambda v: abs(v - g))]
-            out.append(dict(x=x / 640, y=.4, w=.16, h=.3, hx=x / 640, hy=.4, hw=.08, hh=.1, det=.9, kind="deer", buck=buck, size=0.0, quality=buck + im.width / 640, look=vision.pack(look), detail=pieces(who, len(Fake.seen))))
+            out.append(dict(x=x / 640, y=.4, w=.16, h=.3, hx=x / 640, hy=.4, hw=.08, hh=.1, det=.9, kind="deer", buck=buck, size=2.0 if who else 0.0, quality=buck + im.width / 640, look=vision.pack(look)))
         return out
+
+
+def look(engine, im, a):
+    """A closer look at the painted deer: his own pieces and his own lines, with a little noise."""
+    x = round(a["x"] * 640)
+    who = round(np.asarray(im.convert("RGB").resize((640, 480)), int)[240:260, x + 40:x + 60, 0].mean() / 40)
+    Fake.closer += 1
+    r, n = np.random.default_rng(who + 50), np.random.default_rng(Fake.closer + 5000)
+    spots = np.clip(r.integers(14, 82, (2, 60)) + n.integers(-1, 2, (2, 60)), 0, 95)
+    return pieces(who, Fake.closer), np.vstack([spots, r.integers(0, 256, 60), np.full(60, 200)]).astype(np.uint8).tobytes()
 
 
 def shot(folder, minute, *deer, seq=[0], size=(640, 480)):
@@ -62,7 +72,10 @@ def shot(folder, minute, *deer, seq=[0], size=(640, 480)):
 @pytest.fixture
 def make(tmp_path, monkeypatch):
     monkeypatch.setattr(vision, "Engine", Fake)
-    Fake.seen, Fake.delay = [], 0
+    monkeypatch.setattr(likeness, "look", look)
+    full_lesson = teach.lesson
+    monkeypatch.setattr(teach, "lesson", lambda *a, **k: full_lesson(*a, **{**k, "steps": 10}))  # short lessons: painted squares are easy
+    Fake.seen, Fake.delay, Fake.closer = [], 0, 0
 
     def go(app=None):
         app = app or tmp_path / "app"

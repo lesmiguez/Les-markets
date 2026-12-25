@@ -3,17 +3,18 @@
 Also groups possible bucks into visits, with one track per deer so two bucks at the feeder stay two bucks.
 Tracks are suggestions. Once a person decides on one it is fixed and never regrouped.
 """
+import json
 import math
 import threading
 import time
 import traceback
 from collections import deque
 
-from . import imaging, likeness, vision
+from . import imaging, likeness, organise, vision
 from .core import HAS_FILE, deer_tags, make_encounter
 from .db import Op, insert, minutes_between, now, one, rows, setting, shift, track_id, transaction
 
-KEYS = ("x", "y", "w", "h", "hx", "hy", "hw", "hh", "det", "kind", "buck", "size", "quality", "look", "detail")
+KEYS = ("x", "y", "w", "h", "hx", "hy", "hw", "hh", "det", "kind", "buck", "size", "quality", "look")
 BEST_FILE = """(SELECT a.id FROM assets a JOIN captures v ON v.id=a.capture_id WHERE (v.id=c.id OR v.version_of=c.id) AND a.decode_status<>'unreadable'
                 ORDER BY a.width DESC, a.id LIMIT 1)"""
 PENDING = f"""FROM (SELECT c.id, c.camera_id, c.ts, {BEST_FILE} asset_id FROM captures c WHERE c.version_of IS NULL AND {HAS_FILE}) p
@@ -31,7 +32,7 @@ class Scanner:
         self.weights = None if self.problem else vision.Weights(folder)
         if self.weights:
             self.weights.like = likeness.Likeness(store.root / "likeness.npz")
-        self.stop = False
+        self.stop, self.due, self.timer, self.testing = False, False, None, None
 
     def start(self):
         """Begin or continue, if there is anything to do. Safe to call at any time."""
@@ -40,12 +41,47 @@ class Scanner:
                 return
             with self.store.connect() as con:
                 self.idle = setting(con, "scan_paused") == "1" or not (self.pending(con) or likeness.waiting(con, self.weights))
-                if self.idle and self.weights.like.pad is not None:
+                if self.idle and self.weights.like.pad is not None and not self.due:
                     return
             self.done, self.state, self.message = 0, "starting", ""
             self.recent.clear()
             self.thread = threading.Thread(target=self.run, daemon=True)
             self.thread.start()
+
+    def settle(self, wait=8):
+        """Something changed that may make other visits certain or doubtful. Look again once the person has paused for a moment."""
+        if self.problem or self.stop:
+            return
+        if self.timer:
+            self.timer.cancel()
+        self.due, self.timer = True, threading.Timer(wait, self.look_again)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def look_again(self):
+        if self.thread and self.thread.is_alive():
+            self.settle(5)
+        else:
+            self.start()
+
+    def test(self):
+        """Measure accuracy on this person's own confirmed bucks, in the background."""
+        if self.problem or self.testing is not None:
+            return
+        self.testing = 0.0
+
+        def go():
+            try:
+                self.weights.like.refresh(self.store, lambda: self.stop)
+                result = organise.accuracy(self.store, self.weights, lambda share: setattr(self, "testing", round(share, 2)), lambda: self.stop)
+                if result:
+                    with self.store.write() as con:
+                        con.execute("UPDATE settings SET value=? WHERE key='accuracy'", (json.dumps(result),))
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
+            finally:
+                self.testing = None
+        threading.Thread(target=go, daemon=True).start()
 
     def working(self):
         return bool(self.thread and self.thread.is_alive())
@@ -76,7 +112,7 @@ class Scanner:
 
     def run(self):
         try:
-            engine, sorted_ = None if self.idle else vision.Engine(self.folder), False
+            engine, sorted_, halted = None if self.idle else vision.Engine(self.folder), False, False
             while engine and not self.stop:
                 began = time.perf_counter()
                 if self.store.waiting:  # an import or a backup goes first
@@ -91,6 +127,7 @@ class Scanner:
                         if setting(con, "scan_paused") == "1":
                             with transaction(con):
                                 group(con, self.weights)
+                            halted = self.pending(con) > 0
                             break
                         if not self.left or self.state != "running":
                             self.left = self.pending(con)
@@ -117,8 +154,13 @@ class Scanner:
                 finally:
                     self.store.maintenance.release()
                 self.recent.append(time.perf_counter() - began)
+            self.due = False
+            if halted:  # paused means the computer is free: nothing is learned or filed until sorting goes on
+                return
             self.state = "looking closer"
-            self.weights.like.refresh(self.store, lambda: self.stop)
+            if self.weights.like.refresh(self.store, lambda: self.stop):
+                self.state = "filing"
+                organise.run(self.store, self.weights)
         except Exception as e:  # shown in the app; everything finished so far is saved
             traceback.print_exc()
             self.message = f"Photo sorting stopped: {e}. Photos already sorted are saved."
@@ -146,7 +188,7 @@ def save(con, weights, job, found, tray=None, seconds=0):
         twin = max(old, key=lambda o: vision.overlap(box(o), box(a)), default=None)
         if twin and vision.overlap(box(twin), box(a)) >= 0.5:
             old.remove(twin)
-            con.execute(f"UPDATE animals SET {','.join(k + '=?' for k in KEYS)} WHERE id=?", [*(a.get(k) for k in KEYS), twin["id"]])
+            con.execute(f"UPDATE animals SET wide=NULL, lines=NULL, {','.join(k + '=?' for k in KEYS)} WHERE id=?", [*(a.get(k) for k in KEYS), twin["id"]])
         else:
             insert(con, "animals", capture_id=job["id"], **{k: a.get(k) for k in KEYS})
     for o in old:
@@ -192,7 +234,7 @@ def relabel(con, weights, ids):
     group(con, weights)
 
 
-LOOSE = "t.fixed=0 AND t.status='open' AND NOT EXISTS (SELECT 1 FROM verdicts v WHERE v.track_id=t.id)"
+LOOSE = "t.fixed=0 AND t.status='open' AND NOT EXISTS (SELECT 1 FROM verdicts v WHERE v.track_id=t.id) AND NOT EXISTS (SELECT 1 FROM held h WHERE h.track_id=t.id)"
 
 
 # ---------- visits and tracks ----------
@@ -205,7 +247,7 @@ def group(con, weights, frontier=None):
     gap, level = int(setting(con, "encounter_gap_minutes")), weights.levels[setting(con, "sensitivity")]
     fresh = strongest(rows(con, f"""{ANIMAL} WHERE an.track_id IS NULL AND c.version_of IS NULL AND c.ts IS NOT NULL AND an.kind='deer'
         AND ((an.buck>=? AND COALESCE(c.triage,'') NOT IN ('empty','non_deer','antlerless')) OR c.triage='buck'
-             OR EXISTS (SELECT 1 FROM detections d WHERE d.capture_id=c.id))
+             OR EXISTS (SELECT 1 FROM detections d WHERE d.capture_id=c.id AND d.source NOT LIKE 'ai%'))
         AND NOT EXISTS (SELECT 1 FROM encounter_captures ec JOIN encounters e ON e.id=ec.encounter_id WHERE ec.capture_id=c.id AND e.status='dismissed')
         AND NOT EXISTS (SELECT 1 FROM animals k JOIN tracks t ON t.id=k.track_id WHERE k.capture_id=c.id AND an.buck<?)""", level, level), level)
     if frontier:  # the visit being sorted right now may not be complete yet
@@ -219,7 +261,7 @@ def group(con, weights, frontier=None):
             fresh += rows(con, f"{ANIMAL} WHERE an.track_id=?", t["id"])
             con.execute("UPDATE animals SET track_id=NULL WHERE track_id=?", (t["id"],))
             con.execute("DELETE FROM tracks WHERE id=?", (t["id"],))
-    tags = deer_tags(con, {a["capture_id"] for a in fresh})
+    tags = {a: d for a, d in deer_tags(con, {a["capture_id"] for a in fresh}).items() if not d["source"].startswith("ai")}  # only what a person said may steer this
     for camera in times:
         visit, last = [], None
         for a in sorted((a for a in fresh if a["camera_id"] == camera), key=lambda a: (a["ts"], a["capture_id"])):

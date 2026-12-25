@@ -1,10 +1,10 @@
 // One deer at a time: who is he? Then the photos still to confirm, the ones set aside, and the unlikely ones.
 import { el, fill, btn, ico, seg, pl, phone, clock, api } from './ui.js';
-import { K, VIEW, nm, mine, live, best, clearest, cover, rank, deer, change, toName, setAside, toCheck, unlikely, unsure, when } from './data.js';
+import { K, VIEW, nm, mine, live, best, clearest, cover, rank, deer, change, toName, setAside, toCheck, byApp, unlikely, unsure, when } from './data.js';
 import { photo, viewer, picker, angle } from './photo.js';
 import { nameSheet, whoSheet } from './who.js';
 import { frames, linker, labelled, mismatch, pair } from './compare.js';
-import { grouped, anyGroups } from './groups.js';
+import { grouped, anyGroups, tiny } from './groups.js';
 import { draw, go } from './main.js';
 
 let I = {}, near = {}; // I: where the person is with this deer. near: ranking for each deer, asked once per state of the data
@@ -17,7 +17,7 @@ function next(from) { I = {}; near = {}; if (from === 'aside' && !setAside().len
 const returnTo = (key) => () => { I = {}; near = {}; const x = [...toName(), ...setAside()].find((q) => q.a.some((a) => a.id === key)); if (x) go(`#/identify/${x.id}`); };
 
 export async function identify(over, root, want) {
-  const alone = toName().filter((q) => !grouped(q.a[0].t)), list = alone.length ? alone : want === 'next' && anyGroups() ? [] : toName(), aside = setAside(), x = (want && [...list, ...aside].find((q) => q.id === want)) || (want && I.keys && [...list, ...aside].find((q) => q.a.some((a) => I.keys.includes(a.id)))) || list[0];
+  const alone = toName().filter((q) => !grouped(q.a[0].t) && !tiny(q.a[0].t)), list = alone.length ? alone : want === 'next' && anyGroups() ? [] : toName(), aside = setAside(), every = [...toName(), ...aside], x = (want && every.find((q) => q.id === want)) || (want && I.keys && every.find((q) => q.a.some((a) => I.keys.includes(a.id)))) || list[0];
   if (!x) return anyGroups() ? go('#/identify') : finished(root);
   document.body.classList.add('busy');
   if (I.id !== x.id && !(I.keys && x.a.some((a) => I.keys.includes(a.id)))) { I = { out: new Set() }; near = {}; }
@@ -77,8 +77,9 @@ let C = null;
 export function check(root, id, all) {
   const b = id ? +id : live().filter((k) => toCheck(k).length && !(C?.all && C.seen.has('b' + k)))[0];
   if (!b || !K.bucks[b]) { C = null; return go('#/'); }
+  const waiting = (k) => id ? [...toCheck(k), ...byApp(k)] : toCheck(k); // asked for by name: what the app filed is there to check too
   if (C?.b !== b) C = { b, all, seen: new Set(all && C?.all ? C.seen : []) };
-  const list = toCheck(b).sort((x, y) => (x.at || 0) - (y.at || 0)).filter((a) => !C.seen.has(a.id)), size = phone() ? 8 : 12, set = new Set(), page = list.slice(0, size), done = toCheck(b).length;
+  const list = waiting(b).sort((x, y) => (x.at || 0) - (y.at || 0)).filter((a) => !C.seen.has(a.id)), size = phone() ? 8 : 12, set = new Set(), page = list.slice(0, size), done = waiting(b).length;
   if (!page.length) { const left = done; C.seen.add('b' + b); if (all) { const rest = live().filter((k) => toCheck(k).length && !C.seen.has('b' + k)); if (rest.length) return draw(); } C = null; return go(all ? '#/' : '#/buck/' + b), left; }
   const refs = ['f', 's', 'b'].map((v) => best(mine(b).filter((a) => !page.includes(a)), v)).filter(Boolean), pass = () => page.forEach((a) => C.seen.add(a.id));
   const yes = btn('', async () => { const n = set.size; if (await change(`${pl(n, 'photo')} confirmed as ${nm(b)}`, 'deer/assign', { ids: [...set], buck_id: b, state: 'confirmed' }, { back: () => { C = null; } })) { pass(); draw(); } }, 'go big');

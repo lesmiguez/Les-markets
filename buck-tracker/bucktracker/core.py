@@ -837,7 +837,11 @@ def merge_bucks(con, source_id, target_id):
     both = one(con, "SELECT x.capture_id FROM detections x JOIN detections y ON y.capture_id=x.capture_id WHERE x.buck_id=? AND y.buck_id=?", source_id, target_id)
     if both:
         raise UserError(f"{a['code']} and {b['code']} are tagged as separate deer in the same photo, so they can't be one animal. Correct that photo first if it is wrong.")
+    from .organise import adopt
     with Op(con, "merge", f"Merged {buck_label(a)} into {buck_label(b)}", target_id) as op:
+        adopt(con, op, source_id)
+        if not one(con, "SELECT id FROM detections WHERE buck_id=? AND source NOT LIKE 'ai%'", target_id):
+            adopt(con, op, target_id)
         for link in rows(con, "SELECT * FROM encounter_bucks WHERE buck_id=?", source_id):
             other = one(con, "SELECT * FROM encounter_bucks WHERE encounter_id=? AND buck_id=?", link["encounter_id"], target_id)
             if not other:
@@ -875,8 +879,10 @@ def split_buck(con, buck_id, encounter_ids, nickname=""):
     if not links:
         raise UserError("Choose at least one sighting to move.")
     code = f"B-{next_number(con, 'next_buck_number'):03d}"
+    from .organise import adopt
     with Op(con, "split", f"Split {len(links)} sighting{'s' * (len(links) != 1)} from {buck_label(b)} into {code}", buck_id) as op:
         new = op.insert("bucks", code=code, nickname=nickname, color="#c98f6b", notes=f"Split from {buck_label(b)}.", created_at=now())
+        adopt(con, op, buck_id)
         moved = set()
         for link in links:
             op.update("encounter_bucks", link["id"], buck_id=new)

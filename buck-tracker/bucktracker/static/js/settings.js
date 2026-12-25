@@ -20,7 +20,8 @@ export async function settings(root) {
       st.upgraded ? el('p', { class: 'soft gap' }, `This version upgraded your data and checked that every value stayed the same. The copy from before is ${st.upgraded}, in the backups folder.`) : null, b.backups.length ? el('details', {}, el('summary', {}, 'Earlier backups'), b.backups.slice(0, 15).map((x) => el('div', { class: 'row' }, el('span', { class: 'grow' }, `${day(x.at)}, ${clock(x.at)}`, el('small', {}, `${x.name}, ${bytes(x.bytes)}`)), el('a', { class: 'btn tight', href: '/api/backups/' + x.name }, 'Save a copy'), btn('Restore', () => restore(`the backup from ${day(x.at)}`, () => api(`backups/${x.name}/restore`, { body: {} })), 'tight')))) : null,
       el('details', {}, el('summary', {}, 'Where backups are saved'), el('div', { class: 'row' }, where, btn('Save', () => save({ backup_folder: where.value }))))),
     section('Finding bucks', null, progressBox(), el('div', { class: 'row' }, el('span', { class: 'grow' }, 'How careful to be', el('small', {}, 'This changes what you’re asked about. No photo is ever removed.')), pick('How careful to be', [['cautious', 'Careful, misses the least'], ['balanced', 'Balanced'], ['likely', 'Only clear antlers']], st.settings.sensitivity, (v) => save({ sensitivity: v }))),
-      fold('How well suggestions are doing', learning), fold('Photos worth getting in full resolution', wanted), st.versions ? fold(`${pl(st.versions, 'pair')} that may be the same photo`, twins) : null),
+      filing(),
+      fold('How accurate is it on my bucks?', accuracy), fold('How well suggestions are doing', learning), fold('Photos worth getting in full resolution', wanted), st.versions ? fold(`${pl(st.versions, 'pair')} that may be the same photo`, twins) : null),
     section('Seasons and visits', null, el('div', { class: 'row' }, el('span', { class: 'grow' }, 'A season starts in', el('small', {}, 'With July, January 2025 belongs to 2024–25.')), pick('Season starts in', months, st.settings.season_start_month, (v) => save({ season_start_month: +v }))), el('div', { class: 'row' }, el('span', { class: 'grow' }, 'Join photos into one visit within this many minutes'), gap)),
     section('Cameras', null, st.cameras.map((c) => el('div', { class: 'row' }, el('span', { class: 'grow' }, c.name, el('small', {}, `${c.location ? c.location + '. ' : ''}${pl(c.photos, 'photo')}${c.first_ts ? `, ${day(c.first_ts)} to ${day(c.last_ts)}` : ''}`)), btn('Edit', () => camera(c, again), 'tight')))),
     section('History', 'Every change you’ve made. Each one can be taken back.', fold('Show changes', (box) => history(box, again)), fold('Photos you’ve added', past)), Object.values(K.bucks).some((x) => x.status === 'archived') ? section('Hidden bucks', null, gone) : null,
@@ -53,4 +54,26 @@ async function twins(box) {
 function camera(c, again) {
   const name = el('input', { class: 'long', value: c.name, 'aria-label': 'Name' }), location = el('input', { class: 'long', value: c.location, 'aria-label': 'Location', placeholder: 'Optional' });
   const s = sheet(el('h2', {}, 'Camera'), el('div', { class: 'row' }, el('label', {}, 'Name'), name), el('div', { class: 'row' }, el('label', {}, 'Location'), location), el('div', { class: 'bar gap' }, btn('Save', async () => { try { await api('cameras/' + c.id, { method: 'PATCH', body: { name: name.value, location: location.value } }); s.close(); await again(); } catch (e) { oops(e); } }, 'go'), btn('Cancel', () => s.close(), 'plain')));
+}
+
+/** Filing by itself: on, off, and taking it back. */
+function filing() {
+  const box = el('div', {}), say = async (to, message) => { try { await api('filing/' + to, { body: {} }); toast(message); await load(); await show(); } catch (e) { oops(e); } };
+  const show = async () => {
+    const f = await api('filing');
+    fill(box, el('div', { class: 'row' }, el('span', { class: 'grow' }, 'File confident matches by itself', el('small', {}, f.on ? `${pl(f.photos, 'photo')} filed so far, always marked AI-identified.${f.held ? ` ${pl(f.held, 'visit')} you took back ${f.held === 1 ? 'is' : 'are'} left alone.` : ''}` : 'Off. Every match waits for you.')),
+      pick('File confident matches by itself', [['on', 'On'], ['off', 'Off']], f.on ? 'on' : 'off', (v) => say(v, v === 'on' ? 'On. It looks again in a moment.' : 'Off. What’s already filed stays until you take it back.')), f.on && f.held ? btn('File those too', () => say('on', 'It looks again in a moment.'), 'tight') : null,
+      f.photos ? btn('Take it all back', async () => { if (await sure('Take back everything the app filed?', 'Your own answers stay. These visits then wait for you.', 'Take it back')) say('take-back', 'Taken back'); }, 'tight') : null));
+  };
+  show().catch(() => {}); return box;
+}
+/** A test on this person's own confirmed bucks. */
+async function accuracy(box) {
+  const f = await api('filing'), r = f.accuracy;
+  if (f.problem) return fill(box, el('p', {}, f.problem));
+  if (f.testing != null) { fill(box, el('p', {}, `Testing, ${Math.round(f.testing * 100)}% done. You can leave this page.`)); return void setTimeout(() => box.isConnected && accuracy(box), 3000); }
+  const n = r && r.right + r.wrong;
+  fill(box, el('p', { class: 'soft' }, 'The app forgets one of your confirmed bucks completely, then sorts all his visits again as if it had never seen him. It does that for each buck and compares the result with your answers. Nothing you’ve filed is changed.'),
+    r ? (r.visits ? [el('div', { class: 'nums' }, [[n ? `${Math.floor(r.right / n * 100)}%` : 'None', 'of its matches were right', n ? `${r.right} of ${n} checkable pairs` : 'It filed too few to check'], [`${Math.round(r.filed / r.visits * 100)}%`, 'filed without asking', `${r.filed} of ${pl(r.visits, 'visit')}`], [r.mixed, 'groups mixing two bucks', `${pl(r.bucks, 'buck')} tested, ${day(r.at)}`]].map(([a, b, c]) => el('div', {}, el('b', {}, a), el('span', {}, b), el('small', {}, c)))), n < 60 ? el('p', { class: 'soft gap' }, 'That’s still a small test. It gets more reliable with every buck you confirm in several visits.') : null] : el('p', { class: 'gap' }, 'There isn’t enough to test yet. Confirm a buck with a good rack in at least two visits of the same season.')) : null,
+    el('div', { class: 'bar gap' }, btn(r ? 'Test again' : 'Run the test', async () => { try { await api('filing/test', { body: {} }); await accuracy(box); } catch (e) { oops(e); } }), el('span', { class: 'soft' }, 'Takes a few minutes.')));
 }

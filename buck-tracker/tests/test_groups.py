@@ -13,6 +13,7 @@ from bucktracker import db, likeness  # noqa: E402
 def camp(make, tmp_path, monkeypatch):  # noqa: F811
     """Buck 1 in visits 0, 1 and 2, buck 2 in 3 and 4, both together in 5, and four others seen once each."""
     monkeypatch.setattr(likeness, "PEOPLE", 3)
+    monkeypatch.setitem(db.DEFAULTS, "auto_file", "0")  # what is filed without asking has its own tests
     c = make()
     visits(c, tmp_path / "in", [[(1, BUCK)], [(1, BUCK)], [(1, BUCK)], [(2, BUCK)], [(2, BUCK)], [(1, BUCK), (2, BUCK)], *([(n, BUCK)] for n in (3, 4, 5, 6))])
     return c
@@ -29,9 +30,8 @@ def groups(c):
 def test_visits_by_one_buck_are_put_together_and_two_in_one_photo_never_are(camp):
     before = whole(camp)
     found = groups(camp)
-    assert [b for b, _ in found] == [0, 0] and sorted(v for _, g in found for v in g) == list(range(7))
-    one, two = (set(g) for _, g in found)
-    assert {0, 1, 2} <= one and {3, 4} <= two and not {5, 6} <= one and not {5, 6} <= two
+    one, two = (next(set(g) for b, g in found if not b and n in g) for n in (0, 3))
+    assert {frozenset(one), frozenset(two)} == {frozenset({0, 1, 2, x}) if x in one else frozenset({3, 4, x}) for x in (5, 6)}
     assert whole(camp) == before  # looking changes nothing
 
 
@@ -69,19 +69,23 @@ def test_other_seasons_are_never_put_together(camp):
     assert not any(10 in g for _, g in groups(camp))  # now the latest visit of all
 
 
-def test_photos_sorted_by_an_earlier_version_are_looked_at_again_without_touching_decisions(camp, make, monkeypatch):  # noqa: F811
+def test_photos_sorted_by_an_earlier_version_are_looked_at_again_without_touching_decisions(camp, make):  # noqa: F811
     say(camp, "assign", ids=ids(camp, 0), name="Tall", state="confirmed")
     before = whole(camp)
     with camp.store.connect() as con:
-        con.execute("UPDATE animals SET detail=NULL")
-    monkeypatch.setattr(Fake, "describe", lambda self, im: (None, None), raising=False)
-    monkeypatch.setattr(likeness, "pieces", lambda w, p: pieces(1, 1))
+        con.execute("UPDATE animals SET wide=NULL, lines=NULL")
     seen = len(Fake.seen)
     c = make()
     sort(c)
     with c.store.connect() as con:
-        assert not db.one(con, "SELECT an.id FROM animals an JOIN tracks t ON t.id=an.track_id WHERE t.tier='buck' AND an.detail IS NULL")
+        assert not db.one(con, "SELECT an.id FROM animals an JOIN tracks t ON t.id=an.track_id WHERE t.tier='buck' AND an.wide IS NULL")
     assert len(Fake.seen) == seen and whole(c) == before
+
+
+def test_small_racks_are_neither_grouped_nor_asked_about(camp, tmp_path):
+    visits(camp, tmp_path / "later", [*[[]] * 12, [(0, BUCK)], [(0, BUCK)]])
+    g = camp.get("groups")
+    assert len(g["small"]) == 2 and not any(t in g["small"] for x in g["groups"] for t in x["tracks"])
 
 
 def test_one_buck_looks_closer_to_himself_than_to_anyone_else():

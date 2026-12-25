@@ -9,7 +9,7 @@ export async function load() {
   const k = await api('catalog'), bucks = {}, records = {}, seen = new Set();
   for (const b of k.bucks) bucks[b.id] = b;
   for (const r of k.records) records[`${r.buck_id}-${r.season}`] = r;
-  all = k.deer.map(([id, p, b, h, q, v, hand, t, who, sure, ask]) => { seen.add(p); return { id, p, b, h, q, v, hand, t, who, sure: !!sure, ask, found: typeof id === 'number' }; });
+  all = k.deer.map(([id, p, b, h, q, v, hand, t, who, sure, ask]) => { seen.add(p); return { id, p, b, h, q, v, hand, t, who, sure: sure === 1, ai: sure === 2, ask, found: typeof id === 'number' }; });
   for (const p of Object.keys(k.photos)) if (!seen.has(+p)) all.push({ id: 'p' + p, p: +p, b: 0, h: 0, q: -5, v: '', t: 0, who: 0, sure: false, ask: 0, found: false, none: true });
   K = { ...k, bucks, records, cams: k.cameras };
   for (const a of all) { const ts = K.photos[a.p][0]; a.ts = ts; a.at = ts ? new Date(ts) : null; a.y = a.at ? a.at.getFullYear() - (a.at.getMonth() + 1 < K.start ? 1 : 0) : null; }
@@ -60,7 +60,11 @@ export const toName = once('toName', () => [
   ...groups(all.filter((a) => unnamed(a) && !aside(a)), (a) => a.t || a.id).map(item).sort((x, y) => rank(best(y.a)) - rank(best(x.a)))]);
 export const setAside = once('setAside', () => [...groups(all.filter(aside), (a) => a.t || a.id).map((l) => ({ ...item(l), aside: true })),
   ...groups(all.filter((a) => a.ask && state(a)[2]), (a) => `${a.who}-${a.ask}`).map((l) => ({ k: 'who', id: 'o' + l[0].who + '-' + l[0].ask, was: l[0].who, like: l[0].ask, a: l, aside: true }))].sort((x, y) => (y.a[0].at || 0) - (x.a[0].at || 0)));
-export const toCheck = (b) => mine(b).filter((a) => !a.sure && !a.ask);
+export const toCheck = (b) => mine(b).filter((a) => !a.sure && !a.ai && !a.ask);
+/** Photos the app filed by itself. Never called confirmed, and never counted as work for a person. */
+export const byApp = (b) => mine(b).filter((a) => a.ai);
+export const fresh = (b) => !!K.bucks[b]?.new;
+export const how = (a) => a.sure ? 'Confirmed' : a.ai ? 'AI-identified' : 'Probably him';
 export const unlikely = once('unlikely', () => groups(all.filter((a) => a.t && !a.who && state(a)[0] === 'open' && state(a)[1] === 'possible'), (a) => a.t).sort((x, y) => rank(best(y)) - rank(best(x))));
 
 /* ---------- making a change ---------- */

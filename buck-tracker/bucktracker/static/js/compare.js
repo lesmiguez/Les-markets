@@ -1,6 +1,6 @@
 // Two photos side by side: any buck, any season, any photo. Also the last look before two profiles are joined.
 import { el, fill, btn, ico, seg, pick, phone, clock } from './ui.js';
-import { K, VIEW, nm, mine, live, pictured, inSeason, shot, best, clearest, facts, sl, deer, when } from './data.js';
+import { K, VIEW, nm, mine, live, pictured, inSeason, shot, best, clearest, facts, sl, deer, when, change } from './data.js';
 import { photo, angle, FRAMES } from './photo.js';
 import { go } from './main.js';
 import { join } from './bucks.js';
@@ -47,7 +47,7 @@ export function compare(over, b, first, merging) {
     };
     const films = [...box.querySelectorAll('.film')].map((f) => f.scrollLeft), warn = mismatch(x, y), bar = [seg(['f', 's', 'b'].map((v) => [v, VIEW[v], !has(v)]), shown, both, 'Same angle for both'), el('span', { class: 'sp' }), frames(show), labelled(linker(show))];
     fill(box, el('div', { class: 'ihead' }, el('h1', { class: merging ? '' : 'donly' }, merging ? (phone() ? 'Same buck?' : `Are ${nm(b)} and ${nm(other)} the same buck?`) : 'Compare'), merging && phone() ? null : bar, merging && phone() ? el('span', { class: 'sp' }) : null, phone() && !merging ? null : ico('x', 'Close', () => go(`#/buck/${b}`))), merging && phone() ? el('div', { class: 'ihead' }, bar) : null, el('p', { class: 'warn' }, warn), el('div', { class: 'duo' }, S.p.map(column)),
-      merging ? el('div', { class: 'acts' }, btn('Same buck, join them', () => join(b, other), 'go big'), btn('Different bucks', () => go('#/buck/' + b), 'big'), el('span', { class: 'soft donly' }, 'Check more than one angle. You can undo this later.')) : null);
+      merging ? el('div', { class: 'acts' }, btn('Same buck, join them', () => join(b, other), 'go big'), btn('Different bucks', async () => { if (await change('Kept apart. You won’t be asked about these two again.', 'deer/apart', { ids: mine(b).map((o) => o.id), others: mine(other).map((o) => o.id) })) go('#/identify'); }, 'big'), el('span', { class: 'soft donly' }, 'Check more than one angle. You can undo this later.')) : null);
     [...box.querySelectorAll('.film')].forEach((f, i) => { f.scrollLeft = films[i] || 0; });
   };
   show();

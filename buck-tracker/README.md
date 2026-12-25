@@ -17,23 +17,29 @@ If Windows shows "Windows protected your PC", choose **More info**, then **Run a
 
 ## The four pages
 
-- **My Bucks**: every buck you've named. Open one for his growth timeline: one column per season, the same angle in each, with the age, points and score you've recorded and what changed since the season before. Seasons without photos stay visible as gaps. Orange is measured or confirmed; dashed is estimated or only probably him.
-- **Identify**: visits that look like the same buck, grouped so one answer can cover them all. Deer that aren't in a group come one at a time, beside the bucks they most resemble.
+- **My Bucks**: every buck you've named, and below them the new bucks the app found. Open one for his growth timeline: one column per season, the same angle in each, with the age, points and score you've recorded and what changed since the season before. Seasons without photos stay visible as gaps. Orange is measured or confirmed; dashed is estimated or only probably him.
+- **Identify**: what the app filed by itself, and the questions it couldn't settle, most useful first.
 - **Activity**: charts, a calendar, every sighting, and camera statistics, for all bucks or one.
 - **Photos**: everything, by date, with filters for buck, season and month.
 
 Backup, cameras, history and the rest are behind the settings button at the top right.
 
-## Working through the groups
+## What happens when you add photos
 
-Open a group in **Identify**. Each visit has its own row.
+You can walk away. The app finds the animals, picks out the bucks, follows each one through his visit, compares his antlers with every other visit that season, and files the matches it is confident about. Then it asks about the rest.
 
-- Tick the photos you're sure of, then **Name him**. The rest are filed as probable, never confirmed.
-- **Different deer** takes a visit out. The two are never put together again, and matching learns from it.
-- **Could these be him too?** shows the next most alike visits. Tap one to add it.
-- **He's a buck I've named** puts his photos at the top so you can check before filing anything.
+- Everything it files is marked **AI-identified**. It is never shown as confirmed, and never counted as your answer.
+- Visits that match each other but none of your bucks become a new profile, **New buck 1** and so on. Open one and choose **Name him**. Only the photo beside the name becomes confirmed.
+- If some photos of a visit already have a name, the others of the same deer in that visit follow.
+- **Take it all back**, in Identify or Settings, removes everything it filed and leaves your answers alone. **Settings → History** takes back one run at a time. Visits you take back are not filed again unless you ask.
+- Small racks (spikes, small forks, distant deer) are too alike to tell apart from the photos. The app neither files them nor asks about them. They're listed at the bottom of Identify.
+- It never joins bucks across seasons. Antlers change every year, so it only asks **Same buck, another year?**
 
-Groups only ever cover one season. Two deer in the same photo are never grouped, and neither is a buck you've ruled out. The first time you open this version it compares every buck's antlers in the background; that happens once.
+## Answering questions
+
+- **Is this him?** and **One new buck?** open a page with one row for each visit. Tick the photos you're sure of. The rest are filed as probable, never confirmed. **Different deer** takes a visit out for good.
+- **One buck or two?** puts two profiles side by side. **Same buck** joins them, **Different bucks** keeps them apart for good.
+- Skip anything you can't tell. Every answer, yes or no, teaches the app about your deer, and it looks again right after.
 
 ## Comparing one deer at a time
 
@@ -60,12 +66,13 @@ Every change has an **Undo**, and **Settings → History** can take back older o
 
 ## How the recognition works
 
-- Deer are compared piece by piece around the antlers, so the feeder and trees behind them count for little. Each result is judged against how alike that deer looks to every other deer.
-- It finds animals, decides whether each deer looks like a buck, follows each deer through a visit, and picks his clearest photo. Two bucks at the feeder stay two bucks.
-- **Careful** is the default: a deer whose head is hidden goes to the unlikely deer list instead of being dropped. You can change this in Settings without sorting again.
-- It starts by saying **Not sure who this is** and only orders the profiles to compare. It recommends a name once it has been right at least 9 times in 10 on 12 or more of your confirmed visits, tested by hiding one whole visit at a time so near-identical photos can't help it. **Settings → How well suggestions are doing** shows the current score.
-- Every confirmed photo and every Not him adjusts the weighing. Confirming two or more clear visits of each regular buck helps most.
-- It never estimates age, points or score. Those are yours: tap Age, Points or Score on a season.
+- **Antlers, piece by piece.** Each head is compared as 32 small pieces around the antlers, so the feeder and trees count for little. The app teaches itself which details stay the same for one deer and which only come from light and angle. It learns from facts it can't get wrong (photos of one deer minutes apart are the same deer, two deer in one photo aren't) and from your answers. It never learns from its own filings.
+- **An antler fingerprint.** The visible lines of beams and tines are traced and laid over each other, allowing for angle, distance and tilt. That covers beam curve, and the number, length, spacing and direction of tines. Nothing is filled in: what the camera missed isn't there.
+- **Judged against the rest.** Each result is compared with how alike that deer looks to every other deer on your property. A visit is filed only if it agrees with the whole group, and no other named buck comes close.
+- **No drift.** Every run starts again from your answers alone, so one mistake can't grow into the next.
+- **Settings → How accurate is it on my bucks?** tests this on your own deer. It forgets each confirmed buck completely, sorts his visits again, and compares the result with your answers.
+- **Careful** is the default for finding bucks: a deer whose head is hidden goes to the unlikely deer list instead of being dropped.
+- It doesn't estimate age, points or score. Tested on small night photos, a rack is about 77 dots wide, too few to count points or measure tines honestly. Tap Age, Points or Score on a season to add yours.
 - **Settings → Photos worth getting in full resolution** lists the small photos whose HD originals would help most. Request them in REVEAL, then import the files. Each joins its small copy.
 
 ## Adding photos
@@ -76,7 +83,7 @@ Keyboard, in Identify: `1`–`4` choose a buck, then `Y` yes, `P` probably, `N` 
 
 ## What the words mean
 
-- **Confirmed**: you said so. **Probable**: likely, not confirmed.
+- **Confirmed**: you said so. **Probable**: you said likely, or it came with your earlier catalogue. **AI-identified**: the app filed it and nobody has checked.
 - **Season**: starts in July by default, so January 2025 is in 2024–25. Change it in Settings.
 - **Age**: yours to estimate. If you mark a season as the one to count from, other seasons follow it, but only where you have confirmed him in both.
 - **At least 8**: 8 points are visible. **About** marks an estimate.

@@ -3,11 +3,16 @@ import { el, btn, sheet, seg, pl, phone } from './ui.js';
 import { nm, live, mine, cover, change } from './data.js';
 import { photo } from './photo.js';
 
-export function nameSheet(title, value, ok, note) {
+export function nameSheet(title, value, ok, note, pic) {
   const i = el('input', { class: 'namein', value: value || '', placeholder: 'Tall Ten, Splitbrow…', autocomplete: 'off', maxlength: 60, 'aria-label': 'Name' });
   const go = () => { const v = i.value.trim(); if (!v) return i.focus(); s.close(); ok(v); };
   i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  const s = sheet(el('h2', {}, title), note && el('p', { class: 'soft' }, note), i, el('div', { class: 'bar' }, btn('Save', go, 'go'), btn('Cancel', () => s.close(), 'plain'))); i.focus(); i.select();
+  const s = sheet(el('h2', {}, title), pic, note && el('p', { class: 'soft' }, note), i, el('div', { class: 'bar' }, btn('Save', go, 'go'), btn('Cancel', () => s.close(), 'plain'))); i.focus(); i.select();
+}
+/** The first name for a buck the app found. The photo beside the name is him by definition, so that one is confirmed and no other. */
+export function nameFound(b, after) {
+  const a = cover(b), rest = mine(b).length - 1;
+  nameSheet('Name this buck', '', async (name) => { const r = await change(`He’s ${name} now`, `bucks/${b}/name`, { name, key: a.id }); if (r) after?.(); }, `This photo is confirmed as him.${rest ? ` The other ${rest === 1 ? 'one stays' : `${rest} stay`} AI-identified until you check ${rest === 1 ? 'it' : 'them'}.` : ''}`, el('div', { class: 'namepic' }, photo(a, { mode: 'deer' })));
 }
 export const face = (b, on) => el('button', { type: 'button', class: 'pickface', onclick: on }, cover(b) ? photo(cover(b), { cap: nm(b) }) : el('span', { class: 'ph none', style: 'aspect-ratio:4/3' }, el('span', { class: 'cap' }, nm(b))));
 

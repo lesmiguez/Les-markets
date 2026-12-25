@@ -11,7 +11,7 @@ const HOWP = { counted: 'full count', estimated: 'your estimate', visible_minimu
 /** How sure a season is. Confirmed only if a person confirmed photos from that season. */
 export function status(b, y) {
   const l = inSeason(b, y), yes = l.filter((a) => a.sure).length, away = K.bucks[b]?.away[y] || [];
-  return { l, yes, away, maybe: l.length ? !yes : false, text: !l.length ? (away.length ? 'Seen, no photos here' : '') : !yes ? 'Probably him' : yes === l.length ? 'Confirmed' : `${yes} of ${l.length} confirmed` };
+  return { l, yes, away, maybe: l.length ? !yes : false, text: !l.length ? (away.length ? 'Seen, no photos here' : '') : !yes ? (l.every((a) => a.ai) ? 'AI-identified' : 'Probably him') : yes === l.length ? 'Confirmed' : `${yes} of ${l.length} confirmed` };
 }
 /** What changed since the season before that has details. Worked out only from what a person entered, never from the photos. */
 export function growth(b, y) {
@@ -50,7 +50,7 @@ export function timeline(b, { edit, all, open, trio }) {
   };
   const body = el('div', { class: 'grow' + (known.length === 1 ? ' single' : ''), style: `--cols:${ys.map((y) => known.includes(y) ? 'minmax(236px,1fr)' : 'minmax(118px,.42fr)').join(' ')};--chart:${tallest + 62}px;--rows:${tallest ? 8 : 7}` }, ys.map(column));
   const strip = m && ys.length > 1 ? el('div', { class: 'ystrip' }, ys.map((y) => { const [a] = known.includes(y) ? pic(b, y) : [null]; return el('button', { type: 'button', class: !known.includes(y) ? 'gapyr' : status(b, y).maybe ? 'maybe' : '', 'aria-label': `Go to ${y}`, onclick: () => secs[y].scrollIntoView({ behavior: 'smooth' }) }, a ? photo(a, { ratio: '3/4', mode: G.frame }) : el('span', { class: 'hole' }), el('span', {}, y)); })) : null;
-  const some = (f) => known.some(f), key = [[tallest && some((y) => score(y)?.score_type === 'measured'), 'yes', 'Measured'], [tallest && some((y) => score(y) && score(y).score_type !== 'measured'), 'maybe', 'Your estimate'], [some((y) => status(b, y).maybe), 'doubt', 'Probably him, not confirmed'], [ys.length > known.length, 'empty', 'No photos of him that season']].filter((k) => k[0]);
+  const some = (f) => known.some(f), key = [[tallest && some((y) => score(y)?.score_type === 'measured'), 'yes', 'Measured'], [tallest && some((y) => score(y) && score(y).score_type !== 'measured'), 'maybe', 'Your estimate'], [some((y) => status(b, y).maybe), 'doubt', 'Not confirmed by you'], [ys.length > known.length, 'empty', 'No photos of him that season']].filter((k) => k[0]);
   return [strip, body, key.length ? el('div', { class: 'key gap' }, key.map(([, c, t]) => el('span', {}, el('i', { class: c }), t))) : null];
 }
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from . import __version__, backup, catalog, core, identity, imaging, importer, likeness, scan, seed
+from . import __version__, backup, catalog, core, identity, imaging, importer, likeness, organise, scan, seed
 from .db import Store, UserError, get, insert, now, one, rows, season_label, season_of, setting, undo
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -103,6 +103,8 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
                 step = con.execute(last).fetchone()[0]
         except sqlite3.IntegrityError:
             raise UserError("That value isn't valid here. Nothing was saved.") from None
+        if step > before and auto_scan:
+            scanner.settle()  # an answer can make other visits certain, or doubtful
         return jsonify(ok=True, id=result if isinstance(result, int) else None, undo=step if step > before else None)
 
     def number(name):
@@ -205,7 +207,7 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
 
     @app.post("/api/bucks/<int:pk>/name")
     def rename_buck(pk):
-        return change(catalog.rename, pk, body().get("name"))
+        return change(catalog.rename, pk, body().get("name"), body().get("key"))
 
     @app.get("/api/bucks")
     def bucks():
@@ -416,7 +418,43 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
 
     @app.post("/api/history/<int:pk>/undo")
     def undo_entry(pk):
-        return change(undo, pk)
+        def back(con):
+            entry = get(con, "audit_log", pk, "history entry")
+            if entry["action"] == "ai":
+                return organise.take_back(con, pk)
+            con.execute("SAVEPOINT earlier")
+            try:
+                undo(con, pk)
+            except UserError:
+                con.execute("ROLLBACK TO earlier")
+                if not organise.step_back(con, entry):  # nothing the app filed was in the way
+                    raise
+                undo(con, pk)
+        return change(back)
+
+    # ---------- filing by itself ----------
+
+    @app.get("/api/filing")
+    def filing():
+        with store.connect() as con:
+            return jsonify({**organise.summary(con), "problem": scanner.problem, "testing": scanner.testing})
+
+    @app.post("/api/filing/<action>")
+    def filing_action(action):
+        if action == "take-back":
+            return change(organise.take_back)
+        if action in ("on", "off"):
+            def switch(con):
+                con.execute("UPDATE settings SET value=? WHERE key='auto_file'", ("1" if action == "on" else "0",))
+                if action == "on":
+                    organise.release(con)
+            r = change(switch)
+            scanner.settle(0)
+            return r
+        if action == "test":
+            scanner.test()
+            return jsonify(ok=True)
+        return missing(None)
 
     @app.post("/api/cameras")
     def new_camera():

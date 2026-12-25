@@ -154,10 +154,17 @@ MIGRATIONS = [
     CREATE TABLE apart (
         id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL REFERENCES tracks(id), other_id INTEGER NOT NULL REFERENCES tracks(id), at TEXT NOT NULL, UNIQUE (track_id, other_id));
     """,
+    # Filing by itself: a wider look at the antlers, their traced lines, and visits a person took back from the app.
+    """
+    ALTER TABLE animals ADD COLUMN wide BLOB;
+    ALTER TABLE animals ADD COLUMN lines BLOB;
+    CREATE TABLE held (id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL UNIQUE REFERENCES tracks(id), at TEXT NOT NULL);
+    """,
 ]
 
 DEFAULTS = {"season_start_month": "7", "encounter_gap_minutes": "15", "next_buck_number": "1", "next_encounter_number": "1",
-            "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0", "next_track": "1", "last_upgrade": ""}
+            "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0", "next_track": "1", "last_upgrade": "",
+            "auto_file": "1", "next_new_buck": "1", "accuracy": ""}
 
 
 class UserError(Exception):
@@ -241,7 +248,7 @@ def transaction(con):
 
 
 KEPT = ("cameras", "captures", "assets", "bucks", "buck_seasons", "encounters", "encounter_captures", "encounter_bucks", "detections", "match_proposals", "version_links",
-        "tracks", "animals", "verdicts", "apart", "downloads", "audit_log")
+        "tracks", "animals", "verdicts", "apart", "held", "downloads", "audit_log")
 
 
 def fingerprint(con, columns=None):

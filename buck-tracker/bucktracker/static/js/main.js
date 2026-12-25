@@ -37,8 +37,9 @@ async function start() { try { await load(); draw(); poke(); } catch (e) { faile
 onChange(() => { if (!viewerOpen()) draw(true); });
 // New photos arrived or sorting moved on. Never redraw under someone's hands; catch up when they finish.
 const calm = () => !sheetOpen() && !viewerOpen() && !working() && !document.querySelector('.tile.pick,.zoomable:not([data-zoom="1.00"])[data-zoom]') && !['settings', 'compare', 'merge', 'grow'].includes(shown?.split('/')[0]) && !document.activeElement?.matches('input,select,textarea');
-onNews(async () => { if (calm()) { await load(); draw(true); late = false; } else late = true; });
-setInterval(async () => { if (late && calm()) { late = false; await load(); draw(true); } }, 3000);
+const catchUp = async () => { late = true; if (!calm()) return; await load(); if (calm()) { late = false; draw(true); } }; // someone may have started choosing while it loaded
+onNews(catchUp);
+setInterval(() => late && catchUp().catch(() => {}), 3000);
 
 addEventListener('hashchange', async () => { $('.sheet')?.close(); shutViewer(); if (late) { late = false; await load().catch(() => {}); } draw(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheetOpen() && !viewerOpen()) $('[aria-label^="Back"],[aria-label="Close"]', over)?.click(); });

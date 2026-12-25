@@ -4,7 +4,7 @@ The screens work with one unit: a deer in a photo. Its key is a number for a dee
 tag made by hand where it found none, and "p34" for a photo with no deer marked at all.
 Each change is one step in the history, so it can always be undone.
 """
-from . import identity, vision
+from . import identity, organise, vision
 from .core import (ACTIVE, HAS_FILE, active_buck, buck_label, carried_ages, close_proposals, deer_tags, encounter_for, marks, month, set_link, verdict)
 from .db import Op, UserError, get, next_number, now, one, rows, season_of
 from .db import track_id as next_track
@@ -68,8 +68,8 @@ def read(con, weights=None, angles=None):
 
     def add(key, cap, box, head, quality, view, by_hand, track, d):
         who = d["buck_id"] if d else None
-        sure = int(bool(d) and d["state"] == "confirmed")
-        deer.append([key, cap, box, head, quality, view, by_hand, track or 0, who or 0, sure, 0 if sure or not who else asked.get((who, cap), 0)])
+        sure = 0 if not d else 1 if d["state"] == "confirmed" else 2 if d["source"].startswith("ai") else 0  # 2: filed by the app, nobody has said so
+        deer.append([key, cap, box, head, quality, view, by_hand, track or 0, who or 0, sure, 0 if sure == 1 or not who else asked.get((who, cap), 0)])
     for a in found:
         if a["capture_id"] not in photos:
             continue
@@ -100,7 +100,7 @@ def read(con, weights=None, angles=None):
             proven.setdefault(s["buck_id"], set()).add(season)
         if s["cap"] not in photos and (s["buck_id"], s["ts"][:10]) not in here:  # known from the records, but the photo itself isn't on this computer
             away.setdefault(s["buck_id"], {}).setdefault(season, set()).add(s["ts"][:10])
-    bucks = [{"id": b["id"], "name": b["nickname"] or b["code"], "traits": b["traits"], "notes": b["notes"], "hero": b["hero_capture_id"], "status": b["status"],
+    bucks = [{"id": b["id"], "name": b["nickname"] or b["code"], "traits": b["traits"], "notes": b["notes"], "hero": b["hero_capture_id"], "status": b["status"], "new": int(organise.unnamed(b)),
               "ages": carried_ages(records.get(b["id"], {}), sorted(proven.get(b["id"], ()))), "away": {s: sorted(d) for s, d in away.get(b["id"], {}).items()}}
              for b in rows(con, "SELECT * FROM bucks WHERE status<>'merged' ORDER BY id")]
     return {"start": m, "photos": photos, "deer": deer, "tracks": tracks, "later": later, "bucks": bucks, "records": [r for by in records.values() for r in by.values()],
@@ -369,6 +369,10 @@ def rule_out(con, keys, buck_id):
     with Op(con, "rejected", f"Ruled out {who} for {photos_n(its)}", buck_id) as op:
         untag(con, op, its, buck_id)
         tracks = deer_groups(con, op, its)
+        if not one(con, "SELECT id FROM detections WHERE buck_id=? AND source NOT LIKE 'ai%'", buck_id):  # a profile only the app has filled: he is not the deer in those visits
+            for o in rows(con, """SELECT DISTINCT an.track_id FROM detections d JOIN animals an ON an.capture_id=d.capture_id AND ABS(an.x-d.x)<0.02 AND ABS(an.y-d.y)<0.02
+                                  WHERE d.buck_id=? AND an.track_id IS NOT NULL""", buck_id):
+                part(con, op, tracks, [o["track_id"]])
         for t in tracks:
             verdict(con, op, t, buck_id, 0)
             if get(con, "tracks", t)["buck_id"] == buck_id:
@@ -385,9 +389,13 @@ def apart(con, keys, others):
         for t in {*one_, *two}:
             if not get(con, "tracks", t)["fixed"]:
                 op.update("tracks", t, fixed=1)
-        for a, b in {(min(a, b), max(a, b)) for a in one_ for b in two if a != b}:
-            if not one(con, "SELECT id FROM apart WHERE track_id=? AND other_id=?", a, b):
-                op.insert("apart", track_id=a, other_id=b, at=now())
+        part(con, op, one_, two)
+
+
+def part(con, op, one_, two):
+    for a, b in {(min(a, b), max(a, b)) for a in one_ for b in two if a != b}:
+        if not one(con, "SELECT id FROM apart WHERE track_id=? AND other_id=?", a, b):
+            op.insert("apart", track_id=a, other_id=b, at=now())
 
 
 def set_aside(con, keys, how):
@@ -444,8 +452,18 @@ def set_view(con, key, view):
         op.update("animals", i["id"], view=view)
 
 
-def rename(con, buck_id, name):
+def rename(con, buck_id, name, key=None):
+    """`key` is the photo a person was looking at when they first named a buck the app had found: from then on that photo is him by definition."""
     b = active_buck(con, buck_id)
     name = new_name(con, name, buck_id)
+    if organise.unnamed(b) and key is not None:
+        its = load(con, [key])
+        d = tag_of(con, its)[0]
+        if not d or d["buck_id"] != buck_id:
+            raise UserError("That photo is no longer in this group. Go back and try again.")
+        with Op(con, "assign", f"Named {b['nickname']} {name}", buck_id) as op:
+            op.update("bucks", buck_id, nickname=name, hero_capture_id=b["hero_capture_id"] or its[0]["capture_id"])
+            tag(con, op, its, buck_id, "confirmed", name)
+        return
     with Op(con, "edit", f"Renamed {buck_label(b)} to {name}", buck_id) as op:
         op.update("bucks", buck_id, nickname=name)

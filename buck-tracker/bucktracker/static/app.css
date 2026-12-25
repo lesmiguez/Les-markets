@@ -172,3 +172,5 @@ i.yes{background:var(--go)}i.maybe{background:#ff7a2f38;border:2px dashed var(--
 .gtext{display:grid;gap:1px;padding:10px 4px 0}.gtext b{font-size:19px}.gap2{margin-bottom:22px}.panel{background:var(--up);border-radius:var(--r);padding:16px 20px;margin-bottom:24px}
 .nearby{margin-top:40px}.nearby h2{margin-bottom:4px}
 @media(max-width:760px){.ghead h3{white-space:nowrap}.ghead:has(.sp) .btn:first-of-type:nth-last-child(n+4){display:none}.ghead .btn.tight:not(.plain){padding:0 14px}}
+.gapdown{margin-bottom:14px}.panel.filed{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}.namepic{margin:4px 0 12px}.namepic .ph{max-height:46vh}
+@media(max-width:760px){.foot>.soft{flex:1 1 100%;order:-1;text-align:center;font-size:15px}}

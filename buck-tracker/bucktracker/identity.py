@@ -7,14 +7,14 @@ import logging
 import threading
 
 from . import vision
+from .likeness import LARGE
 from .core import ACTIVE, active_buck, assign_track, buck_label, deer_tags, human_gap, marks, month, photos, set_link, tidy_link, track_animals, verdict
 from .db import Op, UserError, get, minutes_between, now, rows, season_label, season_of
 from .db import track_id as next_track
 
 np = vision.np
 # Weight of: antler and head match, rack-size difference, different season, constant. Starting point before any decisions, fitted on labelled visits.
-START = (1.55, -0.47, -0.6, -1.2)
-LARGE = 1.0  # beyond this either way, rack size is called large or small
+START = (1.28, -0.51, -0.6, -1.6)
 ENOUGH, PROVEN = 12, 0.9  # visits needed, and share that must be right, before anything is recommended
 RECENT = 120  # the newest confirmed visits are plenty to weigh the evidence with; comparing still uses all of them
 PAUSE = 8  # seconds without a new answer before the evidence is weighed again in the background
@@ -267,7 +267,8 @@ def track_list(con, where, *args, limit=60, offset=0):
     return out
 
 
-SHOWN = """t.best_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM encounters d WHERE d.id=t.encounter_id AND d.status='dismissed')"""
+SHOWN = """t.best_id IS NOT NULL AND NOT (t.status='open' AND EXISTS (SELECT 1 FROM animals k JOIN detections f ON f.capture_id=k.capture_id AND f.source LIKE 'ai%'
+             AND ABS(f.x-k.x)<0.02 AND ABS(f.y-k.y)<0.02 WHERE k.track_id=t.id)) AND NOT EXISTS (SELECT 1 FROM encounters d WHERE d.id=t.encounter_id AND d.status='dismissed')"""
 
 
 def counts(con):
