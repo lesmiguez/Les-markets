@@ -3,7 +3,7 @@ import { $, el, fill, api, btn, toast, oops, pl } from './ui.js';
 
 export let now = null;
 let timer = null, stamp = null, busy = false, changed = () => {}; const boxes = new Set(), uploads = [];
-const WORKING = ['starting', 'running', 'waiting', 'pausing'];
+const WORKING = ['starting', 'running', 'waiting', 'pausing', 'looking closer', 'filing'], COMPARING = ['looking closer', 'filing'];
 export const onNews = (f) => { changed = f; };
 export const poke = () => poll();
 async function poll() {
@@ -24,12 +24,13 @@ function line() {
   const u = uploads.find((x) => !x.error), jobs = now?.imports.filter((i) => i.status !== 'failed') || [], j = jobs.find((i) => i.status === 'running') || jobs[0], s = now?.scan;
   if (u) return [`Copying ${Math.floor(100 * u.sent / (u.size || 1))}%`, u.sent / (u.size || 1)];
   if (j) return [`Adding ${j.processed.toLocaleString()} of ${j.total.toLocaleString()}`, j.processed / (j.total || 1)];
+  if (s && COMPARING.includes(s.state) && !s.left) return ['Comparing antlers', s.state === 'filing' ? 1 : s.compared ?? undefined];
   if (s && WORKING.includes(s.state) && s.left) return [`Looking for bucks: ${s.left.toLocaleString()} left`, s.sorted / (s.sorted + s.left)];
   return null;
 }
 function draw() {
   const l = line(), w = $('#work');
-  if (w) { w.hidden = !l; if (l) fill(w, el('span', {}, l[0]), el('progress', { max: 1, value: l[1], 'aria-label': l[0] })); }
+  if (w) { w.hidden = !l; if (l) fill(w, el('span', {}, l[0]), el('progress', { max: 1, ...(l[1] === undefined ? {} : { value: l[1] }), 'aria-label': l[0] })); }
   for (const b of boxes) { if (b.was && !b.el.isConnected) { boxes.delete(b); continue; } b.was = b.el.isConnected; paint(b.el); }
 }
 export function progressBox() { const e = el('div', { class: 'jobs' }), b = { el: e, was: false }; boxes.add(b); paint(e); poke(); return e; }
@@ -41,6 +42,7 @@ function paint(e) {
   const s = now?.scan, scan = (a, t) => btn(t, async () => { try { await api('scan/' + a, { method: 'POST' }); } catch (x) { oops(x); } poke(); }, 'tight');
   fill(e, uploads.map((u) => job(u.label, u.error || (u.sent ? `Copying, ${Math.floor(100 * u.sent / (u.size || 1))}%. ${u.note || 'Keep this window open until copying finishes.'}` : u.note || 'Waiting to be copied'), u.size, u.sent, !!u.error, u.error && btn('Try again', () => { u.error = ''; carry(); }, 'tight'), btn('Remove', () => { u.gone = true; uploads.splice(uploads.indexOf(u), 1); draw(); }, 'tight'))),
     (now?.imports || []).map((i) => i.status === 'failed' ? job(i.source_name, i.message, i.total, i.processed, true, act(i, 'retry', 'Continue'), act(i, 'remove', 'Remove')) : i.status === 'running' ? job(i.source_name, `${i.processed.toLocaleString()} of ${pl(i.total, 'file')}: ${summary(i)}`, i.total, i.processed, false, act(i, 'remove', 'Stop')) : job(i.source_name, 'Waiting its turn', 0, 0, false, act(i, 'remove', 'Remove'))),
+    s && COMPARING.includes(s.state) && !s.left ? job('Comparing antlers', 'All photos are sorted. Matching bucks across visits and filing the ones it is confident about. You can close the app at any time; it carries on where it stopped.', s.compared == null ? 0 : 1, s.compared) : null,
     s?.problem ? job('Automatic sorting is off', s.problem, 0, 0, true) : s && (s.left || s.state === 'failed') ? job(s.state === 'paused' ? 'Sorting is paused' : s.state === 'failed' ? 'Sorting stopped' : 'Looking for bucks', s.message || `${s.sorted.toLocaleString()} of ${pl(s.sorted + s.left, 'photo')}${s.seconds_left != null && s.state === 'running' ? `, ${left(s.seconds_left)}` : ''}. You can close the app at any time; it carries on where it stopped.`, s.sorted + s.left, s.sorted, s.state === 'failed', WORKING.includes(s.state) ? scan('pause', 'Pause') : scan('resume', s.state === 'failed' ? 'Try again' : 'Resume')) : null);
 }
 

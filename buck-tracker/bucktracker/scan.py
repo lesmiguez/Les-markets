@@ -105,9 +105,10 @@ class Scanner:
             trays = {r["tray"]: r["n"] for r in rows(con, "SELECT tray, COUNT(*) n FROM scans GROUP BY 1")}
             live = bool(self.thread and self.thread.is_alive())
             left = self.left if live and self.state == "running" else 0 if self.problem else self.pending(con)
+        busy = self.weights.like.busy if live and self.state == "looking closer" else None
         pace = sum(self.recent) / len(self.recent) if self.recent else None
         return {"problem": self.problem, "state": self.state if live else "paused" if paused and left else "failed" if self.message else "idle", "message": self.message,
-                "sorted": sum(trays.values()), "left": left, "trays": trays, "seconds_left": round(pace * left) if live and pace and len(self.recent) >= 5 else None,
+                "sorted": sum(trays.values()), "left": left, "compared": round(busy[0] / max(1, busy[1]), 3) if busy else None, "trays": trays, "seconds_left": round(pace * left) if live and pace and len(self.recent) >= 5 else None,
                 "pace": round(pace, 2) if pace else None}
 
     def run(self):
