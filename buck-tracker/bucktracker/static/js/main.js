@@ -9,7 +9,7 @@ import { library, addSheet, leavePhotos } from './photos.js';
 import { grow } from './growth.js';
 import { activity, visit, hideTip } from './activity.js';
 import { settings } from './settings.js';
-import { shutViewer, viewerOpen } from './photo.js';
+import { shutViewer, viewerOpen, sweep } from './photo.js';
 import { onNews, poke, send } from './live.js';
 
 const main = $('#main'), over = $('#over'), TABS = [['', 'My Bucks', 'bucks', ['', 'buck', 'grow', 'compare', 'fix', 'split', 'merge', 'check', 'confirm', 'unlikely']], ['identify', 'Identify', 'id', ['identify', 'group', 'aside']], ['activity', 'Activity', 'cal', ['activity', 'visit']], ['photos', 'Photos', 'photos', ['photos']]];
@@ -17,7 +17,7 @@ let shown = null, late = false;
 export const go = (hash) => { if (location.hash === hash || (hash === '#/' && !location.hash)) draw(); else location.hash = hash; };
 export function draw(keep) {
   const path = location.hash.replace(/^#\/?/, ''), [name = '', x, y] = path.split('/'), same = path === shown, top = scrollY, films = [...over.querySelectorAll('.film')].map((f) => f.scrollLeft), life = $('.grow')?.scrollLeft;
-  if (!same) { if (name !== 'identify') leave(); if (name !== 'group') leaveGroup(); if (!['compare', 'merge'].includes(name)) forget(); leavePhotos(); }
+  if (!same) { sweep(true); if (name !== 'identify') leave(); if (name !== 'group') leaveGroup(); if (!['compare', 'merge'].includes(name)) forget(); leavePhotos(); }
   shown = path; over.replaceChildren(); document.body.classList.toggle('busy', ['compare', 'merge', 'grow'].includes(name));
   $('#nav').replaceChildren(...TABS.map(([k, t, i, in_]) => el('a', { href: '#/' + k, 'aria-current': in_.includes(name) ? 'page' : null }, el('span', { icon: i, class: 'ni' }), t)));
   const root = el('div', { class: 'page' }), page = { '': () => home(root), buck: () => buck(root, x), grow: () => grow(over, x, y, { go, draw: () => draw(true) }), fix: () => fix(root, x, y), split: () => fix(root, x, null, true), check: () => check(root, x), confirm: () => check(root, null, true), compare: () => compare(over, x, y), merge: () => compare(over, x, y, true), identify: () => x ? identify(over, root, x) : overview(root), group: () => group(root, x), aside: () => asideList(root), unlikely: () => unlikelyList(root), activity: () => activity(root, x), visit: () => visit(root, x), photos: () => library(root), settings: () => settings(root) }[name];
@@ -26,7 +26,7 @@ export function draw(keep) {
   if (slow && same) return void ready.then(() => { if (shown === path) { main.replaceChildren(root); scrollTo(0, top); } }, () => {}); // keep the page in place until the new one is ready
   if (shown !== path) return; // the page sent the person somewhere else
   if (!same) for (const e of [root, ...over.children]) e.classList.add('enter'); // only on arriving somewhere, never on a refresh
-  main.replaceChildren(root);
+  main.replaceChildren(root); sweep();
   if (same || keep) { [...over.querySelectorAll('.film')].forEach((f, i) => { f.scrollLeft = films[i] || 0; }); if (life && $('.grow')) $('.grow').scrollLeft = life; }
   scrollTo(0, keep || same ? top : 0);
   document.title = `${($('h1', over) || $('h1', root))?.textContent || 'Buck Tracker'} · Buck Tracker`;
@@ -44,11 +44,18 @@ addEventListener('pointerdown', () => { held = true; }, true);
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { held = false; }), true); // after the click has landed
 addEventListener('blur', () => { held = false; });
 const free = () => !held && calm();
-const catchUp = async () => { late = true; if (!free() || Date.now() - last < 8000) return; await load(); if (free()) { late = false; last = Date.now(); draw(true); } }; // someone may have started choosing while it loaded
+// One at a time: on a busy computer the whole catalogue can take longer to arrive than the wait between two tries.
+let loading = false;
+const catchUp = async () => {
+  late = true; if (loading || !free() || Date.now() - last < 8000) return;
+  loading = true; try { await load(); } finally { loading = false; }
+  if (free()) { late = false; last = Date.now(); draw(true); } // someone may have started choosing while it loaded
+};
 onNews(catchUp);
 setInterval(() => late && catchUp().catch(() => {}), 3000);
 
-addEventListener('hashchange', async () => { $('.sheet')?.close(); shutViewer(); if (late) { late = false; await load().catch(() => {}); } draw(); });
+// Go there at once with what is already known. News that came in meanwhile follows by itself; waiting for it made presses look ignored.
+addEventListener('hashchange', () => { $('.sheet')?.close(); shutViewer(); draw(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheetOpen() && !viewerOpen()) $('[aria-label^="Back"],[aria-label="Close"]', over)?.click(); });
 // Identify by keyboard: 1-4 choose a buck, then Y, P or N. B new buck, U not sure, X not a buck, S skip.
 addEventListener('keydown', (e) => {

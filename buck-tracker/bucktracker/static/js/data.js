@@ -5,8 +5,10 @@ export const VIEW = { f: 'Front', s: 'Side', b: 'Rear', x: 'Head down' };
 export let K = { photos: {}, bucks: {}, tracks: {}, cams: [], records: {} }, all = [], deer = {};
 let byBuck = new Map(), version = 0, cache = {};
 
+let asked = 0, have = 0;
 export async function load() {
-  const k = await api('catalog'), bucks = {}, records = {}, seen = new Set();
+  const n = ++asked, k = await api('catalog'), bucks = {}, records = {}, seen = new Set();
+  if (n < have) return; have = n; // a newer copy is already here
   for (const b of k.bucks) bucks[b.id] = b;
   for (const r of k.records) records[`${r.buck_id}-${r.season}`] = r;
   all = k.deer.map(([id, p, b, h, q, v, hand, t, who, sure, ask]) => { seen.add(p); return { id, p, b, h, q, v, hand, t, who, sure: sure === 1, ai: sure === 2, ask, found: typeof id === 'number' }; });

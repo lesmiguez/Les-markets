@@ -1,7 +1,7 @@
 // One buck through the years: the same view of him every season, with what is known and what changed.
 import { el, btn, ico, seg, pl, phone, day, chip } from './ui.js';
 import { K, VIEW, nm, mine, seasons, inSeason, shot, clearest, facts, range, sl, when } from './data.js';
-import { photo } from './photo.js';
+import { photo, stage } from './photo.js';
 import { pair } from './compare.js';
 
 export const G = { side: 'f', frame: 'rack' };
@@ -60,7 +60,7 @@ export function grow(over, id, year, { go, draw }) {
   const b = +id, y = +year, ys = seasons(b).filter((x) => inSeason(b, x).length), at = ys.indexOf(y); if (at < 0) return go('#/buck/' + b);
   document.body.classList.add('busy');
   const was = ys[at - 1], two = was == null ? [y] : [was, y], g = growth(b, y), shown = two.map((x) => pic(b, x)), cap = (x, i) => `${x}. ${shown[i][1]}, ${when(shown[i][0])}`, step = (d) => btn(d < 0 ? 'Earlier' : 'Later', () => go(`#/grow/${b}/${ys[at + d]}`), 'tight', { disabled: ys[at + d] == null });
-  const fs = two.length === 2 ? pair(shown[0][0], shown[1][0], two.map(cap), ['', ''], G.frame) : [photo(shown[0][0], { ratio: null, mode: G.frame, cls: 'fill', zoom: {}, cap: cap(y, 0) })];
+  const fs = two.length === 2 ? pair(shown[0][0], shown[1][0], two.map(cap), ['', ''], G.frame) : [stage('pair 0', shown[0][0], { mode: G.frame, cap: cap(y, 0) })];
   over.append(el('div', { class: 'full over growing' }, el('div', { class: 'ihead' }, el('h1', {}, two.length === 2 ? `${was} and ${y}` : `${y}`), el('span', { class: 'sp' }), phone() ? null : toggles(b, draw), step(-1), step(1), ico('x', 'Close', () => go('#/buck/' + b))), phone() ? el('div', { class: 'ihead' }, toggles(b, draw)) : null,
     el('div', { class: 'duo' + (two.length === 1 ? ' solo' : '') }, two.map((x, i) => el('div', { class: 'col' + status(b, x).cls }, el('div', { class: 'lab' }, String(x), status(b, x).kind ? chip(status(b, x).kind, status(b, x).text) : el('span', { class: 'tag' }, status(b, x).text)), fs[i]))),
     el('div', { class: 'sum' }, g ? [el('span', { class: 'soft' }, g.since), g.out.length ? g.out.map((t) => el('b', {}, t)) : el('span', {}, 'Nothing to compare yet. Add points or a score for both seasons.')] : el('span', {}, 'His first season with photos'), el('span', { class: 'sp' }), two.length === 2 ? el('a', { class: 'btn tight', href: '#/compare/' + b }, 'Choose other photos') : null)));
