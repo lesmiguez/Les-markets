@@ -71,6 +71,7 @@ Every change has an **Undo**, and **Settings → History** can take back older o
 - **Judged against the rest.** Each result is compared with how alike that deer looks to every other deer on your property. A visit is filed only if it agrees with the whole group, and no other named buck comes close.
 - **No drift.** Every run starts again from your answers alone, so one mistake can't grow into the next.
 - **Settings → How accurate is it on my bucks?** tests this on your own deer. It forgets each confirmed buck completely, sorts his visits again, and compares the result with your answers.
+- **Three photos, not one.** A visit counts as a buck visit when its three most antlered photos say so on average. One frame of a doe with her ears up used to be enough. The rest go to the unlikely deer list, where one tap brings a visit back. Does also made racks look more alike than they are, so fewer of them means more is filed. The measurements are in `benchmark/RECOGNITION.md`.
 - **Careful** is the default for finding bucks: a deer whose head is hidden goes to the unlikely deer list instead of being dropped.
 - It doesn't estimate age, points or score. Tested on small night photos, a rack is about 77 dots wide, too few to count points or measure tines honestly. Tap Age, Points or Score on a season to add yours.
 - **Settings → Photos worth getting in full resolution** lists the small photos whose HD originals would help most. Request them in REVEAL, then import the files. Each joins its small copy.

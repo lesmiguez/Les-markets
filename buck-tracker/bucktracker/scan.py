@@ -113,6 +113,8 @@ class Scanner:
 
     def run(self):
         try:
+            with self.store.write() as con:
+                screen(con, self.weights)
             engine, sorted_, halted = None if self.idle else vision.Engine(self.folder), False, False
             while engine and not self.stop:
                 began = time.perf_counter()
@@ -304,7 +306,7 @@ def make_tracks(con, weights, camera, animals, tags, gap):
         groups.setdefault(home(a), []).append(a)
     for enc, members in groups.items():
         found = follow(members, weights, tags)
-        likely = [t for t in found if any(a["buck"] >= weights.levels["likely"] or a["triage"] == "buck" or a["id"] in tags for a in t)]
+        likely = [t for t in found if plain(t, weights.levels["likely"]) or any(a["triage"] == "buck" or a["id"] in tags for a in t)]
         if likely:
             caps = {a["capture_id"]: a for t in likely for a in t if a["capture_id"] not in homes}
             if caps and not enc:
@@ -320,6 +322,36 @@ def make_tracks(con, weights, camera, animals, tags, gap):
             track = insert(con, "tracks", id=track_id(con), camera_id=camera, encounter_id=enc, start_ts=t[0]["ts"], end_ts=t[-1]["ts"], tier="buck" if t in likely else "possible",
                            best_id=max(t, key=lambda a: a["quality"])["id"])
             con.executemany("UPDATE animals SET track_id=? WHERE id=?", [(track, a["id"]) for a in t])
+
+
+def plain(animals, level):
+    """Whether one deer's photos show antlers: his three most buck-like photos, on average.
+
+    One frame of a doe with her ears up can look like a spike. On 237 hand-checked visits, asking for three set aside
+    another 21 does and raccoons and not one buck (benchmark/RECOGNITION.md).
+    """
+    best = sorted((a["buck"] for a in animals), reverse=True)[:3]
+    return sum(best) / len(best) >= level
+
+
+def screen(con, weights):
+    """Once: apply today's rule to visits sorted before it existed. Nothing a person or the app has named is touched,
+    and a visit set aside stays in the 'unlikely deer' list, one tap from coming back. Returns how many were set aside."""
+    mark = weights.version + "/plain"
+    if setting(con, "screened") == mark:
+        return 0
+    moved = 0
+    for t in rows(con, f"SELECT t.id FROM tracks t WHERE {LOOSE} AND t.tier='buck'"):
+        animals = rows(con, f"{ANIMAL} WHERE an.track_id=?", t["id"])
+        if not animals or plain(animals, weights.levels["likely"]) or any(a["triage"] == "buck" for a in animals):
+            continue
+        named = deer_tags(con, {a["capture_id"] for a in animals})
+        if any(a["id"] in named for a in animals):
+            continue
+        con.execute("UPDATE tracks SET tier='possible' WHERE id=?", (t["id"],))
+        moved += 1
+    con.execute("UPDATE settings SET value=? WHERE key='screened'", (mark,))
+    return moved
 
 
 def follow(animals, weights, tags):

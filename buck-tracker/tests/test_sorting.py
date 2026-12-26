@@ -252,3 +252,25 @@ def test_without_models_the_catalogue_still_works(tmp_path):
     shot(tmp_path / "in", 0, (1, BUCK))
     assert c.bring(tmp_path / "in")["imported"] == 1
     assert c.get("sightings")["tracks"] == [] and identity.ENOUGH >= 12
+
+
+def test_one_antlered_looking_photo_does_not_make_a_buck_visit(make, tmp_path):
+    from bucktracker import db, scan
+    assert scan.plain([{"buck": 2.0}], 0) and scan.plain([{"buck": 2.0}, {"buck": 1.0}, {"buck": -1.0}, {"buck": -9}], 0)
+    assert not scan.plain([{"buck": 2.0}, {"buck": -1.5}, {"buck": -1.5}], 0)  # a doe with her ears up, once
+    c = make()
+    for visit, who in enumerate((1, 2)):
+        for k in range(3):
+            shot(tmp_path / "in", 60 * visit + k, (who, BUCK))
+    c.bring(tmp_path / "in")
+    sort(c)
+    w = c.app.scanner.weights
+    with c.store.write() as con:
+        one, two = [t["id"] for t in db.rows(con, "SELECT id FROM tracks WHERE tier='buck' ORDER BY start_ts")]
+        for t in (one, two):  # sorted before the rule existed: two of three photos show no antlers
+            con.execute("UPDATE animals SET buck=-1.5 WHERE track_id=? AND id NOT IN (SELECT MIN(id) FROM animals WHERE track_id=?)", (t, t))
+        con.execute("UPDATE tracks SET fixed=1 WHERE id=?", (two,))  # a person has dealt with this one
+        con.execute("UPDATE settings SET value='' WHERE key='screened'")
+        assert scan.screen(con, w) == 1 and scan.screen(con, w) == 0
+        assert {t["id"]: t["tier"] for t in db.rows(con, "SELECT id, tier FROM tracks")} == {one: "possible", two: "buck"}
+    assert len(open_(c)) == 1  # the other is with the unlikely deer, not gone

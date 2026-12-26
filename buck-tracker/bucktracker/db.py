@@ -164,7 +164,7 @@ MIGRATIONS = [
 
 DEFAULTS = {"season_start_month": "7", "encounter_gap_minutes": "15", "next_buck_number": "1", "next_encounter_number": "1",
             "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0", "next_track": "1", "last_upgrade": "",
-            "auto_file": "1", "next_new_buck": "1", "accuracy": ""}
+            "auto_file": "1", "next_new_buck": "1", "accuracy": "", "screened": ""}
 
 
 class UserError(Exception):
