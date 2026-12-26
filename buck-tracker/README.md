@@ -89,6 +89,12 @@ The app matches bucks by itself, on this computer. For the matches it can't sett
 - **Across seasons it only suggests.** Antlers change every year, so a match between seasons is never filed by the app.
 - To turn it on from a new install, start Buck Tracker once with the internet connected so its small add-on is fetched.
 
+### Trying it safely first
+
+Double-click **Live Test (uses a copy)**. It copies your data to `BuckTrackerLiveTest` beside your data folder, asks for your API key (or uses the one saved in Settings), and runs the whole workflow on the copy with real questions to Anthropic: connection, the spending limit, saved answers, filing, your corrections, working without a connection, backup and take-back. It stops a little under $10 and cannot spend more. Your real data is only read. The result is saved as `live-test-report.txt` in the copy; it contains no names, places or photos. Delete the `BuckTrackerLiveTest` folder when you're done.
+
+After a correction the app checks the affected profile again, which asks a few new questions. In rehearsal two corrections cost about $1.50 together. The monthly limit covers this too.
+
 ## Adding photos
 
 Use **Add photos**, or drag any REVEAL ZIP, folder or photos onto the app. Photos you already have are skipped. Add as many ZIPs as you like at once. If the app or computer stops part way, it carries on from the same place next time. A new camera gets its own entry, which you can rename in Settings.

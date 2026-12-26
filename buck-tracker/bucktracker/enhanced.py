@@ -416,26 +416,54 @@ def connect(store):
     return anthropic.Anthropic(api_key=api_key(store), max_retries=2, timeout=180)
 
 
+FORM = {"audit": 'Answer with only a JSON object: {"rows": [one integer per row], "conflict": "at most 25 words, or empty", "p_one": 0 to 100}',
+        "verdict": 'Answer with only a JSON object: {"supporting": "at most 25 words", "conflicting": "at most 25 words", "verdict": "same" or "different" or "cannot_tell", "p_same": 0 to 100}'}
+
+
+def send(client, kind, picture):
+    """The request, in the fullest form the account accepts. A form that is turned down outright costs nothing, and the next plainer one is tried."""
+    import anthropic
+    shape = "audit" if kind == "audit" else "verdict"
+    content = lambda text: [{"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.standard_b64encode(picture).decode()}}, {"type": "text", "text": text}]}]
+    form = {"effort": "medium", "format": {"type": "json_schema", "schema": AUDIT if kind == "audit" else VERDICT}}
+    tries = [lambda: client.beta.messages.create(model=MODEL, max_tokens=8000, betas=["server-side-fallback-2026-07-01"], fallbacks="default", output_config=form, messages=content(TEXT[kind])),
+             lambda: client.messages.create(model=MODEL, max_tokens=8000, output_config=form, messages=content(TEXT[kind])),
+             lambda: client.messages.create(model=MODEL, max_tokens=8000, messages=content(TEXT[kind] + "\n" + FORM[shape]))]
+    for n, go in enumerate(tries[getattr(client, "plain", 0):], getattr(client, "plain", 0)):
+        try:
+            r = go()
+            client.plain = n  # remember what worked, so the rest of the run doesn't try the fuller forms again
+            return r
+        except anthropic.BadRequestError:
+            if n == len(tries) - 1:
+                raise
+
+
+def read(text, kind):
+    """The answer as a dictionary, or None when it isn't one in the agreed form."""
+    try:
+        d = json.loads(text[text.index("{"):text.rindex("}") + 1])
+        if kind == "audit":
+            return {"rows": [int(v) for v in d["rows"]], "conflict": str(d.get("conflict", "")), "p_one": int(d["p_one"])}
+        if d["verdict"] not in ("same", "different", "cannot_tell"):
+            return None
+        return {"verdict": d["verdict"], "p_same": int(d["p_same"]), "supporting": str(d.get("supporting", "")), "conflicting": str(d.get("conflicting", ""))}
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def call(client, kind, picture):
-    """One question. Returns (answer, model that answered, dollars)."""
-    r = client.beta.messages.create(
-        model=MODEL, max_tokens=8000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": AUDIT if kind == "audit" else VERDICT}},
-        messages=[{"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.standard_b64encode(picture).decode()}},
-                                               {"type": "text", "text": TEXT[kind]}]}])
+    """One question. Returns (answer, model that answered, dollars, tokens used)."""
+    r = send(client, kind, picture)
     price = PRICES.get(r.model, PRICES[MODEL])
     cost = (r.usage.input_tokens * price[0] + r.usage.output_tokens * price[1]) / 1e6
     text = next((b.text for b in reversed(r.content) if b.type == "text"), "")
-    try:
-        d = json.loads(text) if r.stop_reason == "end_turn" else None
-    except ValueError:
-        d = None
+    d = read(text, kind) if r.stop_reason == "end_turn" else None
     if d is None:  # declined, cut short or not in the agreed form: counted as "cannot tell", so it is neither filed nor asked again
         return {"verdict": "cannot_tell", "p_same": 50, "detail": "", "supporting": "", "conflicting": f"no answer ({r.stop_reason})"}, r.model, cost, r.usage
     if kind == "audit":
-        marks = [int(v) for v in d["rows"]]
-        return {"verdict": "same" if len({v for v in marks if v}) <= 1 else "different", "p_same": max(0, min(100, int(d["p_one"]))), "detail": json.dumps(marks), "supporting": "", "conflicting": str(d["conflict"])[:300]}, r.model, cost, r.usage
-    return {"verdict": d["verdict"], "p_same": max(0, min(100, int(d["p_same"]))), "detail": "", "supporting": str(d["supporting"])[:300], "conflicting": str(d["conflicting"])[:300]}, r.model, cost, r.usage
+        return {"verdict": "same" if len({v for v in d["rows"] if v}) <= 1 else "different", "p_same": max(0, min(100, d["p_one"])), "detail": json.dumps(d["rows"]), "supporting": "", "conflicting": d["conflict"][:300]}, r.model, cost, r.usage
+    return {"verdict": d["verdict"], "p_same": max(0, min(100, d["p_same"])), "detail": "", "supporting": d["supporting"][:300], "conflicting": d["conflicting"][:300]}, r.model, cost, r.usage
 
 
 def spent(con):
@@ -467,7 +495,7 @@ class Worker:
 
     def __init__(self, store, client=None):
         self.store, self.client, self.lock = store, client, threading.Lock()
-        self.state, self.message, self.left, self.done, self.asking = "idle", "", 0, 0, None
+        self.state, self.message, self.left, self.done, self.asking, self.form = "idle", "", 0, 0, None, None
 
     def run(self, weights, stop=lambda: False):
         """True when anything new was learned."""
@@ -502,6 +530,7 @@ class Worker:
                         picture = sheet(con, self.store.root, q["rows"], seen)
                     self.asking = q
                     answer, model, cost, usage = self.ask(client, q["kind"], picture)
+                    self.form = getattr(client, "plain", None)
                     with self.store.write() as con:
                         con.execute("INSERT OR REPLACE INTO comparisons (key, kind, left, right, model, verdict, p_same, detail, supporting, conflicting, input_tokens, output_tokens, cost_usd, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                     (q["key"], q["kind"], json.dumps(q["left"]), json.dumps(q["right"]), model, answer["verdict"], answer["p_same"], answer["detail"], answer["supporting"], answer["conflicting"],

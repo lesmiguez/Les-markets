@@ -25,7 +25,7 @@ class Stub:
 
     def __init__(self, c, wrong=lambda q, d: d, fail=None, stop="end_turn"):
         self.c, self.wrong, self.fail, self.stop, self.asked, self.sent = c, wrong, fail, stop, [], []
-        self.beta = SimpleNamespace(messages=self)
+        self.beta, self.messages = SimpleNamespace(messages=self), self
 
     def who(self, animal):
         with self.c.store.connect() as con:
@@ -196,3 +196,24 @@ def test_the_sheet_is_only_antler_close_ups(camp):
         q = next(iter(book.missing.values()))
         im = Image.open(io.BytesIO(enhanced.sheet(con, camp.store.root, q["rows"])))
     assert im.size == (6 * 210, 2 * 238) and not im.getexif()
+
+
+def test_an_account_that_turns_down_the_fuller_request_is_asked_more_plainly(camp):
+    """Turned down outright costs nothing. The plainer request is remembered for the rest of the run."""
+    r = SimpleNamespace(request=None, status_code=400, headers={})
+
+    class Fussy(Stub):
+        def create(self, **kw):
+            if "output_config" in kw:
+                self.sent.append(kw)
+                raise anthropic.BadRequestError("not available", response=r, body=None)
+            return super().create(**kw)
+    stub = Fussy(camp)
+    e = turn_on(camp, stub)
+    refused = [kw for kw in stub.sent if "output_config" in kw]
+    assert len(refused) == 2 and e["waiting"] == 0 and e["answers"] == len(stub.asked) > 0 and not e["message"]
+    assert "JSON" in stub.sent[-1]["messages"][0]["content"][1]["text"]
+    f = filed(camp)
+    assert f[0] == f[1] == f[2] and f[3] == f[4] and f[0] != f[3] and f[0] != {(0, 0)}
+    assert enhanced.read('Here you go: {"verdict": "same", "p_same": 80, "supporting": "x", "conflicting": ""} ', "pair")["p_same"] == 80
+    assert enhanced.read("no idea", "pair") is None and enhanced.read('{"verdict": "maybe", "p_same": 1}', "pair") is None
