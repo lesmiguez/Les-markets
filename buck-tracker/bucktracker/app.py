@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from . import __version__, backup, catalog, core, identity, imaging, importer, likeness, organise, scan, seed
+from . import enhanced, __version__, backup, catalog, core, identity, imaging, importer, likeness, organise, scan, seed
 from .db import Store, UserError, get, insert, now, one, rows, season_label, season_of, setting, undo
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -455,6 +455,41 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
             scanner.test()
             return jsonify(ok=True)
         return missing(None)
+
+    # ---------- enhanced recognition: off until the owner agrees, and never without a key and a limit ----------
+
+    @app.get("/api/enhanced")
+    def enhanced_status():
+        with store.connect() as con:
+            return jsonify(enhanced.status(con, store, scanner.weights, scanner.enhanced))
+
+    @app.post("/api/enhanced")
+    def enhanced_change():
+        d = body()
+        if "key" in d:
+            enhanced.save_key(store, d["key"])
+
+        def save(con):
+            if "limit" in d:
+                try:
+                    limit = float(d["limit"])
+                except (TypeError, ValueError):
+                    raise UserError("Give the monthly limit as a number of dollars.") from None
+                if not 0 <= limit <= 500:
+                    raise UserError("Choose a monthly limit between 0 and 500 dollars.")
+                con.execute("UPDATE settings SET value=? WHERE key='enhanced_limit'", (f"{limit:g}",))
+            if "on" in d:
+                if d["on"] and not d.get("agree"):
+                    raise UserError("Enhanced recognition sends antler close-ups to Anthropic. It stays off until you agree to that.")
+                if d["on"] and not enhanced.installed():
+                    raise UserError("The add-on for enhanced recognition isn't installed yet. Close Buck Tracker, connect to the internet, and start it again.")
+                if d["on"] and not enhanced.api_key(store):
+                    raise UserError("Add your Anthropic API key first.")
+                con.execute("UPDATE settings SET value=? WHERE key='enhanced'", ("1" if d["on"] else "0",))
+        r = change(save)
+        if auto_scan and ("on" in d or "limit" in d or d.get("key")):
+            scanner.settle(0)  # look again now: with the new answers, or without them
+        return r
 
     @app.post("/api/cameras")
     def new_camera():

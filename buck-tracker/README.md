@@ -1,6 +1,6 @@
 # Buck Tracker
 
-A private whitetail tracker that runs on your own computer. Photos, profiles and notes never leave it.
+A private whitetail tracker that runs on your own computer. Photos, profiles and notes never leave it, unless you switch on the optional enhanced recognition described below.
 
 ## Install (once)
 
@@ -76,6 +76,19 @@ Every change has an **Undo**, and **Settings → History** can take back older o
 - It doesn't estimate age, points or score. Tested on small night photos, a rack is about 77 dots wide, too few to count points or measure tines honestly. Tap Age, Points or Score on a season to add yours.
 - **Settings → Photos worth getting in full resolution** lists the small photos whose HD originals would help most. Request them in REVEAL, then import the files. Each joins its small copy.
 
+## Enhanced recognition (optional, off by default)
+
+The app matches bucks by itself, on this computer. For the matches it can't settle, **Settings → Enhanced recognition** can also ask Claude, an AI model from Anthropic, to compare the antlers. Nothing is sent until you add your own Anthropic API key, set a monthly limit and tick the box that says you agree.
+
+- **What is sent:** small black-and-white close-ups of antlers. No whole photos, file names, camera names, places, dates or times.
+- **What it costs:** Anthropic bills your own account, about 5 or 6 cents a comparison. Settings shows an estimate before you switch it on, what has been spent this month, and your limit ($10 unless you change it). At the limit it stops asking until the next month.
+- **Nothing is paid for twice.** Every answer is saved in your data and travels with your backups. The API key is kept in a separate file, `enhanced.key`, which is never put in a backup.
+- **Whole profiles are checked, not one look-alike at a time.** Visits that look the same are grouped, the group is audited together, each visit is checked against many photos of the buck, and a visit added later is audited again beside his best visits. Two profiles are joined only when a many-photo comparison and an audit of both together agree.
+- **Your answers always win.** Photos you confirmed are the reference photos, and a buck you ruled out is never offered again. What it files is marked **AI-identified**, never confirmed, and **Take it all back** undoes it.
+- **Without a key, a connection or budget** the app carries on with its own matching, and seasons already answered keep their results. Uncertain matches are left for you.
+- **Across seasons it only suggests.** Antlers change every year, so a match between seasons is never filed by the app.
+- To turn it on from a new install, start Buck Tracker once with the internet connected so its small add-on is fetched.
+
 ## Adding photos
 
 Use **Add photos**, or drag any REVEAL ZIP, folder or photos onto the app. Photos you already have are skipped. Add as many ZIPs as you like at once. If the app or computer stops part way, it carries on from the same place next time. A new camera gets its own entry, which you can rename in Settings.
@@ -106,8 +119,8 @@ Backups and the JSON export contain full file names, which include the camera's 
 
 Python, Flask, SQLite and plain JavaScript. There is no build step. The two bundled typefaces, Inter and Newsreader, are under the SIL Open Font License (`bucktracker/static/fonts`).
 
-    pip install -r requirements.txt pytest pytest-xdist
+    pip install -r requirements.txt -r requirements-enhanced.txt pytest pytest-xdist
     python -m bucktracker
     python -m pytest -n 4 tests
 
-`BUCK_TRACKER_DATA` changes the data folder and `BUCK_TRACKER_PORT` the port. Private starter data belongs in `seed/`, `source/` and `models/`, which git ignores. `models/` holds `detector.onnx` (MegaDetector 1000 spruce, AGPL-3.0), `describer.onnx` (DINOv2-small, Apache-2.0) and `recognition.npz` (classifiers trained on private photos). Without them the app works as a manual catalogue.
+`BUCK_TRACKER_DATA` changes the data folder and `BUCK_TRACKER_PORT` the port. Private starter data belongs in `seed/`, `source/` and `models/`, which git ignores. `models/` holds `detector.onnx` (MegaDetector 1000 spruce, AGPL-3.0), `describer.onnx` (DINOv2-small, Apache-2.0) and `recognition.npz` (classifiers trained on private photos). Without them the app works as a manual catalogue. Enhanced recognition is in `bucktracker/enhanced.py`; its tests use a stand-in for Anthropic and never go online.

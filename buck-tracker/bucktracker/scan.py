@@ -10,7 +10,7 @@ import time
 import traceback
 from collections import deque
 
-from . import imaging, likeness, organise, vision
+from . import enhanced, imaging, likeness, organise, vision
 from .core import HAS_FILE, deer_tags, make_encounter
 from .db import Op, insert, minutes_between, now, one, rows, setting, shift, track_id, transaction
 
@@ -33,6 +33,7 @@ class Scanner:
         if self.weights:
             self.weights.like = likeness.Likeness(store.root / "likeness.npz")
         self.stop, self.due, self.timer, self.testing = False, False, None, None
+        self.enhanced = enhanced.Worker(store)
 
     def start(self):
         """Begin or continue, if there is anything to do. Safe to call at any time."""
@@ -83,6 +84,19 @@ class Scanner:
                 self.testing = None
         threading.Thread(target=go, daemon=True).start()
 
+    def compare(self):
+        """Enhanced recognition, when it is on. Any trouble with it is shown in Settings and never stops the sorting."""
+        try:
+            with self.store.connect() as con:
+                if not enhanced.on(con):
+                    return False
+            self.state = "comparing"
+            return self.enhanced.run(self.weights, lambda: self.stop)
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            self.enhanced.message = f"Enhanced recognition stopped: {e}. The app's own matching is used meanwhile."
+            return False
+
     def working(self):
         return bool(self.thread and self.thread.is_alive())
 
@@ -107,7 +121,7 @@ class Scanner:
             left = self.left if live and self.state == "running" else 0 if self.problem else self.pending(con)
         busy = self.weights.like.busy if live and self.state == "looking closer" else None
         pace = sum(self.recent) / len(self.recent) if self.recent else None
-        return {"problem": self.problem, "state": self.state if live else "paused" if paused and left else "failed" if self.message else "idle", "message": self.message,
+        return {"problem": self.problem, "state": "paused" if paused and left and self.state not in ("running", "pausing") else self.state if live else "failed" if self.message else "idle", "message": self.message,
                 "sorted": sum(trays.values()), "left": left, "compared": round(busy[0] / max(1, busy[1]), 3) if busy else None, "trays": trays, "seconds_left": round(pace * left) if live and pace and len(self.recent) >= 5 else None,
                 "pace": round(pace, 2) if pace else None}
 
@@ -163,7 +177,10 @@ class Scanner:
             self.state = "looking closer"
             if self.weights.like.refresh(self.store, lambda: self.stop):
                 self.state = "filing"
-                organise.run(self.store, self.weights)
+                organise.run(self.store, self.weights)  # first with what is known already, so nothing waits on the internet
+                if self.compare():
+                    self.state = "filing"
+                    organise.run(self.store, self.weights)
         except Exception as e:  # shown in the app; everything finished so far is saved
             traceback.print_exc()
             self.message = f"Photo sorting stopped: {e}. Photos already sorted are saved."

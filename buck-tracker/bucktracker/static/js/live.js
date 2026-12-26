@@ -3,7 +3,7 @@ import { $, el, fill, api, btn, toast, oops, pl } from './ui.js';
 
 export let now = null;
 let timer = null, stamp = null, busy = false, changed = () => {}; const boxes = new Set(), uploads = [];
-const WORKING = ['starting', 'running', 'waiting', 'pausing', 'looking closer', 'filing'], COMPARING = ['looking closer', 'filing'];
+const WORKING = ['starting', 'running', 'waiting', 'pausing', 'looking closer', 'filing', 'comparing'], COMPARING = ['looking closer', 'filing', 'comparing'];
 export const onNews = (f) => { changed = f; };
 export const poke = () => poll();
 async function poll() {

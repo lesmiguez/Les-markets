@@ -160,11 +160,18 @@ MIGRATIONS = [
     ALTER TABLE animals ADD COLUMN lines BLOB;
     CREATE TABLE held (id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL UNIQUE REFERENCES tracks(id), at TEXT NOT NULL);
     """,
+    # Enhanced recognition: every answer to a comparison is kept, so the same photographs are never sent or paid for twice.
+    """
+    CREATE TABLE comparisons (
+        id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, left TEXT NOT NULL, right TEXT NOT NULL, model TEXT NOT NULL,
+        verdict TEXT NOT NULL, p_same INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '', supporting TEXT NOT NULL DEFAULT '', conflicting TEXT NOT NULL DEFAULT '',
+        input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, at TEXT NOT NULL);
+    """,
 ]
 
 DEFAULTS = {"season_start_month": "7", "encounter_gap_minutes": "15", "next_buck_number": "1", "next_encounter_number": "1",
             "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0", "next_track": "1", "last_upgrade": "",
-            "auto_file": "1", "next_new_buck": "1", "accuracy": "", "screened": ""}
+            "auto_file": "1", "next_new_buck": "1", "accuracy": "", "screened": "", "enhanced": "0", "enhanced_limit": "10"}
 
 
 class UserError(Exception):

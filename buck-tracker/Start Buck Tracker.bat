@@ -24,10 +24,16 @@ echo Setting up Buck Tracker for the first time. This takes a minute or two and 
 if errorlevel 1 goto :failed
 
 :check
-fc /b requirements.txt "%BUCK_TRACKER_VENV%\installed.txt" >nul 2>nul && goto :run
+fc /b requirements.txt "%BUCK_TRACKER_VENV%\installed.txt" >nul 2>nul && goto :extra
 "%VPY%" -m pip install --quiet --only-binary=:all: -r requirements.txt
 if errorlevel 1 goto :failed
 copy /y requirements.txt "%BUCK_TRACKER_VENV%\installed.txt" >nul
+
+:extra
+rem ---- Optional: only used if Enhanced recognition is switched on in Settings. Buck Tracker runs without it. ----
+fc /b requirements-enhanced.txt "%BUCK_TRACKER_VENV%\installed-enhanced.txt" >nul 2>nul && goto :run
+"%VPY%" -m pip install --quiet --retries 0 --timeout 8 --only-binary=:all: -r requirements-enhanced.txt >nul 2>nul
+if not errorlevel 1 copy /y requirements-enhanced.txt "%BUCK_TRACKER_VENV%\installed-enhanced.txt" >nul
 
 :run
 "%VPY%" -m bucktracker %*

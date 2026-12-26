@@ -6,7 +6,7 @@ confirmed, and the whole run is one step in the history that can be taken back.
 """
 import json
 
-from . import identity, likeness, teach, vision
+from . import enhanced, identity, likeness, teach, vision
 from .core import deer_tags, make_encounter, month
 from .db import Op, UserError, get, insert, next_number, now, one, rows, season_of, setting
 
@@ -154,8 +154,14 @@ def run(store, weights):
             before = stamp(con)
             nodes = visits(con, weights, every=True)
             no, apart = forbidden(con, nodes)
-        some = [n for n in nodes if n["compared"]]
-        filed, fresh = settle(like, some, no, apart, bar(like, some, apart)) if some else ({}, [])
+            some = [n for n in nodes if n["compared"]]
+            # Seasons where enhanced recognition has every answer it needs are decided by it. Every other season is decided as before.
+            filed, fresh, done, _ = enhanced.decide(some, like, no, apart, enhanced.Book(con), enhanced.usable(con, some, store.root), scores, vouched) if some and enhanced.on(con) else ({}, [], set(), {})
+        rest = [n for n in some if n["season"] not in done]
+        if rest:
+            more, new = settle(like, rest, no, apart, bar(like, some, apart))
+            filed.update(more)
+            fresh += new
         filed.update(finish(nodes, no))
         with store.write() as con:
             if stamp(con) == before:

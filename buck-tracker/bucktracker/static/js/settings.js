@@ -20,7 +20,7 @@ export async function settings(root) {
       st.upgraded ? el('p', { class: 'soft gap' }, `This version upgraded your data and checked that every value stayed the same. The copy from before is ${st.upgraded}, in the backups folder.`) : null, b.backups.length ? el('details', {}, el('summary', {}, 'Earlier backups'), b.backups.slice(0, 15).map((x) => el('div', { class: 'row' }, el('span', { class: 'grow' }, `${day(x.at)}, ${clock(x.at)}`, el('small', {}, `${x.name}, ${bytes(x.bytes)}`)), el('a', { class: 'btn tight', href: '/api/backups/' + x.name }, 'Save a copy'), btn('Restore', () => restore(`the backup from ${day(x.at)}`, () => api(`backups/${x.name}/restore`, { body: {} })), 'tight')))) : null,
       el('details', {}, el('summary', {}, 'Where backups are saved'), el('div', { class: 'row' }, where, btn('Save', () => save({ backup_folder: where.value }))))),
     section('Finding bucks', null, progressBox(), el('div', { class: 'row' }, el('span', { class: 'grow' }, 'How careful to be', el('small', {}, 'This changes what you’re asked about. No photo is ever removed.')), pick('How careful to be', [['cautious', 'Careful, misses the least'], ['balanced', 'Balanced'], ['likely', 'Only clear antlers']], st.settings.sensitivity, (v) => save({ sensitivity: v }))),
-      filing(),
+      filing(), enhancedBox(),
       fold('How accurate is it on my bucks?', accuracy), fold('How well suggestions are doing', learning), fold('Photos worth getting in full resolution', wanted), st.versions ? fold(`${pl(st.versions, 'pair')} that may be the same photo`, twins) : null),
     section('Seasons and visits', null, el('div', { class: 'row' }, el('span', { class: 'grow' }, 'A season starts in', el('small', {}, 'With July, January 2025 belongs to 2024–25.')), pick('Season starts in', months, st.settings.season_start_month, (v) => save({ season_start_month: +v }))), el('div', { class: 'row' }, el('span', { class: 'grow' }, 'Join photos into one visit within this many minutes'), gap)),
     section('Cameras', null, st.cameras.map((c) => el('div', { class: 'row' }, el('span', { class: 'grow' }, c.name, el('small', {}, `${c.location ? c.location + '. ' : ''}${pl(c.photos, 'photo')}${c.first_ts ? `, ${day(c.first_ts)} to ${day(c.last_ts)}` : ''}`)), btn('Edit', () => camera(c, again), 'tight')))),
@@ -76,4 +76,38 @@ async function accuracy(box) {
   fill(box, el('p', { class: 'soft' }, 'The app forgets one of your confirmed bucks completely, then sorts all his visits again as if it had never seen him. It does that for each buck and compares the result with your answers. Nothing you’ve filed is changed.'),
     r ? (r.visits ? [el('div', { class: 'nums' }, [[n ? `${Math.floor(r.right / n * 100)}%` : 'None', 'of its matches were right', n ? `${r.right} of ${n} checkable pairs` : 'It filed too few to check'], [`${Math.round(r.filed / r.visits * 100)}%`, 'filed without asking', `${r.filed} of ${pl(r.visits, 'visit')}`], [r.mixed, 'groups mixing two bucks', `${pl(r.bucks, 'buck')} tested, ${day(r.at)}`]].map(([a, b, c]) => el('div', {}, el('b', {}, a), el('span', {}, b), el('small', {}, c)))), n < 60 ? el('p', { class: 'soft gap' }, 'That’s still a small test. It gets more reliable with every buck you confirm in several visits.') : null] : el('p', { class: 'gap' }, 'There isn’t enough to test yet. Confirm a buck with a good rack in at least two visits of the same season.')) : null,
     el('div', { class: 'bar gap' }, btn(r ? 'Test again' : 'Run the test', async () => { try { await api('filing/test', { body: {} }); await accuracy(box); } catch (e) { oops(e); } }), el('span', { class: 'soft' }, 'Takes a few minutes.')));
+}
+
+/** Enhanced recognition: what it sends, what it costs, and the switch. Off until the person agrees. */
+function enhancedBox() {
+  const box = el('div', {}), money = (v) => '$' + (+v).toFixed(2);
+  const show = async () => {
+    const e = await api('enhanced'), busy = e.state === 'comparing';
+    const line = !e.on ? 'Off. Bucks are matched on this computer only, and nothing is sent anywhere.'
+      : busy ? `Comparing: ${e.done} done, ${e.left} to go. ${money(e.spent)} of ${money(e.limit)} used this month.`
+        : `On. ${money(e.spent)} of ${money(e.limit)} used this month. ${pl(e.answers, 'answer')} saved${e.waiting ? `, ${e.waiting} still to ask` : ''}.`;
+    fill(box, el('div', { class: 'row' }, el('span', { class: 'grow' }, 'Enhanced recognition', el('small', {}, line), e.on && e.message ? el('small', { class: 'bad' }, e.message) : null), btn(e.on ? 'Change' : 'Set up', () => setup(e, show), 'tight')));
+    if (busy) setTimeout(() => box.isConnected && show().catch(() => {}), 4000);
+  };
+  show().catch(() => {}); return box;
+}
+function setup(e, again) {
+  const money = (v) => '$' + (+v).toFixed(2), note = el('p', { class: 'bad', role: 'alert' });
+  if (!e.installed) note.textContent = 'The add-on this needs isn’t installed yet. Close Buck Tracker, connect to the internet, and start it again.';
+  const key = el('input', { class: 'long', type: 'password', autocomplete: 'off', placeholder: e.key ? 'A key is saved. Paste a new one to replace it.' : 'sk-ant-…', 'aria-label': 'Anthropic API key' });
+  const limit = el('input', { type: 'number', min: 0, max: 500, step: 1, value: e.limit, 'aria-label': 'Monthly limit in dollars' }), agree = el('input', { type: 'checkbox' }); agree.checked = e.on;
+  const send = async (body, message) => { try { await api('enhanced', { body }); s.close(); toast(message); await again(); } catch (x) { note.textContent = x.message; } };
+  const common = () => ({ limit: limit.value, ...(key.value.trim() ? { key: key.value.trim() } : {}) });
+  const s = sheet(el('h2', {}, 'Enhanced recognition'),
+    el('p', { class: 'gap' }, 'The app finds the deer, groups the visits and shortlists who each buck could be, all on this computer. With this on, the matches it can’t settle by itself are also compared by Claude, an AI model from Anthropic. Each buck’s whole profile is checked, not one look-alike at a time.'),
+    el('h3', { class: 'gap' }, 'What is sent'), el('p', { class: 'soft gap' }, 'Small black-and-white close-ups of antlers, over the internet to Anthropic. No whole photos, file names, camera names, places, dates or times. Anthropic’s terms for its API apply to them.'),
+    el('h3', { class: 'gap' }, 'What it costs'), el('p', { class: 'soft gap' }, `Anthropic bills your own account for each comparison, about ${money(e.each)} each. ${e.waiting == null ? 'The first estimate appears once your photos are sorted.' : e.waiting ? `Right now ${pl(e.waiting, 'comparison')} would be asked first: roughly ${money(e.estimate)} in all, including the follow-up checks they usually lead to.` : 'Nothing is waiting to be asked right now.'} After that, a new buck visit usually costs 30 to 50 cents. Every answer is saved, so nothing is paid for twice.${e.total ? ` Spent so far: ${money(e.total)}.` : ''}`),
+    el('div', { class: 'row' }, el('label', {}, 'Most to spend in a month, $'), limit),
+    el('p', { class: 'soft gap' }, 'At the limit it stops asking until next month. Without a connection, a key or budget, the app carries on with its own matching.'),
+    el('div', { class: 'row' }, el('label', {}, 'API key'), key),
+    el('p', { class: 'soft gap' }, 'From console.anthropic.com, under API keys. It’s kept in a file in your data folder and is never put in a backup.'),
+    el('label', { class: 'tick' }, agree, 'I agree to send antler close-ups to Anthropic, billed to my Anthropic account'), note,
+    el('div', { class: 'bar gap' }, e.on ? btn('Save', () => send(common(), 'Saved'), 'go') : btn('Turn on', () => send({ ...common(), on: true, agree: agree.checked }, 'On. It starts comparing in a moment.'), 'go'),
+      e.on ? btn('Turn off', () => send({ on: false }, 'Off. Matching is done on this computer only.')) : null,
+      e.key ? btn('Forget the key', () => send({ key: '', on: false }, 'Key removed')) : null, btn('Cancel', () => s.close(), 'plain')));
 }
