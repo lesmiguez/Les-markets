@@ -4,9 +4,10 @@ import { K, all, nm, live, sl, whole, change, best, mark, kind } from './data.js
 import { photo, viewer, picker } from './photo.js';
 import { whoSheet, face } from './who.js';
 import { draw, go } from './main.js';
+import { weatherSetup } from './settings.js';
 
 let F = { b: '', c: '', y: '', s: '' }, month = null, dayAt = null, lim = 60, got = null, stamp = null;
-const VIEWS = [['', 'Charts'], ['calendar', 'Calendar'], ['visits', 'Sightings'], ['cameras', 'Cameras']];
+const VIEWS = [['', 'Charts'], ['conditions', 'Conditions'], ['calendar', 'Calendar'], ['visits', 'Sightings'], ['cameras', 'Cameras']];
 const HOW = { confirmed: 'Confirmed', probable: 'Probable or AI-identified', unassigned: 'No name yet', dismissed: 'Not a buck', merged: 'Joined to another visit' };
 const long = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 const mname = (m, w = 'short') => new Date(2000, m - 1).toLocaleDateString('en-US', { month: w });
@@ -29,8 +30,9 @@ export async function activity(root, view = '') {
   const out = el('div');
   fill(root, el('div', { class: 'head' }, el('h1', {}, 'Activity'), seg(VIEWS, view, (k) => go('#/activity' + (k ? '/' + k : '')), 'What to show')),
     view === 'cameras' ? null : el('div', { class: 'filters' }, pick('Buck', [['', 'All bucks'], ...live().map((b) => [b, nm(b)])], F.b, change_('b')), pick('Season', [['', 'All seasons'], ...years.map((y) => [y, sl(y)])], F.y, change_('y')), K.cams.length > 1 ? pick('Camera', [['', 'All cameras'], ...K.cams.map((c) => [c.id, c.name])], F.c, change_('c')) : null,
+      view === 'conditions' ? pick('Count', [['', 'Confirmed and AI-identified'], ['confirmed', 'Confirmed only']], F.s === 'confirmed' ? 'confirmed' : '', change_('s')) : null,
       view === 'visits' ? pick('Who', [['', 'Any visit'], ...['confirmed', 'probable', 'unassigned', 'dismissed'].map((k) => [k, HOW[k]]), ['loose', 'Photos in no visit yet']], F.s, change_('s')) : null), out);
-  if (view === 'visits') await visits(out); else if (view === 'cameras') cameras(out, r); else if (view === 'calendar') calendar(out, v, cov); else charts(out, v, cov);
+  if (view === 'conditions') await conditions(out); else if (view === 'visits') await visits(out); else if (view === 'cameras') cameras(out, r); else if (view === 'calendar') calendar(out, v, cov); else charts(out, v, cov);
 }
 
 /* ---------- charts ---------- */
@@ -66,6 +68,37 @@ function charts(out, v, cov) {
       !F.b && who.length > 1 ? el('section', {}, el('h2', { class: 'sec' }, 'Visits by buck'), el('div', { class: 'rows' }, who.map((x) => el('a', { href: '#/buck/' + x.b }, el('span', {}, x.name), el('span', { class: 'track' }, x.sure ? el('i', { class: 'yes', style: `width:${x.sure / most * 100}%` }) : null, x.maybe ? el('i', { class: 'maybe', style: `width:${x.maybe / most * 100}%` }) : null), el('b', {}, x.sure + x.maybe))))) : null),
     el('p', { class: 'soft gap' }, 'One visit is one buck at one camera. A burst of photos counts once.'), el('h2', { class: 'sec' }, 'Photos through the year'), coverage(cov));
 }
+/* ---------- conditions: weather, pressure and moon against visits ---------- */
+const TELL = { more: 'More than usual', less: 'Less than usual', usual: 'About as usual', few: 'Too few hours to say' };
+const hm = (t) => { if (!t) return 'none'; const [h, m] = t.split(':').map(Number); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
+/** The weather, sun and moon at one sighting, in a sentence or two. */
+export function sky(c) {
+  if (!c) return null; const w = c.weather;
+  return el('p', { class: 'soft sky' }, w ? `${w.temp}°F, ${w.wind < 3 ? 'calm' : `wind ${w.wind_from} ${w.wind} mph`}, ${w.cloud < 25 ? 'clear' : w.cloud < 75 ? 'partly cloudy' : 'overcast'}${w.precip >= .005 ? `, ${w.precip.toFixed(2)} in of rain or snow` : ''}, humidity ${w.humidity}%. Pressure ${w.pressure.toFixed(2)} in${w.d3 == null ? '' : `, ${signed(w.d3)} in 3 hours`}${w.d24 == null ? '' : `, ${signed(w.d24)} in 24 hours`}. ` : '',
+    `${c.moon}, ${c.lit}% lit${c.moon_up == null ? '' : c.moon_up ? ', up' : ', down'}. Sunrise ${hm(c.sunrise)}, sunset ${hm(c.sunset)}, moonrise ${hm(c.moonrise)}, moonset ${hm(c.moonset)}.`);
+}
+async function conditions(out) {
+  const q = new URLSearchParams({ ...(F.b && { buck: F.b }), ...(F.c && { camera: F.c }), ...(F.y !== '' && { season: F.y }), ...(F.s === 'confirmed' && { who: 'confirmed' }) });
+  const [p, w] = await Promise.all([api('patterns?' + q), api('weather')]), set = btn(w.on ? 'Weather settings' : 'Set up weather and moon', () => weatherSetup(() => draw(true)), w.on ? '' : 'go');
+  if (!p.factors.length) return fill(out, el('p', { class: 'soft gap' }, !w.cameras.some((c) => c.latitude != null) ? 'To see how temperature, pressure, wind and the moon line up with buck visits, say where the camera is.' : !w.on ? 'Weather history is off. Turn it on to see how conditions line up with buck visits.'
+    : w.message || (w.state === 'fetching' || w.waiting ? 'Fetching weather history. This page fills in when it’s done.' : 'No weather for these days yet.')), el('div', { class: 'bar gap' }, set));
+  const stand = p.factors.flatMap((f) => f.bins.filter((b) => b.tell === 'more' || b.tell === 'less').map((b) => ({ f, b }))).sort((x, y) => Math.abs(Math.log(y.b.index || .01)) - Math.abs(Math.log(x.b.index || .01)));
+  const row = (f, b, max) => { const n = b.confirmed + b.ai + b.probable, wide = b.rate / max * 100;
+    return el('div', { class: 'cond ' + b.tell, tabindex: 0, ...say(`${f.title}: ${b.label}\n${pl(n, 'visit')} in ${b.hours.toLocaleString('en-US')} camera-hours\n${b.confirmed} confirmed, ${b.ai} AI-identified, ${b.probable} probable\n${f.by_hour ? 'The time of day alone predicts' : 'The average predicts'} ${b.expected}`) },
+      el('span', {}, b.label, el('small', {}, TELL[b.tell])), el('span', { class: 'track' }, [['yes', b.confirmed], ['ai', b.ai], ['prob', b.probable]].map(([c, k]) => k ? el('i', { class: c, style: `width:${wide * k / n}%` }) : null)), el('b', {}, b.rate.toFixed(1))); };
+  const table = (f) => el('details', {}, el('summary', {}, 'Show the numbers'), el('div', { class: 'scroll' }, el('table', { class: 'wide' }, el('tr', {}, ['', 'Camera-hours', 'Confirmed', 'AI-identified', 'Probable', 'Per 100 hours', 'Against usual'].map((t) => el('th', {}, t))),
+    f.bins.filter((b) => b.hours).map((b) => el('tr', {}, el('td', {}, b.label), [b.hours.toLocaleString('en-US'), b.confirmed, b.ai, b.probable, b.rate.toFixed(2), b.index == null ? '' : b.index.toFixed(2) + '×'].map((t) => el('td', {}, String(t))))))));
+  fill(out, el('div', { class: 'nums' }, [[p.visits, p.visits === 1 ? 'visit counted' : 'visits counted', `${p.confirmed} confirmed, ${p.ai} AI-identified, ${p.probable} probable`], [p.hours.toLocaleString('en-US'), 'camera-hours', `${day(p.first)} to ${day(p.last)}, while the camera was working`], [p.rate.toFixed(1), 'visits per 100 hours', 'Across all conditions']].map(([n, t, d]) => el('div', {}, el('b', {}, String(n)), el('span', {}, t), el('small', {}, d)))),
+    el('h2', { class: 'sec' }, 'What stands out'), stand.length ? el('ul', { class: 'stand' }, stand.slice(0, 6).map(({ f, b }) => el('li', {}, el('b', {}, `${f.title}: ${b.label.toLowerCase()}. `), `${b.index.toFixed(1)} times the usual number of visits (${b.confirmed + b.ai + b.probable} seen, ${b.expected} expected).`)))
+      : el('p', { class: 'soft' }, p.visits < 30 ? `Nothing yet. ${pl(p.visits, 'visit')} is too few to tell a pattern from chance.` : 'Nothing is further from usual than chance would make it.'),
+    marks(), el('div', { class: 'two' }, p.factors.map((f) => { const live_ = f.bins.filter((b) => b.hours), max = Math.max(.01, ...live_.map((b) => b.rate)); return el('section', {}, el('h2', { class: 'sec' }, f.title), el('div', { class: 'conds' }, live_.map((b) => row(f, b, max))), table(f)); })),
+    el('p', { class: 'soft gap' }, 'Each bar is visits per 100 hours the camera was working in that condition, so common weather doesn’t win by being common. “More” and “less than usual” compare with what the time of day alone predicts, and are said only when the gap is bigger than chance. One visit is one buck at one camera; a burst of photos counts once. These describe what has been seen. They aren’t a forecast.'),
+    p.left_out ? el('p', { class: 'soft gap' }, `${pl(p.left_out, 'visit')} ${p.left_out === 1 ? 'isn’t' : 'aren’t'} counted because the weather for ${p.left_out === 1 ? 'that hour' : 'those hours'} hasn’t been fetched yet.`) : null,
+    p.unplaced.length ? el('p', { class: 'soft gap' }, `Not included, because no place is set: ${p.unplaced.join(', ')}.`) : null, w.message ? el('p', { class: 'soft gap' }, w.message) : null,
+    el('p', { class: 'soft gap' }, 'Weather data by Open-Meteo.com.'), el('div', { class: 'bar gap' }, set));
+}
+
 /** One row for each season, one box for each month. An empty box means there are no photos, not that no deer came. */
 function coverage(cov) {
   const by = {}; for (const c of cov) { const k = c.day.slice(0, 7); by[k] = by[k] || { n: 0, d: new Set() }; by[k].n += c.photos; by[k].d.add(c.day); }
@@ -129,7 +162,7 @@ export async function visit(root, id) {
   const grid = picker([{ a: one }], set, () => { foot.hidden = !set.size; name.textContent = `Say who ${set.size === 1 ? 'this is' : 'these are'}`; cut.hidden = set.size !== 1 || chosen()[0]?.p === pics[0]?.p; }, { cap: (a) => [`${clock(a.at)}${a.who ? `, ${nm(a.who)}` : ''}`, a.who && !a.sure ? chip(kind(a), a.ai ? 'AI-identified' : 'probable') : null] });
   const maybe = e.candidates.bucks.filter((c) => (c.reasons.length || c.against.length) && K.bucks[c.buck_id]).slice(0, 4);
   fill(root, el('div', { class: 'head' }, el('div', { class: 'bar title' }, ico('back', 'Back to Activity', () => history.length > 1 ? history.back() : go('#/activity/visits')), el('div', {}, el('h1', {}, day(e.start_ts)), el('p', { class: 'soft sub' }, `${span(e.start_ts, e.end_ts)}, ${e.camera}, ${pl(e.photos.length, 'photo')}${on ? '' : `. ${HOW[e.status]}`}`))), el('div', { class: 'bar' }, on ? [btn('Add a buck', () => add_(e, act)), btn('Change this visit', () => edit(e, act))] : e.status === 'dismissed' ? btn('Bring it back', () => act('Visit is back', '/dismiss', { dismissed: false }), 'go') : el('a', { class: 'btn', href: '#/visit/' + e.merged_into }, 'Open the joined visit'))),
-    e.notes ? el('p', { class: 'pre notes' }, e.notes) : null, el('h2', { class: 'sec' }, 'Who was here'), bucks.length ? el('div', { class: 'list' }, bucks.map(line)) : el('p', { class: 'soft' }, 'No buck is named for this visit.'), out.length ? el('p', { class: 'soft gap' }, `Ruled out: ${out.map((b) => nm(b.buck_id)).join(', ')}`) : null,
+    sky(e.conditions), e.notes ? el('p', { class: 'pre notes' }, e.notes) : null, el('h2', { class: 'sec' }, 'Who was here'), bucks.length ? el('div', { class: 'list' }, bucks.map(line)) : el('p', { class: 'soft' }, 'No buck is named for this visit.'), out.length ? el('p', { class: 'soft gap' }, `Ruled out: ${out.map((b) => nm(b.buck_id)).join(', ')}`) : null,
     pics.length ? [el('h2', { class: 'sec' }, 'Photos'), el('p', { class: 'soft' }, 'Tap photos to say who they show, or tap one to start a new visit from it.'), el('div', { class: 'gap' }, grid)] : null, gone ? el('p', { class: 'soft gap' }, `${pl(gone, 'photo')} from this visit ${gone === 1 ? 'isn’t' : 'aren’t'} on this computer.`) : null, pics.length && on ? foot : null,
     on && !bucks.length && maybe.length ? [el('h2', { class: 'sec' }, 'Who it could be'), el('div', { class: 'list' }, maybe.map((c) => el('div', { class: 'row' }, el('a', { class: 'grow', href: '#/buck/' + c.buck_id }, el('b', {}, nm(c.buck_id)), el('small', {}, [...c.reasons, ...c.against.map((t) => 'Against: ' + t)].join(' '))), btn('Probably him', () => act(`${nm(c.buck_id)} added as probable`, '/buck', { buck_id: c.buck_id, state: 'probable' }), 'tight'))))] : null,
     e.neighbours.length ? [el('h2', { class: 'sec' }, 'Visits around the same time'), el('div', { class: 'list' }, e.neighbours.map((n) => el('div', { class: 'row' }, el('a', { class: 'grow', href: '#/visit/' + n.id }, el('b', {}, span(n.start_ts, n.end_ts)), el('small', {}, `${day(n.start_ts)}, ${HOW[n.state]?.toLowerCase()}`)), on ? btn('Join to this visit', async () => { if (await sure('Join these two visits?', 'Their photos will be under one visit. You can undo this.', 'Join them')) change('Visits joined', `encounters/${n.id}/merge`, { into: +id }).then((r) => r && draw(true)); }, 'tight') : null)))] : null,

@@ -1085,7 +1085,7 @@ def activity(con, camera=None, buck=None, date_from=None, date_to=None):
         if (date_from and day < date_from) or (date_to and day > date_to):
             continue
         kinds = light.get((v["encounter_id"], v["buck_id"]), set()) - {"unknown"}
-        out.append({"buck_id": v["buck_id"], "encounter_id": v["encounter_id"], "camera": v["camera"], "state": v["state"], "at": v["first_seen"], "until": v["last_seen"],
+        out.append({"buck_id": v["buck_id"], "encounter_id": v["encounter_id"], "camera": v["camera"], "state": v["state"], "ai": v["state"] != "confirmed" and (v["source"] or "").startswith("ai"), "at": v["first_seen"], "until": v["last_seen"],
                     "season": v["season"], "light": "unknown" if not kinds else "both" if len(kinds) > 1 else kinds.pop()})
     out.sort(key=lambda v: v["at"])
     cov = [c for c in coverage(con) if (not camera or c["camera_id"] == camera) and not (date_from and c["day"] < date_from) and not (date_to and c["day"] > date_to)]

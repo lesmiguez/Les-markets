@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from . import enhanced, __version__, backup, catalog, core, identity, imaging, importer, likeness, organise, scan, seed
+from . import __version__, enhanced, weather, backup, catalog, core, identity, imaging, importer, likeness, organise, scan, seed
 from .db import Store, UserError, get, insert, now, one, rows, season_label, season_of, setting, undo
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -38,7 +38,14 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
     if auto_scan:
         scanner.start()  # carries on from the last finished photo
 
-    queue = app.queue = importer.Queue(store, scanner.start if auto_scan else lambda: None)
+    keeper = app.keeper = weather.Keeper(store)
+
+    def after_import():
+        scanner.start()
+        keeper.start()  # new photos can mean new days to fetch weather for
+    if auto_scan:
+        keeper.start()
+    queue = app.queue = importer.Queue(store, after_import if auto_scan else lambda: None)
     queue.recover()
     queue.start()
 
@@ -237,7 +244,11 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
 
     @app.get("/api/encounters/<int:pk>")
     def encounter(pk):
-        return read(core.encounter_detail, pk)
+        def detail(con):
+            e = core.encounter_detail(con, pk)
+            e["conditions"] = weather.at(con, e["camera_id"], e["start_ts"])
+            return e
+        return read(detail)
 
     @app.get("/api/bursts")
     def bursts():
@@ -490,6 +501,39 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
         if auto_scan and ("on" in d or "limit" in d or d.get("key")):
             scanner.settle(0)  # look again now: with the new answers, or without them
         return r
+
+    # ---------- weather and moon ----------
+
+    @app.get("/api/weather")
+    def weather_status():
+        with store.connect() as con:
+            return jsonify(weather.status(con, keeper))
+
+    @app.post("/api/weather")
+    def weather_change():
+        d = body()
+
+        def save(con):
+            for c in d.get("cameras", []):
+                get(con, "cameras", int(c["id"]))
+                try:
+                    lat, lon = (None if c.get(k) in (None, "") else float(c[k]) for k in ("latitude", "longitude"))
+                except (TypeError, ValueError):
+                    raise UserError("Give the place as two numbers, such as 38.5731 and -92.1735.") from None
+                if (lat is None) != (lon is None) or (lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180)):
+                    raise UserError("Give both numbers: latitude between -90 and 90, longitude between -180 and 180.")
+                con.execute("UPDATE cameras SET latitude=?, longitude=?, timezone=CASE WHEN latitude IS ? AND longitude IS ? THEN timezone ELSE '' END WHERE id=?", (lat, lon, lat, lon, int(c["id"])))
+            if "on" in d:
+                con.execute("UPDATE settings SET value=? WHERE key='weather'", ("1" if d["on"] else "0",))
+        r = change(save)
+        if auto_scan:
+            keeper.start()
+        return r
+
+    @app.get("/api/patterns")
+    def patterns():
+        who = request.args.get("who")
+        return read(weather.patterns, number("camera"), number("buck"), number("season"), who if who == "confirmed" else "all")
 
     @app.post("/api/cameras")
     def new_camera():

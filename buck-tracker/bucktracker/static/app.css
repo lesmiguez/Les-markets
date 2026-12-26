@@ -232,8 +232,24 @@ i.yes{background:var(--yes)}.vline i.maybe,i.prob{background:rgba(200,123,34,.2)
 @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300vw)}}
 
 /* ---------- narrower screens ---------- */
+.conds{display:grid;gap:2px;margin-bottom:10px}
+.cond{display:grid;grid-template-columns:168px 1fr 44px;gap:12px;align-items:center;min-height:46px;border-radius:var(--rs);padding:0 6px;margin:0 -6px}
+.cond:hover,.cond:focus-visible{background:var(--up2)}
+.cond small{display:block;color:var(--soft);font-size:12.5px}
+.cond.more small,.cond.less small{color:inherit;font-weight:560}
+.cond .track{display:flex;gap:2px;height:16px;min-width:0}
+.cond .track i{border-radius:0 4px 4px 0;min-width:4px}
+.cond b{text-align:right;font-variant-numeric:tabular-nums}
+.head>.seg button{flex:none}
+.stand+.key,.sec+.soft+.key{margin-top:14px}
+.stand{margin:0 0 18px;padding-left:20px;display:grid;gap:5px}
+table.wide{max-width:none;white-space:nowrap}
+table.wide td+td,table.wide th+th{text-align:right;padding-left:14px}
+input.coord{width:112px}
+.sky{margin:2px 0 14px;max-width:760px}
 @media(max-width:1000px) and (min-width:761px){.seg button{padding:0 11px}.ihead h1{font-size:26px}.link .donly{display:none}#work{display:none}header.top{gap:14px}}
 @media(max-width:760px){
+.cond{grid-template-columns:142px 1fr 38px;gap:10px}input.coord{width:92px}
  :root{--bar:54px}
  header.top{gap:10px}.donly{display:none!important}.ponly{display:grid}
  nav{position:fixed;left:0;right:0;bottom:0;height:auto;background:rgba(24,27,23,.97);padding:6px 8px max(8px,env(safe-area-inset-bottom));justify-content:space-around;gap:0;border-top:1px solid var(--line);z-index:30}

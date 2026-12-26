@@ -23,7 +23,7 @@ export async function settings(root) {
       filing(), enhancedBox(),
       fold('How accurate is it on my bucks?', accuracy), fold('How well suggestions are doing', learning), fold('Photos worth getting in full resolution', wanted), st.versions ? fold(`${pl(st.versions, 'pair')} that may be the same photo`, twins) : null),
     section('Seasons and visits', null, el('div', { class: 'row' }, el('span', { class: 'grow' }, 'A season starts in', el('small', {}, 'With July, January 2025 belongs to 2024–25.')), pick('Season starts in', months, st.settings.season_start_month, (v) => save({ season_start_month: +v }))), el('div', { class: 'row' }, el('span', { class: 'grow' }, 'Join photos into one visit within this many minutes'), gap)),
-    section('Cameras', null, st.cameras.map((c) => el('div', { class: 'row' }, el('span', { class: 'grow' }, c.name, el('small', {}, `${c.location ? c.location + '. ' : ''}${pl(c.photos, 'photo')}${c.first_ts ? `, ${day(c.first_ts)} to ${day(c.last_ts)}` : ''}`)), btn('Edit', () => camera(c, again), 'tight')))),
+    section('Cameras', null, weatherBox(), st.cameras.map((c) => el('div', { class: 'row' }, el('span', { class: 'grow' }, c.name, el('small', {}, `${c.location ? c.location + '. ' : ''}${pl(c.photos, 'photo')}${c.first_ts ? `, ${day(c.first_ts)} to ${day(c.last_ts)}` : ''}`)), btn('Edit', () => camera(c, again), 'tight')))),
     section('History', 'Every change you’ve made. Each one can be taken back.', fold('Show changes', (box) => history(box, again)), fold('Photos you’ve added', past)), Object.values(K.bucks).some((x) => x.status === 'archived') ? section('Hidden bucks', null, gone) : null,
     section('Take your data with you', null, el('div', { class: 'bar gap' }, el('a', { class: 'btn', href: '/api/export/sightings.csv' }, 'Sightings for Excel'), el('a', { class: 'btn', href: '/api/export/data.json' }, 'Everything, as JSON'))),
     el('p', { class: 'soft end-note' }, `Buck Tracker ${st.version}. Your photos and decisions are kept only on this computer, in ${st.data_dir}`)));
@@ -79,6 +79,29 @@ async function accuracy(box) {
 }
 
 /** Enhanced recognition: what it sends, what it costs, and the switch. Off until the person agrees. */
+function weatherBox() {
+  const box = el('div');
+  const show = async () => {
+    const w = await api('weather'), busy = w.state === 'fetching', placed = w.cameras.some((c) => c.latitude != null);
+    const line = !placed ? 'Not set up. Say where the camera is to see sun and moon times, and weather if you want it.' : !w.on ? 'Sun and moon are worked out on this computer. Weather history is off, and nothing is sent anywhere.'
+      : busy ? 'Fetching weather history…' : `On. ${pl(w.days, 'day')} of weather saved${w.waiting ? `, ${w.waiting} still to fetch` : ''}.`;
+    fill(box, el('div', { class: 'row' }, el('span', { class: 'grow' }, 'Weather, pressure and moon', el('small', {}, line), w.on && w.message ? el('small', { class: 'bad' }, w.message) : null), btn(placed ? 'Change' : 'Set up', () => weatherSetup(show), 'tight')));
+    if (busy) setTimeout(() => box.isConnected && show().catch(() => {}), 3000);
+  };
+  show().catch(() => {}); return box;
+}
+export async function weatherSetup(again) {
+  const w = await api('weather'), note = el('p', { class: 'bad', role: 'alert' }), num = (v) => v == null ? '' : String(v);
+  const ins = w.cameras.map((c) => ({ id: c.id, lat: el('input', { class: 'coord', inputmode: 'text', value: num(c.latitude), placeholder: '38.5731', 'aria-label': `${c.name}: latitude` }), lon: el('input', { class: 'coord', inputmode: 'text', value: num(c.longitude), placeholder: '-92.1735', 'aria-label': `${c.name}: longitude` }) }));
+  const send = async (on, message) => { try { await api('weather', { body: { cameras: ins.map((c) => ({ id: c.id, latitude: c.lat.value.trim(), longitude: c.lon.value.trim() })), ...(on == null ? {} : { on }) } }); s.close(); toast(message); await again(); setTimeout(() => again().catch(() => {}), 2500); } catch (x) { note.textContent = x.message; } };
+  const s = sheet(el('h2', {}, 'Weather, pressure and moon'),
+    el('p', { class: 'gap' }, 'Sunrise, sunset, moonrise, moonset and the moon’s phase are worked out on this computer from the camera’s place. Hourly temperature, humidity, rain, wind, cloud and barometric pressure for the days your camera was working come from Open-Meteo, a free weather archive.'),
+    el('h3', { class: 'gap' }, 'What is sent'), el('p', { class: 'soft gap' }, 'Only with weather history on: the camera’s place rounded to about a kilometre, and the dates. No photos, bucks, camera names or the exact spot. Each day is fetched once and kept on this computer.'),
+    el('h3', { class: 'gap' }, 'Where the camera is'), w.cameras.map((c, i) => el('div', { class: 'row' }, el('label', { class: 'grow' }, c.name), ins[i].lat, ins[i].lon)),
+    el('p', { class: 'soft gap' }, 'Latitude, then longitude. In a maps app, press and hold on the spot to see the two numbers. The exact place stays on this computer.'), note,
+    el('div', { class: 'bar gap' }, w.on ? btn('Save', () => send(null, 'Saved'), 'go') : btn('Save and turn on weather history', () => send(true, 'On. Weather history is being fetched.'), 'go'),
+      w.on ? btn('Turn off weather history', () => send(false, 'Off. Nothing more is fetched.')) : btn('Save the place only', () => send(null, 'Saved')), btn('Cancel', () => s.close(), 'plain')));
+}
 function enhancedBox() {
   const box = el('div', {}), money = (v) => '$' + (+v).toFixed(2);
   const show = async () => {

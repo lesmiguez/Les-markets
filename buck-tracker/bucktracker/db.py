@@ -167,11 +167,19 @@ MIGRATIONS = [
         verdict TEXT NOT NULL, p_same INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '', supporting TEXT NOT NULL DEFAULT '', conflicting TEXT NOT NULL DEFAULT '',
         input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, at TEXT NOT NULL);
     """,
+    # Weather history: where each camera is, and every hour of weather already fetched for that place (rounded to about a kilometre).
+    """
+    ALTER TABLE cameras ADD COLUMN latitude REAL;
+    ALTER TABLE cameras ADD COLUMN longitude REAL;
+    CREATE TABLE weather (
+        id INTEGER PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, hour TEXT NOT NULL, temp REAL, humidity REAL, precip REAL, wind REAL, wind_dir REAL, cloud REAL, pressure REAL,
+        UNIQUE (lat, lon, hour));
+    """,
 ]
 
 DEFAULTS = {"season_start_month": "7", "encounter_gap_minutes": "15", "next_buck_number": "1", "next_encounter_number": "1",
             "backup_folder": "", "max_unzipped_gb": "12", "sensitivity": "cautious", "scan_paused": "0", "next_track": "1", "last_upgrade": "",
-            "auto_file": "1", "next_new_buck": "1", "accuracy": "", "screened": "", "enhanced": "0", "enhanced_limit": "10"}
+            "auto_file": "1", "next_new_buck": "1", "accuracy": "", "screened": "", "enhanced": "0", "enhanced_limit": "10", "weather": "0", "weather_checked": ""}
 
 
 class UserError(Exception):

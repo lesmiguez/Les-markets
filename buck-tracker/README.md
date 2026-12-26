@@ -95,6 +95,18 @@ Double-click **Live Test (uses a copy)**. It copies your data to `BuckTrackerLiv
 
 After a correction the app checks the affected profile again, which asks a few new questions. In rehearsal two corrections cost about $1.50 together. The monthly limit covers this too.
 
+## Weather, pressure and moon (optional, off by default)
+
+**Activity → Conditions** shows how buck visits line up with temperature, barometric pressure and its 3-hour and 24-hour change, wind, rain, cloud, humidity, moon phase, whether the moon was up, and light. The Buck, Season and Camera filters apply, and you can count confirmed sightings only. Each sighting's page also shows its weather, sunrise, sunset, moonrise and moonset.
+
+- **Set it up** in Settings → Cameras → *Weather, pressure and moon*: give the camera's latitude and longitude.
+- **Sun and moon** are worked out on your computer. Nothing is sent for them.
+- **Weather history** comes from Open-Meteo, a free archive, only when you turn it on. What is sent: the camera's place rounded to two decimal places (about a kilometre) and the dates. Never photos, bucks, camera names or the exact spot. Each day is fetched once and kept in your data, so it is in your backups too.
+- **Visits are counted, not photos.** One buck at one camera is one visit, however many pictures.
+- **Bars are visits per 100 camera-hours** in that condition. A camera counts as working on every day it took a photo, and on gaps of up to three days between photos.
+- **"More" or "less than usual"** compares with what the time of day alone predicts, and allows for visits bunching on consecutive days. With few visits it says so instead of guessing. These describe the past; there is no forecast yet.
+- Confirmed, AI-identified and probable sightings are drawn differently everywhere.
+
 ## Adding photos
 
 Use **Add photos**, or drag any REVEAL ZIP, folder or photos onto the app. Photos you already have are skipped. Add as many ZIPs as you like at once. If the app or computer stops part way, it carries on from the same place next time. A new camera gets its own entry, which you can rename in Settings.
