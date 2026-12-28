@@ -36,6 +36,8 @@ fc /b requirements-enhanced.txt "%BUCK_TRACKER_VENV%\installed-enhanced.txt" >nu
 if not errorlevel 1 copy /y requirements-enhanced.txt "%BUCK_TRACKER_VENV%\installed-enhanced.txt" >nul
 
 :run
+rem ---- Once: put a Buck Tracker icon on the Desktop and in the Start menu, so this file isn't needed again. ----
+"%VPY%" -m bucktracker.launch --shortcuts
 "%VPY%" -m bucktracker %*
 if errorlevel 1 pause
 exit /b

@@ -153,6 +153,15 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
     def ping():
         return jsonify(app="buck-tracker", version=__version__)
 
+    app.quit, app.windowless = None, False  # set when started as a program rather than inside a test
+
+    @app.post("/api/quit")
+    def quit_():
+        if not app.quit:
+            raise UserError("Buck Tracker can't close itself here.")
+        app.quit()
+        return jsonify(ok=True)
+
     @app.get("/api/state")
     def state():
         with store.connect() as con:
@@ -164,7 +173,7 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
                 c["source_id"] = f"••••{c['source_id'][-4:]}" if c["source_id"] else None
             archive = find_archive(con)
             return jsonify(
-                version=__version__, data_dir=str(store.root), upgraded=setting(con, "last_upgrade"), cameras=cams, seed=seed.status(con), seed_problems=app.seed_problems, archive=str(archive) if archive else None,
+                version=__version__, windowless=app.windowless, data_dir=str(store.root), upgraded=setting(con, "last_upgrade"), cameras=cams, seed=seed.status(con), seed_problems=app.seed_problems, archive=str(archive) if archive else None,
                 settings={k: setting(con, k) for k in ("season_start_month", "encounter_gap_minutes", "backup_folder", "sensitivity")}, sightings=identity.counts(con),
                 seasons=[{"id": s, "label": season_label(s)} for s in sorted(core.all_seasons(con) | {season_of(e["start_ts"], m) for e in rows(con, "SELECT start_ts FROM encounters")}, reverse=True)],
                 bucks=rows(con, "SELECT id, code, nickname, color, status FROM bucks WHERE status<>'merged' ORDER BY code"), queues=core.queue_counts(con),

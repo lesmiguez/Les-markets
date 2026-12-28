@@ -1,3 +1,4 @@
 "Start Buck Tracker.bat" -text
 "benchmark/Run Photo Benchmark.bat" -text
 "Live Test (uses a copy).bat" -text
+"bucktracker/static/icon.ico" binary

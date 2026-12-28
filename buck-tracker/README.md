@@ -8,6 +8,7 @@ A private whitetail tracker that runs on your own computer. Photos, profiles and
 2. Install Python if you don't have it: open PowerShell and run `winget install Python.Python.3.13`
 3. Copy your original `tactacam-reveal-export.zip` into the `source` folder. (You can also import it later from anywhere.)
 4. Double-click **Start Buck Tracker**. The first start needs the internet for a minute to fetch its free components (about 40 MB). After that it works offline.
+5. That first start puts a **Buck Tracker** icon on your Desktop and in the Start menu. From then on open it from there: it starts in a window of its own, with no black window behind it. Right-click the icon to pin it to the taskbar. It keeps running quietly after you shut its window so sorting can finish; to stop it, use **Close Buck Tracker** at the bottom of Settings. If it won't start, the reason is in `%LOCALAPPDATA%\BuckTracker\buck-tracker.log`, and **Start Buck Tracker** still works as before. If you move the BuckTracker folder, run **Start Buck Tracker** once to point the icons at the new place.
 
 If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**. It appears because the launcher isn't signed.
 
