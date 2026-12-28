@@ -225,6 +225,11 @@ def create_app(data_dir, app_dir=None, auto_scan=True):
     def rename_buck(pk):
         return change(catalog.rename, pk, body().get("name"), body().get("key"))
 
+    @app.get("/api/bucks/<int:pk>/lookalikes")
+    def lookalikes(pk):
+        with store.connect() as con:
+            return jsonify(catalog.lookalikes(con, scanner.weights, judge, store, pk))
+
     @app.get("/api/bucks")
     def bucks():
         return read(core.list_bucks, "gallery" in request.args)

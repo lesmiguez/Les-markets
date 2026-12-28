@@ -138,6 +138,27 @@ def closest(con, weights, judge, store, keys):
     return {"order": out, "sure": sure, "same_visit": [b for b in out if b in near], "ruled_out": [b for b, s in said.items() if not s], "beside": sorted(beside)}
 
 
+def lookalikes(con, weights, judge, store, buck_id):
+    """Other followed deer, the ones most like this buck first. Only an order to look through: nothing is filed or suggested by it."""
+    active_buck(con, buck_id)
+    if not weights:
+        return {"order": []}
+    refs, learned = judge.quick(con, weights, store)
+    visits, m, by = refs.get(buck_id) or {}, month(con), {}
+    if not visits:
+        return {"order": []}
+    for a in rows(con, """SELECT an.*, c.ts, t.encounter_id FROM animals an JOIN captures c ON c.id=an.capture_id JOIN tracks t ON t.id=an.track_id
+                          WHERE t.status<>'not_buck' AND (t.tier='buck' OR t.buck_id IS NOT NULL) AND COALESCE(t.buck_id, 0)<>? AND c.ts IS NOT NULL AND an.look IS NOT NULL
+                            AND t.id NOT IN (SELECT track_id FROM verdicts WHERE buck_id=? AND same=0)""", buck_id, buck_id):
+        by.setdefault(a["track_id"], []).append({**a, "season": season_of(a["ts"], m)})
+    values = {}
+    for t, looks in by.items():
+        v = identity.score(learned["coef"], identity.gather(weights, looks), {e: x for e, x in visits.items() if e != looks[0]["encounter_id"]})
+        if v is not None:
+            values[t] = v
+    return {"order": sorted(values, key=lambda t: -values[t])}
+
+
 # ---------- changing ----------
 
 def load(con, keys):

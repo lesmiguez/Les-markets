@@ -57,11 +57,13 @@ You can walk away. The app finds the animals, picks out the bucks, follows each 
 
 ## Putting matches right
 
-Open a buck and choose **Fix matches**:
+Open a buck:
 
-- **Some photos aren't him**: tap the wrong ones, then say who they are.
-- **This is two different bucks**: tap the second one's photos and give him a name.
-- **He's the same as another buck**: see both side by side, then join them. Two bucks in the same photo can't be joined.
+- **Remove wrong photos**: tap the ones that aren't him, then **Take off**. You don't need to know who he is. If you do, choose **Move to another buck**.
+- **Add his photos**: the deer most like him come first. Tap the ones that are him. **Under another buck** shows photos filed under a different name.
+- **More**: split him into two bucks, join him with another buck, or hide him. Two bucks in the same photo can't be joined.
+
+Looking at any photo, **Not him** does the same for that photo, or for every photo of him from that visit. Taking a photo off a name never deletes it.
 
 Every change has an **Undo**, and **Settings → History** can take back older ones.
 

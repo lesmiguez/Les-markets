@@ -232,3 +232,21 @@ def test_another_season_is_only_ever_a_question(camp):
     d = deer(camp)
     say(camp, "apart", ids=[i for i in d if d[i][WHO] == a], others=[i for i in d if d[i][WHO] == b])
     assert not any({g["buck"], g["same"]} == {a, b} for g in camp.get("groups")["years"])
+
+
+def test_photos_most_like_a_buck_leave_out_his_own_and_those_ruled_out(camp):
+    first = ids(camp, 0)
+    say(camp, "assign", ids=first, state="confirmed", name="Hank")
+    hank = next(b["id"] for b in camp.get("state")["bucks"] if b["nickname"] == "Hank")
+    track = {d[0]: d[7] for d in camp.get("catalog")["deer"]}
+    order = camp.get(f"bucks/{hank}/lookalikes")["order"]
+    his = {track[i] for i in first}
+    assert order and len(order) == len(set(order)) and not his & set(order)
+    top = [i for i, t in track.items() if t == order[0]]
+    before = camp.get("catalog")["deer"]
+    say(camp, "rule-out", ids=top, buck_id=hank)
+    assert order[0] not in camp.get(f"bucks/{hank}/lookalikes")["order"]
+    assert [d[8] for d in before if d[0] in first] == [hank] * len(first)  # looking files nothing
+    say(camp, "rule-out", ids=first[:1], buck_id=hank)  # one photo taken off: the rest stay his
+    now = {d[0]: d[8] for d in camp.get("catalog")["deer"]}
+    assert not now[first[0]] and all(now[i] == hank for i in first[1:])
